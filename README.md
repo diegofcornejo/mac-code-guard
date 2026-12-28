@@ -26,6 +26,10 @@ conocido, llamado «Contagious Interview».
 - No revisa todo lo que se instala ni todo el sistema: [aquí están sus límites](docs/como-funciona.md#lo-que-no-puede-hacer).
 - No le avisa a nadie más: las alertas se quedan en tu Mac.
 
+![La ventana de mac-code-guard, con el estado de la Mac](screenshots/estado.png)
+
+![Una alerta de mac-code-guard, con el ícono en rojo](screenshots/alerta.png)
+
 ## Instalar
 
 Necesitas macOS 14 o más nueva. No hace falta una cuenta de GitHub. Sigue la
@@ -128,6 +132,10 @@ developers: someone poses as a recruiter and asks you to clone a repository or i
 - It doesn't delete or stop anything: it warns you, and you decide.
 - It doesn't check everything that gets installed or your whole system: [here are its limits](docs/como-funciona.md#lo-que-no-puede-hacer).
 - It doesn't tell anyone else: alerts stay on your Mac.
+
+![The mac-code-guard window, with the Mac's status](screenshots/estado.png)
+
+![A mac-code-guard alert, with the red icon](screenshots/alerta.png)
 
 ### Install
 
