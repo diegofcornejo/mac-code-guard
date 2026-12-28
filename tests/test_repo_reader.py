@@ -798,7 +798,10 @@ class MentionsTest(ReaderCase):
     # Como este mismo, que los trae en su lista, en sus documentos y en sus pruebas
     def test_our_own_repository(self):
         listed = subprocess.run(["/usr/bin/git", "-C", str(ROOT), "ls-files", "-z"], capture_output=True, env={}, timeout=30)
-        paths = [path for path in listed.stdout.decode().split("\0") if path and not path.startswith("src/repos/data/")]
+        # Se mira el código que se entrega, no las pruebas: tests/ corre subprocesos de verdad (test_filter.py), que el
+        # lector anota como si corrieran una descarga.
+        paths = [path for path in listed.stdout.decode().split("\0")
+                 if path and not path.startswith(("src/repos/data/", "tests/"))]
         self.assertGreater(len(paths), 100)
         root = self.repo({path: (ROOT / path).read_bytes() for path in paths})
         with mock.patch.dict(os.environ, OURS):
