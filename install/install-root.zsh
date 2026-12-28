@@ -356,10 +356,14 @@ prepare_copy() {
   done
   /bin/rmdir -- "$NEXT/src"
   for name in {mac-code-guard.zsh,check-update.zsh,own-list.zsh,wait-days.zsh,shell.zsh} \
-    lib/{common.zsh,indicators.zsh,{own_list,wait_days,config_readers,store,advice,tasks}.py} \
+    lib/{common.zsh,indicators.zsh,{own_list,wait_days,config_readers,store,download,advice,tasks}.py} \
     npm-guard/{npm-guard.{zsh,py},{in_force,workspaces,project,lockfiles,asked,answers,names,specs,options,yaml_text}.py} \
     npm-guard/{script_words,seals,trusted}.py \
     npm-guard/{yarn{,_run,_order,_plan,_own,_brings,_after,_scripts,_installed,_published,_project},filter}.py \
+    repos/{address,activity,advisories,analysis,analyze,autorun,checkout,colima,commands,dependencies,domain_checks,domains,egress,engine,findings,flow,folders,given,image,mentions,net,orders,others,pieces,programs,protocol,proxy,reader,runners,session,settings,shell,signs,texts,values}.py \
+    repos/guest/{checkout,install,isolation,packages,watch}.py \
+    repos/sandbox/{Containerfile,image.lock} \
+    repos/data/{known,pass_through,rdap,shared_hosting,suffixes}.txt \
     install/uninstall{,-root}.zsh; do
     [[ -s $NEXT/$name ]] || fail "falta $name. Compila otra vez."
   done

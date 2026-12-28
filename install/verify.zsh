@@ -133,7 +133,8 @@ check_python() {
 }
 
 # check_files: lo instalado es lo del clon. No compara las apps, que se compilan en cada Mac, ni etc/, ni COMMIT, que puede
-# faltar. Lo compilado de Python que haya en el clon no cuenta, porque no se instala.
+# faltar. Lo compilado de Python que haya en el clon no cuenta, porque no se instala. El análisis de repositorios
+# (src/repos/, con sus módulos, datos y receta) se compara entero aquí, como el resto de src/.
 check_files() {
   local item name
   local -a other

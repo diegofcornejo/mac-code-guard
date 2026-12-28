@@ -1,0 +1,304 @@
+"""Coordina el análisis de un repositorio: descarga, lectura, paquetes e instalación vigilada.
+
+La Mac controla plazos, red, resultados y limpieza. El orden es fijo: comprobar el aislamiento,
+descargar, leer y revisar los paquetes, validar lo recibido, instalar si se pidió y el motor lo
+permite, y destruir la máquina. Lo que ya se encontró es inmutable: una fase posterior puede
+agregar, nunca quitar. Si el aislamiento no se demuestra, no se descarga nada.
+"""
+import contextlib
+import time
+from datetime import date, timedelta
+from typing import Iterable, NamedTuple, Optional, Protocol, Sequence, Tuple
+
+import activity
+import advisories
+import checkout
+import domain_checks
+import findings
+import proxy
+from address import Address
+from engine import Capabilities, Engine, Proof, Receipt, Unusable
+from session import Busy, begin, recover
+from guest import watch
+from guest.install import roots as install_roots
+from guest.packages import Inventory
+from image import Image
+from protocol import Batch, Report, Run
+from reader import Raw
+
+READ_SECONDS = 300.0    # §6.5: la lectura, 5 minutos
+INSTALL_SECONDS = 600.0  # §6.5: la instalación, 10 minutos
+GB = proxy.GB
+
+
+class Request(NamedTuple):
+    address: Address
+    install: bool = False
+
+
+class Clock(Protocol):
+    """El reloj: solo la fecha. El plazo monotónico lo comparte `Run` con las fases."""
+
+    def today(self) -> date:
+        ...
+
+
+class Progress(Protocol):
+    """Dice en qué paso va el análisis. Nunca recibe datos del repositorio."""
+
+    def phase(self, name: str) -> None:
+        ...
+
+
+class Session(Protocol):
+    """El puente con la máquina. Devuelve resultados acotados; el adaptador real los trae por el
+    canal de control ya validado (`protocol.receive`). Lo concreta `session.Session`."""
+
+    image: Image
+
+    def cancelled(self) -> bool:
+        """La señal de cancelación, compartida con `Run`."""
+        ...
+
+    def read(self, run: Run) -> Batch:
+        """La lectura de la versión fijada: los `Raw` del lector y lo que faltó del canal."""
+        ...
+
+    def inventory(self, run: Run) -> Inventory:
+        """El inventario de paquetes, sobre el mismo árbol que la lectura."""
+        ...
+
+    def collect(self, inventory: Inventory, run: Run) -> advisories.Batch:
+        """OSV, fechas de publicación y dominios del código de los paquetes."""
+        ...
+
+    def observe(self, plan, run: Run) -> watch.Batch:
+        """La instalación vigilada, con su observador fuera del alcance de lo instalado."""
+        ...
+
+    def installed(self, run: Run) -> Optional[Inventory]:
+        """Lo que la instalación añadió o cambió respecto del inventario; None si no se puede saber."""
+        ...
+
+    def get(self, url: str, seconds: float, limit: int) -> bytes:
+        """Descarga de la Mac para RDAP y la lista pública, nunca un dominio encontrado."""
+        ...
+
+    def folder(self):
+        """La carpeta de datos de la persona, para la lista pública. None si no hay."""
+        ...
+
+
+class Services(NamedTuple):
+    engine: Engine
+    clock: Clock
+    network: proxy.Network
+    session: Session
+    consent: checkout.Consent
+    progress: Progress
+
+
+class _Abort(Exception):
+    """Detener el análisis sin descargar ni instalar más: la razón queda en `missing`."""
+
+
+def _seen_of(raws: Sequence[Raw]) -> Tuple[domain_checks.Seen, ...]:
+    return tuple(domain_checks.Seen(raw.name, raw.path, raw.line, raw.code == "domain", False)
+                 for raw in raws if raw.code in ("domain", "domain_aside"))
+
+
+def _only(first: Sequence[str], second: Iterable[str]) -> Tuple[str, ...]:
+    return tuple(dict.fromkeys((*first, *second)))
+
+
+def analyze(request: Request, services: Services) -> Report:
+    """El análisis completo. Nunca se sale con una excepción: lo que falla queda en `missing`."""
+    address = request.address
+    phases = {"fetch": False, "read": False, "packages": False}
+    found, missing, unchecked, candidates = [], [], [], []
+    installed, branch, commit = False, "", ""
+    coverage = (0, 0)
+    machine = None
+    gateway = None
+    holder = None
+    try:
+        if not isinstance(address, Address) or not isinstance(services, Services):
+            raise ValueError
+        clock, engine, session = services.clock, services.engine, services.session
+        if engine is None:
+            missing.append("No hay un motor disponible para analizar repositorios.")
+            raise _Abort()
+
+        # Antes de empezar otro análisis, retirar los restos del anterior (solo los propios).
+        recovery = recover(engine)
+        if not isinstance(recovery, Receipt) or recovery.destroyed is not True:
+            missing.append("Quedó una máquina de un análisis anterior que no se pudo retirar ni acreditar: "
+                           "revísala a mano antes de empezar otro.")
+            raise _Abort()
+
+        _report(services.progress, "comprobación")
+        try:
+            capabilities = engine.probe()
+        except Unusable as error:
+            missing.append(str(error))
+            raise _Abort()
+        if not isinstance(capabilities, Capabilities):
+            missing.append("El motor no dijo qué permite, y no se pudo usar.")
+            raise _Abort()
+
+        # La instalación se reserva desde el inicio, antes de crear la máquina, para que el motor
+        # la cree con la memoria que hará falta (4 GB) y no a mitad de camino.
+        budgets = {"read_bytes": GB}
+        if request.install:
+            budgets["install_bytes"] = 2 * GB
+        run = Run("sandbox", time.monotonic() + READ_SECONDS, budgets, session.cancelled)
+        try:
+            holder = begin(run, engine, image=session.image)
+        except Busy:
+            missing.append("Ya hay un análisis en curso: no se empezó otro.")
+            raise _Abort()
+        except Unusable as error:
+            missing.append(str(error))
+            raise _Abort()
+        machine = holder.machine
+        peer = proxy.Peer(run)
+        gateway = proxy.serve(run, peer, services.network)
+        proof = engine.isolate(machine, gateway)
+        if not isinstance(proof, Proof) or proof.isolated is not True:
+            missing.append("No se pudo demostrar el aislamiento de la máquina: no se descargó el repositorio.")
+            raise _Abort()
+
+        _report(services.progress, "descarga")
+        try:
+            revision = checkout.fetch(run, address, engine.transport(machine), services.consent)
+        except checkout.CheckoutError as error:
+            missing.append(str(error))
+            raise _Abort()
+        branch, commit = revision.branch, revision.commit
+        missing.extend(revision.missing)
+        phases["fetch"] = True
+
+        _report(services.progress, "lectura")
+        read_batch = session.read(run)
+        raws = tuple(read_batch.data) if isinstance(read_batch, Batch) else ()
+        read_complete = isinstance(read_batch, Batch) and not read_batch.missing
+        if not isinstance(read_batch, Batch):
+            missing.append("La lectura no se recibió como corresponde.")
+        else:
+            missing.extend(read_batch.missing)
+            if read_complete:
+                phases["read"] = True
+
+        # El presupuesto de RDAP se comparte entre el proyecto, los paquetes, las conexiones y el
+        # delta instalado.
+        budget = domain_checks.DateBudget(install=request.install)
+
+        # Los hallazgos del lector se comprometen primero: un fallo posterior no puede perderlos.
+        try:
+            reader_notes, unchecked = domain_checks.check(
+                _seen_of(raws), clock.today(), session.get, session.folder(), budget=budget)
+        except Exception:
+            reader_notes = ()
+            missing.append("No se pudieron comprobar los dominios del repositorio.")
+        found = list(findings.explain(tuple(raws), reader_notes))
+
+        # Paquetes, acotado: un fallo aquí conserva lo ya encontrado y no autoriza la instalación.
+        inventory = Inventory((), ())
+        packages_ok = False
+        try:
+            _report(services.progress, "paquetes")
+            inventory = session.inventory(run)
+            adv_batch = session.collect(inventory, run)
+            assessment = advisories.assess(inventory, adv_batch, clock.today())
+            missing.extend(assessment.missing)
+            coverage = assessment.coverage
+            if not assessment.missing:
+                phases["packages"] = True
+            package_notes, package_unchecked = domain_checks.check(
+                assessment.domains, clock.today(), session.get, session.folder(),
+                candidates=assessment.candidates, budget=budget)
+            unchecked = _only(unchecked, package_unchecked)
+            found.extend(assessment.found)
+            found.extend(findings.explain(assessment.raws, package_notes))
+            packages_ok = True
+        except Exception:
+            missing.append("El análisis no se completó.")
+
+        # La instalación no puede alterar lo ya encontrado: se agrega aparte.
+        if request.install:
+            if capabilities.install is not True:
+                found.append(findings.Finding(
+                    "info", "install_unavailable", "No se instalaron las dependencias",
+                    "Este motor solo lee el repositorio: no puede instalar las dependencias dentro de un "
+                    "sandbox, así que no se sabe qué harían al instalarse.", "", ""))
+            elif not read_complete or not packages_ok:
+                found.append(findings.Finding(
+                    "info", "install_not_authorized", "No se instalaron las dependencias",
+                    "No se autorizó la instalación: faltó terminar de recibir la lectura o de revisar "
+                    "los paquetes.", "", ""))
+            else:
+                plan = install_roots(inventory)
+                today = clock.today()
+                if plan.applies:
+                    _report(services.progress, "instalación")
+                    run.deadline = time.monotonic() + INSTALL_SECONDS
+                    batch = session.observe(plan, run)
+                    phases["install"] = batch.complete
+                    installed = batch.complete
+                    connections = [event.name for event in gateway.events
+                                   if event.phase == "install" and event.result != "pending"]
+                    connection_seen = tuple(domain_checks.Seen(name, "", 0, True, False)
+                                            for name in connections)
+                    connection_notes, more_unchecked = domain_checks.check(
+                        connection_seen, today, session.get, session.folder(), budget=budget, connections=True)
+                    unchecked = _only(unchecked, more_unchecked)
+                    created = {note.name: today - timedelta(days=note.days) for note in connection_notes
+                               if note.code == "domain_new" and note.days is not None}
+                    traffic = [activity.Traffic(event.name, event.result, created.get(event.name))
+                               for event in gateway.events
+                               if event.phase == "install" and event.result != "pending"]
+                    seen_activity = activity.interpret(batch, traffic, repository=address.shown, today=today)
+                    found.extend(seen_activity.found)
+                    missing.extend(seen_activity.missing)
+                    candidates.extend(candidate.name for candidate in seen_activity.candidates)
+                    # Comparar lo instalado con el inventario, y consultar lo añadido o cambiado.
+                    delta = session.installed(run)
+                    if delta is None:
+                        missing.append("No se pudo comparar lo instalado con el inventario del repositorio.")
+                    elif delta.entries:
+                        changed = advisories.assess(delta, session.collect(delta, run), clock.today())
+                        changed_notes, changed_unchecked = domain_checks.check(
+                            changed.domains, today, session.get, session.folder(),
+                            candidates=changed.candidates, budget=budget)
+                        unchecked = _only(unchecked, changed_unchecked)
+                        found.extend(changed.found)
+                        found.extend(findings.explain(changed.raws, changed_notes))
+                        missing.extend(changed.missing)
+                else:
+                    found.append(findings.Finding(
+                        "info", "install_not_applicable", "No aplica: no se instaló nada",
+                        "El proyecto no es de JavaScript, así que no hay dependencias que instalar.", "", ""))
+
+        _report(services.progress, "limpieza")
+    except _Abort:
+        pass
+    except Exception:
+        missing.append("El análisis no se completó.")
+    finally:
+        if gateway is not None:
+            with contextlib.suppress(Exception):
+                gateway.revoke()
+        if holder is not None:
+            with contextlib.suppress(Exception):
+                receipt = holder.close()
+                if not isinstance(receipt, Receipt) or receipt.destroyed is not True:
+                    missing.append("No se pudo destruir la máquina del análisis.")
+
+    shown = address.https if not address.is_ssh else address.ssh
+    return Report(shown, branch, commit, phases, tuple(found), tuple(dict.fromkeys(missing)),
+                  tuple(dict.fromkeys(unchecked)), installed, coverage, tuple(dict.fromkeys(candidates)))
+
+
+def _report(progress: Progress, name: str) -> None:
+    with contextlib.suppress(Exception):
+        progress.phase(name)

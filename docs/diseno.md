@@ -245,8 +245,27 @@ compararon tres formas:
 Hay malware que roba contraseñas con cuadros falsos, así que los de verdad tienen que ser fáciles de reconocer: solo salen
 después de que la persona hace algo. La contraseña siempre la recibe macOS. Nunca pasa por mac-code-guard ni por el agente.
 
+### El análisis de repositorios (el sandbox)
+
+Para mirar un repositorio **antes** de clonarlo, el guard lo descarga y lo lee en una máquina virtual desechable que se
+borra al terminar, sin que nada del repositorio corra nunca en la Mac. Esa máquina no ve las carpetas ni la red de la
+persona: el guard lo comprueba desde dentro, con un contenedor vacío, antes de descargar nada, y si no lo demuestra, no
+descarga.
+
+Con Colima la red se cierra con un **cortafuegos dentro de la máquina virtual**, fuera del contenedor, que niega todo por
+defecto y solo deja pasar al proxy del guard (una sola salida a internet, por los puertos 80 y 443, con la dirección que
+el guard ya comprobó). El código del repositorio corre con un usuario sin privilegios, sin capacidades y sin poder
+elevarlos, así que no puede quitar ese cortafuegos. La comprobación se repite entera en cada análisis: si la configuración
+del motor cambia, se vuelve a verificar antes de exponer ningún dato.
+
 ## Límites conocidos
 
+- **Controlar la máquina virtual permitiría quitar el cortafuegos del sandbox.** La red se cierra desde dentro de la VM,
+  porque con Colima no hay una salida cerrada desde fuera como pide el diseño; es más débil. Si un programa se escapa del
+  contenedor y toma el control de la VM, puede quitar la regla y llegar a los servicios locales de la Mac. Escapar de la VM
+  es mucho más difícil que lo que hace esta campaña, pero es un límite conocido, no una garantía: el análisis nunca dice
+  que un repositorio «es seguro». El resto de la lectura de código y la instalación vigilada protegen lo que este límite
+  no alcanza a cubrir.
 - **Los datos y la vigilancia que corre son de la persona.** Un malware hecho contra mac-code-guard podría, sin la contraseña,
   marcar su propia alerta como revisada, o detener la vigilancia y el ícono. Si solo se detiene la vigilancia, el ícono lo
   dice. La línea base es distinta: con ella se puede esconder que algo es nuevo, pero no una señal conocida del malware.

@@ -107,6 +107,13 @@ class Store:
             raise FileTooLarge(f"{name}: pasa de {limit} bytes")
         return content.decode("utf-8", "replace")
 
+    def lines(self, name: str, limit: int) -> Iterator[bytes]:
+        """Las líneas de un archivo, de a una: para uno que entero ocuparía mucha memoria. FileNotFoundError si no existe."""
+        with os.fdopen(self._open(name, os.O_RDONLY), "rb") as file:
+            if os.fstat(file.fileno()).st_size > limit:
+                raise FileTooLarge(f"{name}: pasa de {limit} bytes")
+            yield from file
+
     def write(self, name: str, content: Union[str, bytes]) -> None:
         """Reemplaza el archivo completo: quien lo lea ve el contenido viejo o el nuevo."""
         content = content if isinstance(content, bytes) else content.encode("utf-8", "replace")

@@ -53,7 +53,6 @@ recibe, y cada texto pasa por `short` o `visible` antes de mostrarse.
 """
 import calendar
 import contextlib
-import gzip
 import http.client
 import itertools
 import json
@@ -67,14 +66,13 @@ import sys
 import threading
 import time
 import unicodedata
-import urllib.error
 import urllib.parse
-import urllib.request
 import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # con -I, Python no busca en la carpeta del programa
 
 from answers import ASKS, answer_of, checked, keep_answers, names_in, read_answers  # noqa: E402
+from download import NotFound, TooBig, download, next_of, within  # noqa: E402
 from in_force import OTHER, PER_DAY, Document, InForce, Problem, allowed_entries, in_days, parse, read_file  # noqa: E402
 from lockfiles import INSTALLED, LOCKS, installed, program_names  # noqa: E402
 from names import NAMES  # noqa: E402
@@ -184,88 +182,10 @@ def clip(text, limit=160):
     return visible(text[:limit]) + (f"… (faltan {len(text) - limit} letras)" if len(text) > limit else "")
 
 
-class NotFound(Exception):
-    pass
-
-
-class TooBig(Exception):
-    """Más de lo que se acepta: bytes, versiones o tiempo para leerlo."""
-
-
 NETWORK_ERRORS = (OSError, EOFError, http.client.HTTPException, zlib.error)  # OSError incluye los de urllib y el tiempo
 
 
 reading = threading.Lock()  # para que haya un solo documento grande en la memoria
-
-
-def next_of(answers, seconds=float("inf")):
-    """La próxima respuesta, o TimeoutError si tarda más de `seconds`. Espera de a ratos: Python no ve una señal que llega justo
-    antes de esperar, y ese Ctrl-C se perdería hasta que llegara algo.
-
-    `get_nowait` no sobra: en Python 3.9, `get` puede no terminar nunca si el tiempo se acaba apenas empieza, salvo que la cola
-    ya se haya visto vacía."""
-    deadline = time.monotonic() + seconds
-    while True:
-        with contextlib.suppress(queue.Empty):
-            return answers.get_nowait()
-        left = deadline - time.monotonic()
-        if left <= 0:
-            raise TimeoutError()
-        with contextlib.suppress(queue.Empty):
-            return answers.get(timeout=min(0.5, left))
-
-
-def within(seconds, work):
-    """Lo que devuelve `work`, o TimeoutError si tarda más. El límite de urllib es para cada lectura, y no para todas.
-
-    El trabajo que no terminó se abandona: su hilo es daemon, así que no detiene la salida del programa.
-    """
-    answers = queue.SimpleQueue()
-
-    def run():
-        try:
-            answers.put((work(), None))
-        except Exception as e:  # noqa: BLE001
-            answers.put((None, e))
-
-    threading.Thread(target=run, name="npm-guard", daemon=True).start()
-    result, error = next_of(answers, seconds)
-    if error:
-        raise error
-    return result
-
-
-def download(url, body, timeout, limit, accept="*/*"):
-    """Los bytes de una respuesta, ya descomprimidos. `timeout` es para toda la respuesta."""
-    headers = {"Accept-Encoding": "gzip", "User-Agent": "npm-guard", "Accept": accept}
-    if body is not None:
-        headers["Content-Type"] = "application/json"
-        body = json.dumps(body).encode()
-    request = urllib.request.Request(url, data=body, headers=headers)
-    deadline = time.monotonic() + timeout
-
-    def read():
-        raw = bytearray()
-        try:
-            with urllib.request.urlopen(request, timeout=timeout) as r:
-                stream = gzip.GzipFile(fileobj=r) if r.headers.get("Content-Encoding") == "gzip" else r
-                while time.monotonic() < deadline:  # si ya se abandonó, que no siga ocupando memoria
-                    piece = stream.read(65536)
-                    if not piece:
-                        if r.length:  # http.client no avisa que faltó una parte
-                            raise EOFError()
-                        return raw
-                    raw += piece
-                    if len(raw) > limit:
-                        raw.clear()  # el error guarda las variables de esta función
-                        raise TooBig()
-        except urllib.error.HTTPError as e:
-            if e.code == 404:
-                raise NotFound() from e
-            raise
-        raise TimeoutError()
-
-    return within(timeout, read)
 
 
 # Convertir un número de millones de cifras tardaría horas

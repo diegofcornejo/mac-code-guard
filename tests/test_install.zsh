@@ -18,10 +18,10 @@ test_install_layout_and_modes() {
   only_ours_is_there
   same "$(cd "$INSTALLED" && LC_ALL=C && print -r -- *(DN) etc/*(DN))" "MacCodeGuard.app MacCodeGuard.srchash \
 MacCodeGuardBar.app MacCodeGuardBar.srchash VERSION check-update.zsh etc install lib mac-code-guard.zsh \
-npm-guard own-list.zsh shell.zsh wait-days.zsh etc/own-list.lock etc/python"
+npm-guard own-list.zsh repos shell.zsh wait-days.zsh etc/own-list.lock etc/python"
   same "$(<"$INSTALLED/etc/python")" "$APPLE_PYTHON"
   local name
-  for name in lib npm-guard check-update.zsh own-list.zsh mac-code-guard.zsh shell.zsh wait-days.zsh; do
+  for name in lib npm-guard repos check-update.zsh own-list.zsh mac-code-guard.zsh shell.zsh wait-days.zsh; do
     diff -r "$REPO/src/$name" "$INSTALLED/$name"
   done
   diff -r -x build.zsh "$REPO/install" "$INSTALLED/install"  # el compilador es simulado
@@ -218,6 +218,7 @@ test_stage_that_is_not_what_was_built() {
     'rm src/npm-guard/specs.py' specs.py \
     'rm src/npm-guard/options.py' options.py \
     'rm src/lib/store.py' store.py \
+    'rm src/lib/download.py' download.py \
     'rm src/lib/tasks.py' tasks.py \
     'rm src/lib/advice.py' advice.py \
     'rm install/uninstall-root.zsh' uninstall-root.zsh \

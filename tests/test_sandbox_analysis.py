@@ -1,0 +1,244 @@
+"""El análisis coordinado con un motor simulado: orden de fases, aislamiento, alertas y límites.
+
+Todo con dobles en memoria (`sandbox_fake.py`): sin red, sin DNS, sin motores, gestores ni paquetes
+reales, sin ejecutar nada del repositorio. Se comprueba que el orden es fijo, que sin aislamiento no
+se descarga nada, que una alerta de la lectura no se puede quitar, y que lo que falta nunca sale como
+«No se encontró nada sospechoso».
+"""
+import sys
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/repos"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import advisories
+import sandbox_fake as fake
+from address import understand
+from analysis import Request, analyze
+from domains import Place
+from findings import conclude
+from guest.packages import Entry, Inventory
+from guest.watch import Batch as WatchBatch, Event
+from reader import Raw
+
+ADDRESS = understand("github.com/a/b")
+JS = Inventory((Entry("npm", "paquete", "1.0.0", True, "registry", "package.json", ()),), ())
+ALERT = Raw("runs_download", "setup.sh", 3, "", "")
+
+
+def trap_events():
+    """Una instalación que leyó una trampa: ALERTA por sí sola, sin red."""
+    return (Event("spawn", seq=1, proc=1, program="npm"),
+            Event("access", seq=2, proc=1, path="~/.ssh/id_ed25519", mode="read"),
+            Event("exit", seq=3, proc=1))
+
+
+def clean_install():
+    return WatchBatch((), (1, 1), True, (), ())
+
+
+class PhaseOrder(unittest.TestCase):
+    def test_phase_order(self):
+        engine, session, svc = fake.services()
+        report = analyze(Request(ADDRESS, False), svc)
+        self.assertEqual(engine.names(), ["probe", "create", "isolate", "transport", "destroy"])
+        self.assertEqual(session.names(), ["read", "inventory", "collect"])
+        self.assertEqual(svc.progress.calls, ["comprobación", "descarga", "lectura", "paquetes", "limpieza"])
+        self.assertTrue(report.phases["fetch"])
+        self.assertTrue(report.phases["read"])
+        self.assertTrue(report.phases["packages"])
+        self.assertNotIn("install", report.phases)
+        self.assertEqual(report.commit, fake.TIP)
+        self.assertEqual(report.branch, "main")
+        self.assertEqual(report.address, ADDRESS.https)
+
+    def test_reader_before_lists(self):
+        _, session, svc = fake.services()
+        analyze(Request(ADDRESS, False), svc)
+        self.assertLess(session.names().index("read"), session.names().index("inventory"))
+        self.assertLess(session.names().index("inventory"), session.names().index("collect"))
+
+
+class Isolation(unittest.TestCase):
+    def test_no_isolation_no_download(self):
+        engine = fake.FakeEngine()
+        engine.proof = fake.Proof(False)
+        engine, session, svc = fake.services(engine=engine)
+        report = analyze(Request(ADDRESS, False), svc)
+        self.assertEqual(engine.names(), ["probe", "create", "isolate", "destroy"])
+        self.assertFalse(session.names())
+        self.assertIn("No se pudo demostrar el aislamiento", report.missing[0])
+        self.assertFalse(report.phases["fetch"])
+
+
+class Alerts(unittest.TestCase):
+    def test_install_cannot_replace_alert(self):
+        session = fake.FakeSession(raws=(ALERT,), inventory=JS, observe_batch=clean_install())
+        _, session, svc = fake.services(session=session)
+        report = analyze(Request(ADDRESS, True), svc)
+        self.assertEqual(conclude(report.found, report.missing), "no")
+        self.assertTrue(any(f.code == "runs_download" for f in report.found))
+
+    def test_install_adds_own_findings(self):
+        session = fake.FakeSession(inventory=JS, observe_batch=WatchBatch(trap_events(), (1, 1), True, (), ()))
+        _, session, svc = fake.services(session=session)
+        report = analyze(Request(ADDRESS, True), svc)
+        self.assertEqual(conclude(report.found, report.missing), "no")
+        self.assertTrue(any(f.code == "trap_read" for f in report.found))
+
+    def test_incomplete_read_preserves_alert(self):
+        session = fake.FakeSession(raws=(ALERT,), read_missing=("No se completó la lectura del repositorio.",))
+        _, session, svc = fake.services(session=session)
+        report = analyze(Request(ADDRESS, False), svc)
+        self.assertEqual(conclude(report.found, report.missing), "no")
+        self.assertIn("No se completó la lectura del repositorio.", report.missing)
+
+    def test_error_after_alert(self):
+        session = fake.FakeSession(raws=(ALERT,), adv_batch=advisories.Batch((), (), (), False))
+        _, session, svc = fake.services(session=session)
+        report = analyze(Request(ADDRESS, False), svc)
+        self.assertEqual(conclude(report.found, report.missing), "no")
+        self.assertTrue(any(f.code == "runs_download" for f in report.found))
+
+    def test_packages_exception_preserves_alert(self):
+        class Exploding(fake.FakeSession):
+            def collect(self, inventory, run):
+                raise RuntimeError("boom")
+
+        session = Exploding(raws=(ALERT,))
+        _, session, svc = fake.services(session=session)
+        report = analyze(Request(ADDRESS, False), svc)
+        self.assertEqual(conclude(report.found, report.missing), "no")
+        self.assertTrue(any(f.code == "runs_download" for f in report.found))
+        self.assertIn("El análisis no se completó.", report.missing)
+
+
+class Capabilities(unittest.TestCase):
+    def test_read_only_engine_explains(self):
+        engine = fake.FakeEngine(fake.Capabilities(False))
+        _, session, svc = fake.services(engine=engine)
+        report = analyze(Request(ADDRESS, True), svc)
+        self.assertFalse(report.installed)
+        self.assertTrue(any(f.code == "install_unavailable" for f in report.found))
+        self.assertNotIn("install", report.phases)
+        self.assertFalse(any("instalación vigilada" in m for m in report.missing))
+
+
+class Install(unittest.TestCase):
+    def test_no_javascript(self):
+        session = fake.FakeSession(inventory=Inventory((), ()))
+        _, session, svc = fake.services(session=session)
+        report = analyze(Request(ADDRESS, True), svc)
+        self.assertFalse(report.installed)
+        self.assertTrue(any(f.code == "install_not_applicable" for f in report.found))
+        self.assertNotIn("install", report.phases)
+
+    def test_installed_delta_unknown(self):
+        session = fake.FakeSession(inventory=JS, observe_batch=clean_install())
+        session.installed = lambda run: None
+        _, session, svc = fake.services(session=session)
+        report = analyze(Request(ADDRESS, True), svc)
+        self.assertIn("No se pudo comparar lo instalado", " ".join(report.missing))
+
+    def test_no_fin_reliable_blocks_install(self):
+        # una lectura cortada (sin fin fiable) no autoriza la instalación
+        session = fake.FakeSession(inventory=JS, read_missing=("No se completó la lectura del repositorio.",),
+                                   observe_batch=clean_install())
+        _, session, svc = fake.services(session=session)
+        report = analyze(Request(ADDRESS, True), svc)
+        self.assertFalse(report.installed)
+        self.assertIn("No se completó la lectura del repositorio.", report.missing)
+
+    def test_install_keeps_package_coverage(self):
+        # coverage sigue siendo paquetes comprobados/total, no raíces instaladas/previstas
+        session = fake.FakeSession(inventory=JS, observe_batch=clean_install())
+        _, _, svc = fake.services(session=session)
+        report = analyze(Request(ADDRESS, True), svc)
+        self.assertEqual(report.coverage, (0, 1))
+
+    def test_delta_domains_are_consulted(self):
+        entry = Entry("npm", "paquete-nuevo", "2.0.0", True, "registry", "package.json", ())
+        code = advisories.Code(entry, (Place("ficticio-delta-123.com", 1, True),), True)
+        delta_batch = advisories.Batch((), (), (code,), True)
+        delta = Inventory((entry,), ())
+        session = fake.FakeSession(inventory=JS, observe_batch=clean_install(), installed=delta)
+
+        def collect(inventory, run):
+            if inventory.entries and inventory.entries[0].name == "paquete-nuevo":
+                return delta_batch
+            return advisories.Batch((), (), (), True)
+
+        session.collect = collect
+        _, _, svc = fake.services(session=session)
+        seen = []
+
+        def spy_check(seen_seq, *args, **kwargs):
+            seen.extend(one.name for one in seen_seq)
+            return [], []
+
+        with patch("analysis.domain_checks.check", side_effect=spy_check):
+            analyze(Request(ADDRESS, True), svc)
+        self.assertIn("ficticio-delta-123.com", seen)
+
+
+class Errors(unittest.TestCase):
+    def test_no_engine(self):
+        _, _, svc = fake.services()
+        report = analyze(Request(ADDRESS, False), svc._replace(engine=None))
+        self.assertIn("No hay un motor disponible", report.missing[0])
+
+    def test_probe_incompatible(self):
+        engine = fake.FakeEngine()
+        engine.capabilities = object()
+        engine, session, svc = fake.services(engine=engine)
+        report = analyze(Request(ADDRESS, False), svc)
+        self.assertIn("El motor no dijo qué permite", report.missing[0])
+        self.assertFalse(session.names())
+
+    def test_fetch_error_before_alert(self):
+        engine = fake.FakeEngine()
+        engine.transport_obj.pin = lambda run, route: False
+        engine, session, svc = fake.services(engine=engine)
+        report = analyze(Request(ADDRESS, False), svc)
+        self.assertIn("No se pudo descargar el repositorio", report.missing[0])
+        self.assertFalse(report.found)
+        self.assertFalse(session.names())
+
+    def test_budget_exhausted(self):
+        engine = fake.FakeEngine()
+
+        def exhaust(run, route):
+            run.budgets["read_bytes"] = 0
+            return True
+
+        engine.transport_obj.pin = exhaust
+        engine, session, svc = fake.services(engine=engine)
+        report = analyze(Request(ADDRESS, False), svc)
+        self.assertIn("No se pudo descargar el repositorio", report.missing[0])
+        self.assertFalse(report.found)
+
+
+class Unchecked(unittest.TestCase):
+    def test_unchecked_is_separate(self):
+        domain = Raw("domain", "a.js", 1, "", "ficticio-ejemplo-123.com")
+        session = fake.FakeSession(raws=(domain,))
+        _, _, svc = fake.services(session=session)
+        report = analyze(Request(ADDRESS, False), svc)
+        self.assertTrue(any("lista pública" in u for u in report.unchecked))
+        self.assertFalse(any("lista pública" in m for m in report.missing))
+
+
+class Cancel(unittest.TestCase):
+    def test_cancel_stops_and_cleans(self):
+        _, session, svc = fake.services()
+        session.cancelled_flag = True
+        engine, session, svc = fake.services(session=session)
+        report = analyze(Request(ADDRESS, False), svc)
+        self.assertIn("No se pudo descargar el repositorio", report.missing[0])
+        self.assertIn("destroy", engine.names())
+
+
+if __name__ == "__main__":
+    unittest.main()

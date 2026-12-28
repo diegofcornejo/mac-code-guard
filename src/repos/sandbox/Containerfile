@@ -1,0 +1,101 @@
+# syntax=docker/dockerfile:1
+
+# Receta de la imagen del sandbox. Cada herramienta queda fijada por versión y SHA-256 y se comprueba
+# al construir, salvo git. El manifiesto (image.lock) lleva las mismas huellas; la huella del archivo de
+# imagen completo se fija al construirlo con el motor (tarea 10). git viene del repositorio firmado de la
+# imagen base Debian bookworm: su huella no se fija aparte porque git se distribuye en kernel.org,
+# fuera de la red autorizada (L91); queda por serie (bookworm, serie 2.39) y por la firma de Debian,
+# sin versión exacta.
+# El contexto de construcción debe excluir __pycache__ (con un .dockerignore o un árbol limpio).
+
+# Debian bookworm-slim, fijado por el digest del índice multi-arquitectura.
+FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
+
+ARG TARGETARCH
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates curl git xz-utils tar unzip \
+    && rm -rf /var/lib/apt/lists/*
+
+# --- Python 3.15.3, desde el código fijado de python.org ---
+ARG PYTHON_VERSION=3.15.3
+ARG PYTHON_SHA256=c2ff884704a084b8c9ef7b63f4ab2f1c533901fad36be52cfac6835be8e6baf6
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        build-essential libssl-dev libffi-dev zlib1g-dev libbz2-dev \
+        libreadline-dev libsqlite3-dev liblzma-dev \
+    && curl -fL "https://www.python.org/ftp/python/${PYTHON_VERSION}/Python-${PYTHON_VERSION}.tgz" -o /tmp/python.tgz \
+    && echo "${PYTHON_SHA256}  /tmp/python.tgz" | sha256sum -c - \
+    && tar -xzf /tmp/python.tgz -C /tmp \
+    && cd "/tmp/Python-${PYTHON_VERSION}" \
+    && ./configure --with-ensurepip=install \
+    && make -j"$(nproc)" && make install \
+    && cd / && rm -rf /tmp/python.tgz "/tmp/Python-${PYTHON_VERSION}" \
+    && apt-get purge -y build-essential libssl-dev libffi-dev zlib1g-dev libbz2-dev \
+        libreadline-dev libsqlite3-dev liblzma-dev \
+    && apt-get autoremove -y && rm -rf /var/lib/apt/lists/*
+
+# --- Node 26.15.1, con npm 11.21.3 dentro ---
+ARG NODE_VERSION=26.15.1
+RUN case "${TARGETARCH}" in \
+        amd64) NODE_ARCH=x64; NODE_SHA256=382e7f8a496c242fcfa2063d23d7904cb5b0629a6cb059e26548f047511e41ae ;; \
+        arm64) NODE_ARCH=arm64; NODE_SHA256=47740c479c839dec174bfffccda8207540211c4d33031759fa168472f2fa6420 ;; \
+        *) echo "arquitectura sin fijar: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac \
+    && curl -fL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${NODE_ARCH}.tar.xz" -o /tmp/node.tar.xz \
+    && echo "${NODE_SHA256}  /tmp/node.tar.xz" | sha256sum -c - \
+    && tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1 \
+    && rm -f /tmp/node.tar.xz
+
+# --- pnpm 12.31.0 ---
+ARG PNPM_VERSION=12.31.0
+RUN case "${TARGETARCH}" in \
+        amd64) PNPM_ARCH=x64; PNPM_SHA256=d944b01e5fd762fef32b70e8ffcfbf52ff59d3c4d68f3c0b0122a4d24ca07c6a ;; \
+        arm64) PNPM_ARCH=arm64; PNPM_SHA256=5bc2b54b4840527a9490445953c73c15613042f90a17a046aa80d01ea7677327 ;; \
+        *) exit 1 ;; \
+    esac \
+    && curl -fL "https://github.com/pnpm/pnpm/releases/download/v${PNPM_VERSION}/pnpm-linux-${PNPM_ARCH}.tar.gz" -o /tmp/pnpm.tar.gz \
+    && echo "${PNPM_SHA256}  /tmp/pnpm.tar.gz" | sha256sum -c - \
+    && tar -xzf /tmp/pnpm.tar.gz -C /usr/local/bin pnpm \
+    && chmod +x /usr/local/bin/pnpm && rm -f /tmp/pnpm.tar.gz
+
+# --- yarn 4.19.0, por corepack: la integridad la comprueba el registro ---
+ARG YARN_VERSION=4.19.0
+RUN corepack enable && corepack prepare "yarn@${YARN_VERSION}" --activate
+
+# --- bun 1.5.0 ---
+ARG BUN_VERSION=1.5.0
+RUN case "${TARGETARCH}" in \
+        amd64) BUN_ARCH=x64; BUN_SHA256=a88270d43012c3dd0bf41f1977af753851c383b179c889ae1dba822c43533b8e ;; \
+        arm64) BUN_ARCH=aarch64; BUN_SHA256=24f0230bcb70747cf48920197a22ba4e057d67636381a3a764b6a77f7062f159 ;; \
+        *) exit 1 ;; \
+    esac \
+    && curl -fL "https://github.com/oven-sh/bun/releases/download/bun-v${BUN_VERSION}/bun-linux-${BUN_ARCH}.zip" -o /tmp/bun.zip \
+    && echo "${BUN_SHA256}  /tmp/bun.zip" | sha256sum -c - \
+    && unzip -q /tmp/bun.zip -d /tmp/bun \
+    && mv "/tmp/bun/bun-linux-${BUN_ARCH}/bun" /usr/local/bin/bun \
+    && chmod +x /usr/local/bin/bun && rm -rf /tmp/bun /tmp/bun.zip
+
+# --- osv-scanner 2.8.1 ---
+ARG OSV_VERSION=2.8.1
+RUN case "${TARGETARCH}" in \
+        amd64) OSV_SHA256=57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f ;; \
+        arm64) OSV_SHA256=883a9bd165b837e92a745ec87d7a307d663420009f553d1a78415a399a7d63fc ;; \
+        *) exit 1 ;; \
+    esac \
+    && curl -fL "https://github.com/google/osv-scanner/releases/download/v${OSV_VERSION}/osv-scanner_linux_${TARGETARCH}" -o /usr/local/bin/osv-scanner \
+    && echo "${OSV_SHA256}  /usr/local/bin/osv-scanner" | sha256sum -c - \
+    && chmod +x /usr/local/bin/osv-scanner
+
+# --- El lector, sus dependencias internas, los indicadores y los datos del guard ---
+# La ruta de indicators.zsh la espera domain_checks.py en src/lib, junto al lector en src/repos.
+COPY src/repos/ /opt/mac-code-guard/src/repos/
+COPY src/lib/ /opt/mac-code-guard/src/lib/
+COPY src/npm-guard/specs.py /opt/mac-code-guard/src/npm-guard/specs.py
+COPY src/npm-guard/lockfiles.py /opt/mac-code-guard/src/npm-guard/lockfiles.py
+ENV PYTHONUNBUFFERED=1
+
+# Un usuario sin privilegios para el código del proyecto; el observador será otro (tareas 7 y 10).
+RUN groupadd --system observado \
+    && useradd --system --gid observado --create-home --home-dir /home/observado --shell /bin/bash observado \
+    && mkdir -p /analisis && chown observado:observado /analisis
+WORKDIR /analisis

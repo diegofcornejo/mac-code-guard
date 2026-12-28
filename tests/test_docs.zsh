@@ -59,9 +59,11 @@ personal() {
   search '/Users/(?!tu-usuario\b)' "$REPO/"${^FILES:#tests/*}
 }
 
+# En las listas de dominios hay nombres como «sos.pl».
 voseo() {
   local -a FILES
   every_file || return
+  FILES=(${FILES:#src/repos/data/*})
   local words='vos|sos|podés|tenés|querés|sabés|debés|hacés|elegí|ejecutá|abrí|corré|instalá|verificá|ingresá'
   words+='|hacé|poné|mirá|usá|pegá|copiá|cerrá|revisá|avisá|borrá|dejá|probá|agregá|buscá|guardá|esperá'
   search "\\b($words)\\b" "$REPO/"${^FILES:#tests/test_docs*.zsh}
@@ -205,7 +207,7 @@ import io, re, sys, tokenize
 from pathlib import Path
 
 # Casi todo lo que termina así es «yo» o «nosotros» en pasado o en futuro. Estas palabras no: si otra da una falsa alarma, va aquí.
-OTHERS = "qué porqué así aquí ahí allí sí esté caché dé últimos legítimos próximos mínimos máximos".split()
+OTHERS = "qué porqué así aquí ahí allí sí esté caché dé demos últimos legítimos próximos mínimos máximos".split()
 WORDS = re.compile(r"(?<![\w@-])(?:(?!(?:" + "|".join(OTHERS) + r")\b)\w+(?:[éí]|[aei]mos)|yo|me|mi|mis|conmigo|nosotros|nuestr[oa]s?|"
                    r"soy|somos|dime|avísame|déjame|pude|puse|hice|puedo|tengo|hago|sigo|voy|estoy|creo|quiero|necesito|dejo|"
                    r"guardo|busco|encuentro|entiendo|conozco|reconozco|reviso|pregunto|recomiendo|muestro|leo|veo)(?![\w-])", re.I)

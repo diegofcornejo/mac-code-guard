@@ -1,0 +1,23 @@
+# Servicios legítimos que el malware usa para recibir lo que roba o guardar su código. Casi ningún proyecto normal los
+# necesita. Escrita a mano. Ninguno de los 300 paquetes y 42 proyectos populares que se midieron
+# el 2026-12-25 los nombra.
+beeceptor.com
+burpcollaborator.net
+hookbin.com
+interact.sh
+interactsh.com
+jsonkeeper.com
+npoint.io
+oast.fun
+oast.live
+oast.me
+oast.online
+oast.pro
+oast.site
+oastify.com
+pipedream.net
+requestbin.com
+requestbin.net
+requestcatcher.com
+webhook.cool
+webhook.site

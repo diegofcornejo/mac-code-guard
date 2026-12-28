@@ -124,6 +124,39 @@ Estas señales no son de una muestra concreta. Son formas de atacar que la campa
 
 [Cómo funciona](como-funciona.md) explica cada una.
 
+## Listas de dominios
+
+Con ellas se mira a qué dominios se conecta el código de un repositorio. Están en `src/repos/data/`, y usarlas no necesita
+internet.
+
+| Lista | Qué tiene | De dónde sale | Licencia |
+|---|---|---|---|
+| `known.txt` | Dominios de quien publicó malware en npm | Los reportes de malware de npm de [OSV](https://osv.dev), hasta el 25 de diciembre de 2026, elegidos uno por uno: ante la duda, un dominio quedó fuera. Los reúne [Malicious Packages](https://github.com/ossf/malicious-packages), de OpenSSF | Apache 2.0 |
+| `pass_through.txt` | Servicios legítimos que el malware usa para recibir lo que roba o guardar su código, como `webhook[.]site` | Escrita a mano | Es propia |
+| `suffixes.txt` | Terminaciones bajo las que cualquiera registra un dominio, como `.com` o `.co.uk` | La parte ICANN de la [Public Suffix List](https://publicsuffix.org) | MPL 2.0 |
+| `shared_hosting.txt` | Alojamientos que dan un nombre a cualquiera, como `vercel.app` | La parte privada de la misma lista | MPL 2.0 |
+| `rdap.txt` | A quién se le pregunta desde cuándo existe un dominio, según su terminación | La [lista de IANA](https://data.iana.org/rdap/dns.json), sin los servidores que solo responden sin cifrar | CC0 1.0 |
+
+**No todo lo que nombra un reporte es de un atacante.** Un dominio en `known.txt` hace que mac-code-guard diga «No lo clones».
+Por eso, cuando hubo duda, quedó fuera. No están:
+
+- los servicios que usa cualquiera, y los alojamientos compartidos;
+- los de quien prueba la seguridad de otros, o parece hacerlo;
+- los que alguien volvió a registrar después del reporte: hoy pueden ser de otra persona;
+- la página o el servidor de quien hizo el paquete, si también los puede usar código normal;
+- los que el reporte no deja claro de quién son.
+
+Los que quedaron fuera están en `tools/osv-left-out.txt`. Estar ahí no quiere decir nada malo de ellos.
+
+**Para actualizarlas,** corre esto en el repositorio y mira qué cambió con `git diff`:
+
+```zsh
+/usr/bin/python3 -I -B tools/update-domains.py --osv
+```
+
+Escribe otra vez las tres últimas listas. De OSV baja unos 230 MB y solo muestra los dominios que nadie revisó: quien los
+revisa pone cada uno en `known.txt` o en `tools/osv-left-out.txt`. Sin `--osv` no baja los reportes.
+
 ## Solo como referencia
 
 El código **no busca** lo que sigue. Está aquí para quien tenga que investigar una Mac.

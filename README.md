@@ -18,6 +18,7 @@ conocido, llamado «Contagious Interview».
 - Revisa los paquetes que instalas con npm, pnpm, bun y yarn, antes de que se instalen.
 - Espera unos días antes de instalar una versión recién publicada (los días los eliges tú).
 - Bloquea los dominios de malware conocidos en `/etc/hosts`.
+- Analiza la dirección de un repositorio antes de clonarlo, en una máquina desechable, y te dice si conviene.
 
 **Lo que no hace:**
 

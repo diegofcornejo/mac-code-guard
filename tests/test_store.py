@@ -221,6 +221,19 @@ class StoreTest(unittest.TestCase):
         self.assertRaises(FileTooLarge, store_module.read_only, str(self.data), "a", 1000)
         self.assertLess(tracemalloc.get_traced_memory()[1], 100_000)  # no se lee completo
 
+    def test_lines_are_read_one_by_one(self):
+        self.store.write("a", b"uno\ndos \xff\n\ntres")
+        self.assertEqual(list(self.store.lines("a", 15)), [b"uno\n", b"dos \xff\n", b"\n", b"tres"])
+        self.assertRaises(FileTooLarge, list, self.store.lines("a", 14))
+        self.assertRaises(FileNotFoundError, list, self.store.lines("b", 14))
+        (self.data / "c").symlink_to(self.victim)
+        self.assertRaises(UnsafePath, list, self.store.lines("c", 14))
+        self.store.write("a", b"0123456789\n" * 100_000)
+        tracemalloc.start()
+        self.addCleanup(tracemalloc.stop)
+        self.assertEqual(sum(map(len, self.store.lines("a", 1_100_000))), 1_100_000)
+        self.assertLess(tracemalloc.get_traced_memory()[1], 200_000)
+
     def test_baseline_has_the_same_limit_when_it_is_written_and_read(self):
         """Su texto va a los hallazgos, y cualquier programa de la persona la puede cambiar."""
         limit = 1024 * 1024

@@ -1244,6 +1244,19 @@ def _check_size(text: str, name: str = "") -> None:
         raise Limit("tiene demasiados datos para una lista normal, y no se leyó")
 
 
+def nodes_in(name: str, content: bytes, seen: Seen) -> Iterator[Node]:
+    """Lo que trae el contenido de una lista con ese nombre. Problem si no se entiende. En `seen` deja lo demás que dice."""
+    if name in UNREADABLE:
+        raise Problem(UNREADABLE[name])
+    if name == "pnpm-lock.yaml" and re.match(rb"\xef\xbb\xbf(?s:.*)\n [^ ]", content):
+        raise NotUnderstood()  # con la marca, la primera clave también queda un espacio adentro
+    text = text_of(content)
+    if all(mark in text for mark in MARKS):  # npm las busca también adentro de un texto, y lee otra lista
+        raise NotUnderstood(why="tiene marcas de un conflicto de git")
+    _check_size(text, name in PNPM_LOCKS)
+    yield from READERS[name](text, seen)
+
+
 def installed(folder: str) -> Dict[str, str]:
     """Dónde está cada paquete, por su nombre, según la lista que npm deja en node_modules. npm le cree a ella, y no a cada
     package.json, si no es más vieja que las carpetas."""
@@ -1305,9 +1318,28 @@ def read_group(manager: str, root: str, names: Sequence[str], lists: Optional[Li
 def read_lock(manager: str, root: str, lists: Optional[List[Seen]] = None) -> Optional[List[Package]]:
     """Los paquetes de la lista que usa el gestor."""
     for names in LOCKS[manager]:
-        found = read_group(manager, root, names, lists)
-        if found is not None:
-            return found
+        found: Dict[Package, None] = {}
+        is_there = False
+        for name in names:
+            seen = Seen(name)
+            try:
+                content = read_file(os.path.join(root, name), MAX_LOCK).content
+                if content is None:
+                    continue
+                is_there = True
+                for node in nodes_in(name, content, seen):
+                    if isinstance(node, Folder):
+                        seen.folders[node.path] = None
+                    else:
+                        found[node] = None
+            except Problem as problem:
+                raise Problem(f"{name}: {problem}") from problem
+            if len(found) > MAX_PACKAGES:
+                raise Problem(f"{name}: tiene más de {MAX_PACKAGES} paquetes, y no se revisaron")
+            if lists is not None:
+                lists.append(seen)
+        if is_there:
+            return list(found)
     return None
 
 

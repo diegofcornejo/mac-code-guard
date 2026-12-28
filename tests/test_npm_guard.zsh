@@ -18,7 +18,7 @@ install_guard() {
     "$GUARD/npm-guard"
   cp "$REPO/src/npm-guard/"{in_force,workspaces,project,lockfiles,asked,answers,names,specs,options,yaml_text}.py \
     "$REPO/src/npm-guard/"{script_words,seals,trusted}.py "$GUARD/npm-guard"
-  cp "$REPO/src/lib/"{config_readers,store,advice,tasks,wait_days,own_list}.py "$GUARD/lib"
+  cp "$REPO/src/lib/"{config_readers,store,download,advice,tasks,wait_days,own_list}.py "$GUARD/lib"
   script python 'own=; [ "${3##*/}" = npm-guard.py ] || own="${3##*/} "
 shift 3; said=$* good=0
 case $said in
@@ -1498,7 +1498,7 @@ test_says_when_it_cannot_check() {
     npm-guard/yarn_{scripts,installed,published,project}.py \
     npm-guard/{in_force,workspaces,project,lockfiles,asked,answers,names,specs,options,yaml_text}.py \
     npm-guard/{script_words,seals,trusted}.py \
-    lib/{config_readers,store,advice,tasks,wait_days,own_list}.py; do
+    lib/{config_readers,store,download,advice,tasks,wait_days,own_list}.py; do
     mv "$GUARD/$file" "$T/away"
     person 'npm i a'
     is "$file|$CODE|$OUT|$(checked)" "$file|0|<i><a>|"

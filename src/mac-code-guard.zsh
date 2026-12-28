@@ -41,6 +41,11 @@ HELP='Uso: mac-code-guard [opción]
                            con 1 si no se cambió nada.
   --update-wait DÍAS       Pone en los archivos de npm, pnpm, bun y yarn la espera que elegiste en «Ajustes». DÍAS es
                            la de antes. Sale con 1 si te toca hacer algo, y dice qué.
+  --analyze-repo URL [--install]
+                           Analiza un repositorio antes de clonarlo, en una máquina desechable, y muestra el
+                           informe. Con --install, además instala sus dependencias dentro de la máquina. Sale con
+                           0 si no encontró nada sospechoso, 1 si hay que revisar, 2 si no hay que clonarlo, 3 si
+                           algo no se pudo hacer y 130 si se canceló.
   --version, --help
 
 Sale con 2 si la opción no existe y con 3 si algo no se pudo guardar.
@@ -339,6 +344,18 @@ list() {
   return result
 }
 
+# analyze_repo URL [--install]: analiza un repositorio antes de clonarlo. Lo hace repos/analyze.py,
+# como la persona y desde la carpeta protegida: nunca en la lanzadora ni con permisos. La dirección
+# nunca se evalúa aquí: va como argumento a Python, que la valida y la rechaza si no sirve.
+analyze_repo() {
+  local program="$HERE/repos/analyze.py"
+  if [[ ! -f $program ]]; then
+    print -ru2 -- 'El análisis de repositorios no está en esta instalación. Vuelve a instalar mac-code-guard.'
+    return 3
+  fi
+  "$PYTHON" -I -B "$program" "$@"
+}
+
 # change_list add|remove domain|file VALOR: la persona confirma y own-list.zsh lo hace como root, después de
 # comprobar todo otra vez.
 change_list() {
@@ -458,6 +475,10 @@ case "$1 $#" in
   '--list 2')
     [[ $2 == --json ]] || { wrong_usage; exit }
     list --json ;;
+  '--analyze-repo 2') analyze_repo "$2" ;;
+  '--analyze-repo 3')
+    [[ $3 == --install ]] || { wrong_usage; exit }
+    analyze_repo "$2" --install ;;
   '--add-domain 2') change_list add domain "$2" ;;
   '--remove-domain 2') change_list remove domain "$2" ;;
   '--add-file 2') change_list add file "$2" ;;

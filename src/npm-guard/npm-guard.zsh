@@ -799,7 +799,7 @@ function _npm_guard_ready {
     ${program:h}/{in_force,workspaces,project,lockfiles,asked,answers,names,specs,options,yaml_text}.py \
     ${program:h}/{script_words,seals,trusted}.py \
     ${program:h}/{yarn{,_run,_order,_plan,_own,_brings,_after,_scripts,_installed,_published,_project},filter}.py \
-    ${program:h}/../lib/{config_readers,store,advice,tasks,wait_days,own_list}.py; do
+    ${program:h}/../lib/{config_readers,store,download,advice,tasks,wait_days,own_list}.py; do
     [[ -f $file && -r $file ]] || return 127
   done
   # El Python que encontró la instalación. El archivo solo dice dónde está.

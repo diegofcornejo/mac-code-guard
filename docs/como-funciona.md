@@ -13,6 +13,7 @@
 - [Tu lista](#tu-lista)
 - [Los paquetes: npm-guard y la espera](#los-paquetes-npm-guard-y-la-espera)
 - [Cuándo te pide la contraseña](#cuándo-te-pide-la-contraseña)
+- [Analizar un repositorio antes de clonarlo](#analizar-un-repositorio-antes-de-clonarlo)
 - [Comandos](#comandos)
 - [Versiones nuevas](#versiones-nuevas)
 - [Antes de mandarle el registro a alguien](#antes-de-mandarle-el-registro-a-alguien)
@@ -885,6 +886,28 @@ Si clonaste el repositorio por SSH, y tu llave está en un programa como 1Passwo
 su propia ventana cuando se buscan versiones nuevas. Si no sabes de qué es, cancélala: solo falla la búsqueda, y en unas horas
 se intenta otra vez.
 
+## Analizar un repositorio antes de clonarlo
+
+Antes de un `git clone`, puedes analizar la dirección en una máquina desechable que se borra al terminar:
+
+```zsh
+mac-code-guard --analyze-repo https://github.com/alguien/prueba-tecnica
+mac-code-guard --analyze-repo https://github.com/alguien/prueba-tecnica --install
+```
+
+Con `--install` también instala las dependencias de JavaScript dentro de esa máquina, para ver qué harían. El informe
+dice «No lo clones», «Revisa antes» o «No se encontró nada sospechoso», con sus motivos. Nunca cambia el color del
+ícono: el repositorio no se descarga en tu Mac.
+
+Hace falta un motor de máquinas virtuales, como Colima. Si no lo tienes, la orden lo dice y cómo descargarlo; mientras
+tanto, el resto de mac-code-guard sigue igual. La imagen del sandbox se descarga una vez, al prepararlo, y se guarda en
+una carpeta privada de tu Mac; cada análisis usa tu conexión, tu memoria y tu disco por un rato, y al terminar borra la
+máquina y sus datos, solo los suyos.
+
+**Lo que sale de tu Mac al analizar:** al instalar dependencias, su código corre dentro de la máquina y sale a internet
+por tu conexión, así que su servidor ve tu dirección. Se le mandan a OSV los nombres y versiones de los paquetes, y a los
+registros de dominios el dominio principal de lo que analizas. No se envían credenciales.
+
 ## Comandos
 
 Funcionan en una Terminal nueva, con zsh. `mac-code-guard --help` los muestra todos.
@@ -901,6 +924,7 @@ Funcionan en una Terminal nueva, con zsh. `mac-code-guard --help` los muestra to
 | `mac-code-guard --finish-install` | Termina la instalación. Puede tardar dos minutos | 0 listo, 3 alerta, 4 faltan avisos, 5 no se pudo comprobar |
 | `mac-code-guard --test-alert` | Crea una alerta de prueba. Se quita sola en 5 minutos o menos | 0 |
 | `mac-code-guard --show-icon` | Vuelve a mostrar el ícono | 0 |
+| `mac-code-guard --analyze-repo URL [--install]` | [Analiza un repositorio](#analizar-un-repositorio-antes-de-clonarlo) antes de clonarlo | 0 nada, 1 revisa antes, 2 no lo clones, 3 no se pudo, 130 cancelado |
 | `mac-code-guard --fix` | Revisa, y pone en marcha el centro de notificaciones si está congelado | Como `--check` |
 | `mac-code-guard --request baseline` | Toma como conocido lo que hay hoy en la Mac. Solo se guarda si no hay alertas ni avisos sin aceptar | 0 |
 | `mac-code-guard --update-wait 7` | Pone en los archivos de npm, pnpm, bun y yarn la espera que elegiste en «Ajustes». El número es el que tenías antes. No cambia el que elegiste | 0 listo, 1 si te toca hacer algo, y dice qué |
@@ -1035,6 +1059,7 @@ Se arregla repitiendo la instalación desde el clon, sin desinstalar: pasos 1 a 
 | Los nombres y versiones de los paquetes públicos de un proyecto | OSV, y el registro de npm si el proyecto pide uno que no está en su lista | Cuando lo instalas |
 | Lo que cuenta cada reporte de malware que encontró, hasta 8 | OSV | Solo cuando encuentra malware. Va el número del reporte, no el nombre del paquete |
 | Cada paquete que yarn 1 necesita, también las dependencias | El registro público de npm, a través del filtro | Mientras corre yarn 1 en una Terminal con npm-guard. Son los mismos que yarn pediría sin el filtro |
+| Los nombres y versiones de los paquetes de un repositorio que analizas, y el dominio principal | OSV y el registro de ese dominio | Cuando analizas un repositorio |
 | Qué piden los paquetes que tú permitiste, como `esbuild` | El registro de npm | Cuando instalas un proyecto, si no lo sabe ya |
 | Lo que publican los paquetes permitidos que tienen scripts, y lo que usan, para compararlos y correr esa copia | El registro público de npm | Con yarn 1, después de instalar en una Terminal con npm-guard |
 

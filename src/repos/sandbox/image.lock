@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "guard": "1.1.0",
+  "base": "debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c",
+  "tools": {
+    "git": {"version": "2.39", "source": "debian:bookworm-slim", "pinned": false},
+    "python": {"version": "3.15.3", "sha256": "c2ff884704a084b8c9ef7b63f4ab2f1c533901fad36be52cfac6835be8e6baf6"},
+    "node": {"version": "26.15.1", "sha256": {"amd64": "382e7f8a496c242fcfa2063d23d7904cb5b0629a6cb059e26548f047511e41ae", "arm64": "47740c479c839dec174bfffccda8207540211c4d33031759fa168472f2fa6420"}},
+    "npm": {"version": "11.21.3", "integrity": "sha512-5Cf+jE+XctbhH/zjOOqXC+ity7eec/Tkk4Ql38tf6w+1htp2wYPHmE4c1R1Es3DY227Ac14+SLrlYJwkBicbTg=="},
+    "pnpm": {"version": "12.31.0", "sha256": {"amd64": "d944b01e5fd762fef32b70e8ffcfbf52ff59d3c4d68f3c0b0122a4d24ca07c6a", "arm64": "5bc2b54b4840527a9490445953c73c15613042f90a17a046aa80d01ea7677327"}},
+    "yarn": {"version": "4.19.0", "integrity": "sha512-jjv4NIPlz974CUxGIdQDuK7mRb1f26BFIdkCkuFcM/64LT9tTRVj7/UqEv9bcB8DKFvtUw680CVo71bEBsHjuA=="},
+    "bun": {"version": "1.5.0", "sha256": {"amd64": "a88270d43012c3dd0bf41f1977af753851c383b179c889ae1dba822c43533b8e", "arm64": "24f0230bcb70747cf48920197a22ba4e057d67636381a3a764b6a77f7062f159"}},
+    "osv-scanner": {"version": "2.8.1", "sha256": {"amd64": "57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f", "arm64": "883a9bd165b837e92a745ec87d7a307d663420009f553d1a78415a399a7d63fc"}}
+  },
+  "images": {
+    "amd64": "",
+    "arm64": ""
+  }
+}
