@@ -1,0 +1,184 @@
+# Pruebas de install/verify.zsh: los agentes, la vigilancia y la Terminal. launchd es simulado.
+
+source "$REPO/tests/install.zsh"
+
+test_verify_all_well() {
+  working
+  local before=$(snapshot "$T/root" && snapshot "$T/home")
+  verify
+  exits 0
+  lacks Mal:
+  says 'Bien: la vigilancia está en marcha.' 'Bien: el ícono está en marcha.' 'corre cada 6 horas' 'tiene el permiso' \
+    'pudo revisar todo' 'solo root puede cambiar' "la versión $(<"$REPO/VERSION")" 'iguales a los del clon' \
+    'carga npm-guard' 'bloquea los dominios' 'Terminales' 'Todo está instalado y funcionando.'
+  same "$(snapshot "$T/root" && snapshot "$T/home")" "$before"
+  same "$(asked)" ''
+}
+
+test_verify_says_what_is_wrong_with_the_agents() {
+  working
+  each_is_wrong \
+    'rm "$T/loaded/launcher"' 'print 101 > "$T/loaded/launcher"' 'la vigilancia no está en marcha' \
+    'print waiting > "$T/state.bar"' 'rm "$T/state.bar"' 'el ícono cargó, pero no está en marcha' \
+    'print 999 > "$T/loaded/bar"' 'print 102 > "$T/loaded/bar"' 'el ícono cargó, pero no está en marcha' \
+    'sed -i "" "s|MacCodeGuardBar.app/C|Otra.app/C|" "$T/bin/launchctl"' 'session' 'el ícono no corre lo que se instaló, sino' \
+    'sed -i "" "s|\$LAUNCH/dev|/tmp/dev|" "$T/bin/launchctl"' 'session' \
+      'Corre install/start.zsh. Si se repite, otro programa pudo tomar su lugar: '"$AUTHOR" \
+    'print 78: EX_CONFIG > "$T/exit.update"; print waiting > "$T/state.update"' 'rm "$T/exit.update" "$T/state.update"' \
+      'terminó mal la última vez, con 78' \
+    'print launcher > "$T/off"' ': > "$T/off"' 'alguien apagó la vigilancia en Ajustes' \
+    'print bar > "$T/off"' ': > "$T/off"' 'alguien apagó el ícono en Ajustes' \
+    'print update > "$T/off"; rm "$T/loaded/update"' ': > "$T/off"; print 103 > "$T/loaded/update"' 'alguien apagó la búsqueda' \
+    'print $(( $(date +%s) - 7384 )) > "$T/started.launcher"' 'rm "$T/started.launcher"' 'la vigilancia todavía corre la versión de antes' \
+    'print $(( $(date +%s) - 86409 )) > "$T/started.bar"' 'rm "$T/started.bar"' 'el ícono todavía corre la versión de antes' \
+    'watch_says 0; watch_now' 'watch_says 1; watch_now' 'la vigilancia no tiene el permiso' \
+    'watch_says unknown; watch_now' 'watch_says 1; watch_now' 'la vigilancia contesta, pero no pudo saber si tiene el permiso' \
+    'BLOCKED_SECTIONS=6 watch_says 1 aviso 6 blocked Chrome "No se pudo leer Chrome: macOS no lo permite" x y; watch_now' 'watch_says 1; watch_now' \
+      '«No se pudo leer Chrome: macOS no lo permite»' \
+    'watch_says 1 info 3 check_failed x "Una revisión falló" x y; watch_now' 'watch_says 1; watch_now' \
+      'quedó incompleta. Corre: mac-code-guard --request check, espera un minuto y vuelve a correr esto. Si se repite, el registro dice qué faltó.' \
+    'print hola > "$DATA/status.json"' 'watch_now; watch_now' 'no se pudo leer' \
+    'print hola > "$DATA/open.json"' 'watch_now; watch_now' 'no se pudo leer lo que la vigilancia tiene pendiente' \
+    'mv "$DATA/status.json" "$T"' 'mv "$T/status.json" "$DATA"' 'no contesta desde hace rato' \
+    'status_is_from 700' watch_now 'no contesta desde hace rato' \
+    'status_is_from -60' watch_now 'una fecha del futuro' \
+    'status_is_from -172800' watch_now 'una fecha del futuro'
+}
+
+# Una actualización sin start.zsh: siguen andando los programas de antes, desde la misma ruta. Lo que diga esa vigilancia
+# no vale: la app nueva todavía no tiene el permiso.
+test_verify_after_an_update_without_start() {
+  working
+  sleep 1.1  # ps no da fracciones
+  new_app
+  install_root
+  exits 0
+  says LAUNCHER=replaced
+  cp "$REPO/install/build.zsh" "$INSTALLED/install/build.zsh"
+  verify
+  exits 1
+  says 'la vigilancia todavía corre la versión de antes' 'el ícono todavía corre la versión de antes' 'Corre install/start.zsh'
+  lacks 'tiene el permiso' 'pudo revisar todo'
+  person "$CLONE/install/start.zsh"
+  verify
+  exits 0
+}
+
+# Solo cuenta la hora en que empezó cada programa, y no cuánto tarda la Mac en contestar. La hora se escribe igual en cualquier
+# lugar del mundo, también el día en que cambia.
+test_verify_compares_when_each_program_started() {
+  working
+  local installed=1793511000 seconds code zone  # 1 de noviembre de 2026: esa hora se repite en Nueva York
+  "$PYTHON" -I -c 'import os, sys; os.utime(sys.argv[1], (int(sys.argv[2]),) * 2)' "$INSTALLED/etc/python" $installed
+  print $installed > "$T/started.launcher"
+  for zone in America/New_York Asia/Tokyo; do
+    WITH=(TZ=$zone)
+    for seconds code in -90000 1  -3600 1  -1 1  0 0  1 0  3600 0  90000 0; do
+      print $(( installed + seconds )) > "$T/started.bar"
+      verify
+      (( CODE == code )) || { print -r -- "En $zone, el ícono empezó $seconds s después de instalar"; exits $code; }
+    done
+  done
+}
+
+test_verify_on_a_slow_mac() {
+  working
+  print 2 > "$T/slow"
+  verify
+  exits 0
+  local installed=$(stat -f %m "$INSTALLED/etc/python")
+  print $(( installed - 1 )) > "$T/started.launcher"
+  print $(( installed - 1 )) > "$T/started.bar"
+  verify
+  exits 1
+  says 'la vigilancia todavía corre la versión de antes' 'el ícono todavía corre la versión de antes'
+}
+
+# Lo que hay en ~/.zshrc está bien, pero la Terminal de la persona no lo lee.
+test_verify_when_the_terminal_does_not_read_zshrc() {
+  working
+  WITH=(SHELL=/bin/bash)
+  verify
+  exits 0
+  says 'Nota: tu Terminal usa bash'
+  lacks 'la Terminal carga npm-guard'
+  mkdir "$T/zsh"
+  WITH=(ZDOTDIR="$T/zsh")
+  verify
+  exits 0
+  says "Nota: tu Terminal no lee ~/.zshrc, porque ZDOTDIR la lleva a «$T/zsh/.zshrc»"
+  lacks 'la Terminal carga npm-guard'
+  WITH=(ZDOTDIR="$T/home/")
+  verify
+  exits 0
+  says 'Bien: la Terminal carga npm-guard'
+}
+
+test_verify_mentions_an_open_alert() {
+  working
+  watch_says 1 alerta 8 x y 'Hay un archivo del malware' x y
+  watch_now
+  verify
+  exits 0
+  says 'Nota: hay alertas abiertas: Hay un archivo del malware' 'mac-code-guard --pending'
+  watch_says 1
+  watch_now
+  verify
+  says 'Nota: hay alertas abiertas: Ya no se ve, y nadie la revisó: Hay un archivo del malware'
+}
+
+# `--pending` no muestra las que alguien ya revisó: mandar ahí a buscarlas haría creer que no hay nada.
+test_verify_says_where_to_see_a_reviewed_alert() {
+  working
+  local -a first=(alerta 8 x y 'Hay un archivo del malware' x y) second=(alerta 9 x y 'Se abrió un dominio' x y)
+  local seen='Nota: hay alertas abiertas, ya marcadas como revisadas: Hay un archivo del malware. Míralas en «Registro», '
+  watch_says 1 $first
+  watch_now
+  LIB=$REPO/src/lib review_all
+  verify
+  exits 0
+  says "$seen"
+  lacks --pending
+  watch_says 1 $first $second
+  watch_now
+  verify
+  exits 0
+  says "$seen" 'Nota: hay alertas abiertas: Se abrió un dominio. Míralas con: mac-code-guard --pending'
+}
+
+# Lo mismo con lo que no se pudo leer: revisado, `--pending` ya no lo muestra, y sigue sin poder leerse.
+test_verify_says_where_to_see_what_was_reviewed_and_cannot_be_read() {
+  working
+  local -a chrome=(aviso 6 blocked Chrome 'No se pudo leer Chrome: macOS no lo permite' x y)
+  local -a brave=(aviso 6 blocked Brave 'No se pudo leer Brave: macOS no lo permite' x y)
+  local seen='Mal: «No se pudo leer Chrome: macOS no lo permite». Míralo en «Registro», en la ventana que abre el ícono.'
+  BLOCKED_SECTIONS=6 watch_says 1 $chrome
+  watch_now
+  verify
+  exits 1
+  says 'Mal: «No se pudo leer Chrome: macOS no lo permite». Míralo con: mac-code-guard --pending'
+  LIB=$REPO/src/lib review_all
+  verify
+  exits 1
+  says "$seen"
+  lacks --pending
+  BLOCKED_SECTIONS=6 watch_says 1 $chrome $brave
+  watch_now
+  verify
+  exits 1
+  says "$seen" 'Mal: «No se pudo leer Brave: macOS no lo permite». Míralo con: mac-code-guard --pending'
+}
+
+test_verify_wrong_use() {
+  installed
+  session
+  person "$REPO/install/verify.zsh" x
+  exits 2
+  person "$INSTALLED/install/verify.zsh"
+  exits 1
+  says 'Corre el verify.zsh del clon'
+  rm -rf "$INSTALLED"
+  person "$REPO/install/verify.zsh"
+  exits 1
+  says 'no está instalado'
+}

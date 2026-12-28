@@ -1,0 +1,5 @@
+Number of trusted certs = 2
+Cert 0: mkcert ana@mac
+   Number of trust settings : 1
+Cert 1: Proxy CA
+   Number of trust settings : 1

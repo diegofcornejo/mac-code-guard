@@ -1,0 +1,183 @@
+#!/bin/zsh -f
+# Desinstala lo que mac-code-guard tiene en la carpeta de la persona, y muestra la orden para terminar:
+#
+#   zsh install/uninstall.zsh                        pregunta si se quitan las protecciones de npm, pnpm, bun y yarn
+#   zsh install/uninstall.zsh --keep-protections     las deja: siguen funcionando sin mac-code-guard
+#   zsh install/uninstall.zsh --remove-protections   deja sus archivos como estaban antes de instalar
+#
+# Primero pregunta todo: hasta la última respuesta no cambia nada, y se puede salir con Ctrl+C. Después detiene la
+# vigilancia y el ícono, quita la línea de ~/.zshrc y borra los datos, menos las copias de los archivos de la persona.
+# Si hay que quitar las protecciones y una no se deja, los datos se quedan: ahí dice cómo estaba antes. Correrlo otra vez
+# termina el trabajo.
+# Lo que es de root lo quita uninstall-root.zsh: esto nunca pide la contraseña.
+#
+# Si hay una alerta abierta, lo dice antes que nada: el registro cuenta qué pasó, y aquí se borra.
+#
+# Sale con:
+#   0  listo. Falta la orden que muestra al final, que es del administrador
+#   1  algo no se pudo quitar. Dice qué
+#   2  la orden está mal escrita, o hay que preguntar y no hay una Terminal. No cambió nada
+#   3  hay una alerta abierta y nadie confirmó en una Terminal. No cambió nada
+
+source "${0:A:h}/shared.zsh" || exit 1
+
+LOG_COPY='mac-code-guard-registro.jsonl'
+BACKUPS=$DATA/respaldos
+
+user_config() { /usr/bin/env -i HOME="$HOME" "$PYTHON" -I -B "$INSTALL/user_config.py" "$@"; }
+
+# ask PREGUNTA CÓDIGO: deja la respuesta en REPLY. Si no hay más respuestas, sale con CÓDIGO.
+ask() {
+  print -rn -- "$1 "
+  IFS= read -r REPLY || { print; quit $2 'No cambió nada.' }
+}
+print_list() { print -rl -- "  - "${^${(f)1}}; }
+is_yes() { [[ $1 == [sS](|[iI]|í|Í) ]]; }
+
+# save_log: ofrece guardar el registro en un archivo nuevo.
+save_log() {
+  local place
+  while true; do
+    ask "¿Dónde guardar una copia del registro? Escribe una ruta, o deja vacío para «~/$LOG_COPY». Con «no», no se guarda:" 3
+    [[ $REPLY != [nN][oO] ]] || return 0
+    place=${REPLY:-$HOME/$LOG_COPY}
+    place=${place/#\~\//$HOME/}
+    if [[ $place != /* ]]; then
+      print -r -- 'Tiene que ser una ruta completa, o empezar con «~/».'
+    elif [[ -e $place || -L $place ]]; then
+      print -r -- "Ya hay algo en «${(V)place}». Escribe otra ruta."
+    elif "$PYTHON" -I -B "$LIB/events.py" "$DATA" export "$place" 2>/dev/null; then
+      print -r -- "Listo: la copia está en «${(V)place}»."
+      return 0
+    else
+      print -r -- "No se pudo guardar en «${(V)place}». Escribe otra ruta."
+    fi
+  done
+}
+
+# confirm_alerts: con una alerta abierta, o si no se puede saber, la persona tiene que confirmar.
+confirm_alerts() {
+  local alerts
+  if alerts=$(state alerts); then
+    [[ -n $alerts ]] || return 0
+    print -r -- 'Hay alertas abiertas:'
+    print_list "$alerts"
+  else
+    print -r -- 'No se pudo leer si hay una alerta abierta.'
+  fi
+  print -r -- 'Antes de desinstalar, guarda el registro: cuenta qué pasó, y desinstalar lo borra.'
+  [[ -t 0 ]] || quit 3 'No cambió nada: esto lo confirma la persona, en su Terminal.'
+  save_log
+  ask '¿Seguir y desinstalar? [s/N]' 3
+  is_yes "$REPLY" || quit 3 'No cambió nada.'
+}
+
+# choose_protections: qué hacer con npm, pnpm, bun y yarn. Deja keep o remove en PROTECTIONS.
+choose_protections() {
+  [[ -z $PROTECTIONS ]] || return 0
+  read_wait || REPLY=7
+  print -r -- "npm, pnpm, bun y yarn 4.10 o más nuevo esperan $(days_text $REPLY) antes de instalar una versión nueva, y npm y" \
+    'yarn 2 o más nuevo no corren los scripts de los paquetes sin permiso. Eso protege aunque mac-code-guard no esté.'
+  ask '¿Quitar también esas protecciones? [s/N]' 2
+  PROTECTIONS=keep
+  ! is_yes "$REPLY" || PROTECTIONS=remove
+}
+
+show_own_list() {
+  local own
+  [[ -e $OWN_LIST || -L $OWN_LIST ]] || return 0
+  if ! own=$(state own "$OWN_LIST"); then
+    print -r -- "Tu lista de dominios y archivos está dañada. Si la quieres guardar, copia «$OWN_LIST» antes del último paso."
+  elif [[ -n $own ]]; then
+    print -r -- 'Esto lo agregaste tú a la lista, y se va con el último paso. Si lo quieres, cópialo:'
+    print_list "$own"
+  fi
+}
+
+# delete_data: los datos, menos las copias de los archivos de la persona.
+delete_data() {
+  local -a rest
+  [[ -e $DATA || -L $DATA ]] || return 0
+  [[ -d $DATA && -O $DATA && ! -L $DATA ]] || { bad "«$DATA» no es una carpeta tuya, así que no se borró."; return }
+  rest=("$DATA/"^respaldos(DN))
+  (( ! $#rest )) || rm -rf -- "${rest[@]}" 2>/dev/null
+  rmdir -- "$BACKUPS" "$DATA" 2>/dev/null  # solo si están vacías
+  rest=("$DATA/"^respaldos(DN))
+  if (( $#rest )); then
+    bad "no se pudo borrar todo lo que hay en «$DATA»."
+  else
+    good 'se borraron el registro y los demás datos.'
+  fi
+}
+
+# complete CARPETA: tiene lo que uninstall-root.zsh necesita.
+complete() {
+  local lib=$1/lib name
+  [[ -d $lib ]] || lib=$1/src/lib
+  for name in "$1/install/"{uninstall,install}-root.zsh "$lib/"{indicators.zsh,own_list.py}; do
+    [[ -f $name && -s $name && -r $name ]] || return 1
+  done
+}
+
+# last_step: la orden del administrador. La copia instalada es la que nadie más pudo cambiar; si está dañada, la de aquí.
+last_step() {
+  local folder=$ROOT_DIR
+  local -a ours=("$ROOT_DIR"(N) "$ROOT_DIR.new"(N) "$PLISTS/$ID."${^AGENTS}.plist(N))
+  if (( ! $#ours )) && ! grep -qF '# mac-code-guard' "$SYS/etc/hosts" 2>/dev/null; then
+    print -r -- 'No queda nada más que quitar en esta Mac.'
+    return
+  fi
+  complete "$folder" || folder=${INSTALL:h}
+  print -r -- "
+Falta el último paso, que pide la contraseña de un administrador de la Mac. Pega esto en la Terminal:
+
+  sudo -k /bin/zsh -f ${(qq):-$folder/install/uninstall-root.zsh}
+"
+}
+
+PROTECTIONS=
+case "$# ${1-}" in
+  '0 ') ;;
+  '1 --keep-protections') PROTECTIONS=keep ;;
+  '1 --remove-protections') PROTECTIONS=remove ;;
+  *) quit 2 'Uso: zsh install/uninstall.zsh [--keep-protections | --remove-protections]' ;;
+esac
+[[ -x $PYTHON ]] || quit 1 'No cambió nada: faltan las Command Line Tools de Apple. Instálalas con «xcode-select --install» y vuelve a correr esto.'
+
+confirm_alerts
+[[ -n $PROTECTIONS || -t 0 ]] ||
+  quit 2 "No cambió nada: falta decir qué hacer con las protecciones de npm, pnpm, bun y yarn, con --keep-protections \
+o --remove-protections."
+choose_protections
+show_own_list
+
+stop_agents || quit 1 "No se pudo detener esto: $REPLY. Cierra tu sesión, vuelve a entrar y corre esto otra vez. No se borró nada."
+good 'se detuvieron la vigilancia, el ícono y la búsqueda de versiones.'
+
+parts=(zshrc)
+[[ $PROTECTIONS == keep ]] || parts+=(npm pnpm bun yarn)
+needed=
+for part in $parts; do
+  code=0
+  user_config remove --home "$HOME" --part $part || code=$?
+  (( code )) || continue
+  RESULT=1
+  # Solo en los datos dice cómo estaban antes npm, pnpm, bun y yarn. La línea de ~/.zshrc se reconoce sin ellos.
+  [[ $part == zshrc && $code == 1 ]] || needed=1
+done
+if [[ -n $needed ]]; then
+  bad "no se pudo deshacer todo lo que se cambió en tus archivos: arriba dice en cuál y por qué. No se borraron los datos de mac-code-guard, porque ahí dice cómo estaban antes. Tienes que poder escribir en esos archivos, y «$DATA» tiene que ser una carpeta tuya. Cuando lo arregles, corre esto otra vez."
+else
+  delete_data
+fi
+rm -rf -- "$CACHE" 2>/dev/null || bad "no se pudo borrar «$CACHE»."
+defaults delete $ID.bar > /dev/null 2>&1  # lo que recuerda el ícono. Si nunca se abrió, no hay nada
+
+if [[ -d $BACKUPS ]]; then
+  print -r -- "Las copias de tus archivos, como estaban antes de cada cambio, quedaron en «$BACKUPS». Las de ~/.npmrc y
+~/.yarnrc.yml pueden tener contraseñas de npm: cuando ya no las necesites, borra esa carpeta."
+fi
+print -r -- 'El permiso solo lo puedes quitar tú: en Ajustes → Privacidad y seguridad → Acceso total al disco, elige MacCodeGuard y toca «−».'
+print -r -- 'Las Terminales que ya estaban abiertas siguen con lo anterior hasta que las cierres.'
+last_step
+exit RESULT

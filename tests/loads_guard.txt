@@ -1,0 +1,33 @@
++ [[ -r "/Library/Application Support/MacCodeGuard/shell.zsh" ]] && source "/Library/Application Support/MacCodeGuard/shell.zsh"  # mac-code-guard
++ source "/Library/Application Support/MacCodeGuard/shell.zsh"
++ 	. '/Library/Application Support/MacCodeGuard/shell.zsh';
++ source /Library/Application\ Support/MacCodeGuard/shell.zsh
++ source "$HOME/x"/MacCodeGuard/shell.zsh || true
++ if [[ -r x ]]; then source "/Library/Application Support/MacCodeGuard/shell.zsh"; fi
++ if [[ -r x ]];then . "/Library/Application Support/MacCodeGuard/shell.zsh";fi
++ then source "/Library/Application Support/MacCodeGuard/shell.zsh"
++ [ "$x" = "it's # 1" ] && \. "/Library/Application Support/MacCodeGuard/shell.zsh"
++ [[ -o interactive ]] && { builtin source "/Library/Application Support/MacCodeGuard/shell.zsh"}
++ (( x )) || source "/Library/Application Support/MacCodeGuard/shell.zsh"
++ echo it\'s; source "/Library/Application Support/MacCodeGuard/shell.zsh"
+- # source "/Library/Application Support/MacCodeGuard/shell.zsh"
+- alias a=b # source "/Library/Application Support/MacCodeGuard/shell.zsh"
+- alias a=b # x; source "/Library/Application Support/MacCodeGuard/shell.zsh"
+- echo "/Library/Application Support/MacCodeGuard/shell.zsh"
+- echo source /Library/MacCodeGuard/shell.zsh
+- echo "x; source /Library/MacCodeGuard/shell.zsh"
+- echo 'x && source "/Library/Application Support/MacCodeGuard/shell.zsh"'
+- alias mg='source "/Library/Application Support/MacCodeGuard/shell.zsh"'
+- alias mg="[[ -r x ]] && . '/Library/Application Support/MacCodeGuard/shell.zsh'"
+- [[ -r "/Library/Application Support/MacCodeGuard/shell.zsh" ]]
+- [[ -r "/Library/Application Support/MacCodeGuard/shell.zsh" ]] && echo listo
+- GUARD="/Library/Application Support/MacCodeGuard/shell.zsh"
+- source otro.zsh; echo /Library/MacCodeGuard/shell.zsh
+- source otro.zsh /Library/MacCodeGuard/shell.zsh
+- source "/Library/Application Support/MacCodeGuard/shell.zsh.viejo"
+- source /Library/MacCodeGuard/shell.zsh.viejo
+- source "/Library/Application Support/MacCodeGuard/shell.zsh".viejo
+- source "/Library/Application Support/MacCodeGuard/shell_zsh"
+- resource "/Library/Application Support/MacCodeGuard/shell.zsh"
+- thensource "/Library/Application Support/MacCodeGuard/shell.zsh"
+- source"/Library/Application Support/MacCodeGuard/shell.zsh"

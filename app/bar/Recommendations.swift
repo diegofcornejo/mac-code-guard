@@ -1,0 +1,102 @@
+// Lo que dice «Recomendaciones» y cuándo se recuerda LuLu. Tampoco usa la pantalla.
+//
+// El recordatorio es de la app y no de la vigilancia: no es un aviso, no cambia el color del ícono y no se escribe en el
+// registro.
+
+import Foundation
+
+// --- LuLu ---
+
+/// La tarjeta. Lo que va entre ` es el nombre de un programa.
+let luluAdvice = (
+  name: "LuLu, un cortafuegos gratis",
+  text: "Te pregunta cuando un programa quiere conectarse a internet. mac-code-guard solo reconoce los servidores malos "
+    + "que ya se conocen, así que se complementan. Es un proyecto aparte, de Objective-See.",
+  steps: [
+    "Desmarca «Allow Installed Programs»: con ella, `node` puede salir sin que te pregunte.",
+    "Cuando pregunte por `node` o `python`, permite solo esa dirección, no el programa entero.",
+    "LuLu no sabe si un servidor es malo: eso lo decides tú.",
+  ]
+)
+
+/// Los programas que preguntan antes de dejar salir una conexión.
+enum Firewall {
+  case unknown, none, lulu, littleSnitch  // `unknown`: todavía no se sabe
+
+  /// Lo que se dice en lugar de la casilla. nil: no se sabe de ninguno, y va la casilla.
+  var note: String? {
+    switch self {
+    case .unknown, .none: return nil
+    case .lulu: return "Ya lo tienes"
+    case .littleSnitch: return "Ya tienes Little Snitch, que hace lo mismo"
+    }
+  }
+}
+
+/// El que está instalado, que no quiere decir encendido. Con los dos, Little Snitch: con él sobran los consejos de LuLu.
+func findFirewall(in place: Place) -> Firewall {
+  func isThere(_ name: String) -> Bool { place.applications.contains { !stamp("\($0)/\(name).app").isEmpty } }
+  return isThere("Little Snitch") ? .littleSnitch : isThere("LuLu") ? .lulu : .none
+}
+
+// --- El recordatorio ---
+
+/// El identificador de su notificación. El clic abre «Recomendaciones».
+let recommendationsId = ours + "recommendations"
+
+struct Reminder: Equatable {
+  var next: Date?  // nil: nunca se ha contado
+  var isOff: Bool  // la casilla «No me interesa, no me lo recuerdes»
+
+  /// El aviso, si ya toca y nada lo impide. Si toca y no se puede, espera a que se pueda.
+  mutating func notice(
+    _ state: IconState, open: OpenList, others: [Notice], firewall: Firewall, canNotify: Bool, now: Date
+  ) -> Notice? {
+    // El primero se cuenta desde el primer .ok, que demuestra que la instalación terminó. Los demás estados pueden salir
+    // antes: la app se abre cuando la vigilancia todavía no dice nada, y un aviso puede aparecer en el último paso.
+    guard state == .ok || next != nil && state != .setup else { return nil }
+    let last = now.addingTimeInterval(Reminder.month)
+    // Más lejos no puede estar: es una dañada, o el reloj estaba mal. Escrito así, también corrige la que no es un número.
+    var date = next.map { $0 < last ? $0 : last } ?? now.addingTimeInterval(Reminder.day)
+    // Con uno instalado siempre faltan unos 30 días, para que no salga apenas se borre o mientras se actualiza. Se mueve
+    // una vez al día, y no en cada lectura.
+    if firewall.note != nil && date < last.addingTimeInterval(-Reminder.day) { date = last }
+    next = date
+    guard date <= now, !isOff else { return nil }
+    guard others.isEmpty else {  // no sale justo después de otro aviso
+      next = now.addingTimeInterval(Reminder.day)
+      return nil
+    }
+    guard canNotify, state == .ok, open.waiting.isEmpty, firewall != .unknown else { return nil }
+    next = last
+    return Notice(
+      title: "Una recomendación: LuLu",
+      body: "Te pregunta antes de que un programa se conecte a internet. Mira por qué, o di que no te interesa.",
+      event: recommendationsId)
+  }
+
+  /// macOS no lo mostró.
+  mutating func failed(now: Date) { next = now.addingTimeInterval(Reminder.day) }
+
+  /// La casilla.
+  mutating func turn(off: Bool, now: Date) {
+    isOff = off
+    if !off { next = now.addingTimeInterval(Reminder.month) }
+  }
+
+  private static let day = 86400.0, month = 30 * day
+}
+
+extension Reminder {
+  /// Con lo que hay en los ajustes de la app, que cualquier programa puede cambiar. Lo que no es una fecha vale como una
+  /// muy lejana, que se corrige al usarla.
+  init(saved: Any?, isOff: Bool) { self.init(next: saved.map { $0 as? Date ?? .distantFuture }, isOff: isOff) }
+}
+
+// --- El navegador ---
+
+let browserAdvice = [
+  "Deja apagado el modo desarrollador de las extensiones. Enciéndelo solo mientras lo usas.",
+  "Nunca cargues una extensión desde una carpeta porque te lo pide un repositorio, una prueba técnica o una entrevista.",
+  "Mira de vez en cuando la lista de extensiones y quita las que no usas.",
+]

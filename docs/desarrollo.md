@@ -1,0 +1,184 @@
+# Desarrollo
+
+Cómo cambiar mac-code-guard, probarlo sin instalarlo y publicar una versión. Las decisiones y sus motivos están en
+[Diseño](diseno.md).
+
+## Qué hay en cada carpeta
+
+| Carpeta | Qué tiene |
+|---|---|
+| `src/` | La vigilancia y el comando (`mac-code-guard.zsh`), el cambio de la lista propia (`own-list.zsh`) y el de los días de espera (`wait-days.zsh`), que corren como administrador, la búsqueda de versiones (`check-update.zsh`) y lo que carga la Terminal (`shell.zsh`) |
+| `src/lib/` | Las 13 secciones (`checks.zsh`), los indicadores (`indicators.zsh`) y los programas de Python que leen navegadores, archivos y tareas, llaman a los puertos de acceso remoto y guardan el registro. `browsers.py` deja además en `browsers.json` cómo quedó cada navegador, para la ventana. `wait_days.py` lee y guarda los días de espera que eligió la persona. `config_readers.py` lee los archivos de npm, pnpm, bun y yarn (`.yarnrc` y `.yarnrc.yml`) para la instalación, la vigilancia (`protections.py`) y npm-guard |
+| `src/npm-guard/` | La revisión de paquetes y de proyectos. `in_force.py` dice qué configuración vale en la carpeta donde se instala; `workspaces.py`, qué carpeta es la del proyecto; `yarn_run.py`, qué yarn corre ahí y qué archivos lee; `yarn.py`, qué configuración vale con ese, y si el de la versión 1 puede esperar; `yarn_order.py`, qué hace una orden de yarn; `yarn_plan.py`, qué hay que revisar de ella y cómo corre después; `yarn_brings.py`, qué código le da un proyecto a yarn; `yarn_own.py` es un programa aparte, que corre antes de las que no instalan nada, como `yarn dev`, y carga lo mínimo; `yarn_after.py`, otro, que corre después de las que instalan y recuerda lo que cambió el propio yarn; `yarn_scripts.py`, el que corre los scripts que yarn 1 deja sin correr: los de los paquetes permitidos, después de comprobar que lo instalado es lo publicado; `yarn_installed.py` mira qué paquetes quedaron en node_modules, y `yarn_published.py` descarga y compara lo publicado; `yarn_project.py`, los scripts del propio proyecto, y lo que se dice al final; `filter.py`, el registro en 127.0.0.1 que hay entre yarn 1 y el público mientras instala, y que esconde las versiones muy nuevas; `options.py`, qué opciones cambian algo que importe; `lockfiles.py` lee la lista de paquetes, y `yaml_text.py`, un YAML; `specs.py` entiende lo que pide un package.json; `asked.py` dice qué se pide y no está en la lista; `answers.py` entiende y guarda lo que contesta el registro de los paquetes con permiso; `names.py` tiene escrito lo que pidieron alguna vez los que permite la instalación; `script_words.py` lee el texto de un script, y a qué carpetas y archivos lleva; `seals.py` pone a cada cosa que se cuenta de un proyecto un sello, que cambia si ella cambia; `trusted.py` recuerda en cuáles confía la persona, y `project.py` dice qué corre y qué cambia el proyecto. La red y las preguntas están solo en `npm-guard.py`, menos lo que piden `filter.py` y `yarn_project.py` |
+| `app/` | Las dos apps y su ícono, `AppIcon.icns`, con el dibujo de donde sale, `AppIcon.svg` |
+| `app/launcher/` | La app de la vigilancia, la única con Acceso total al disco. `parent.plist` es la regla de que solo launchd la inicie |
+| `app/bar/` | La app del ícono, la ventana y las notificaciones. Lo que decide qué mostrar no usa la pantalla, y así se prueba: `Model.swift` (lo que se lee), `Overview.swift` (lo que dice «Estado»), `LogRows.swift` (las filas de «Registro»: una por hallazgo, con su historia), `Sections.swift` (las otras secciones y a dónde lleva cada clic), `Recommendations.swift` (qué se recomienda y cuándo se recuerda), `Browsers.swift` (cómo está cada navegador), `Notices.swift` (los avisos y el menú), `Commands.swift` (lo que se le pide a la vigilancia, y lo que corre como administrador), `WatchList.swift` (la lista, y los proyectos en que confía la persona) y `Monitor.swift` (que junta todo). `MainWindow.swift` es la ventana, `LogTable.swift` la tabla de «Registro», `Ask.swift` las preguntas, y cada sección tiene su archivo, que termina en `View.swift` |
+| `install/` | Los scripts de instalar, comprobar y desinstalar |
+| `launchd/` | Los tres agentes de arranque |
+| `tools/` | Lo que solo usa quien publica una versión. No se instala |
+| `tests/` | Las pruebas |
+
+No hay dependencias que instalar: todo usa zsh, el Python 3.9 de Apple, Swift y programas de macOS.
+
+## Las pruebas
+
+Todas, antes de publicar o de proponer un cambio. Tardan entre 3 y 6 minutos:
+
+```zsh
+caffeinate -i zsh tests/all.zsh
+```
+
+Tiene que salir con 0. Si algo falla, dice en qué archivo quedó la salida. `caffeinate -i` evita que la Mac se duerma: si se
+duerme a la mitad, algunas pruebas fallan por tiempo.
+
+Solo una parte, mientras trabajas. Con `store` corren todas las que tengan «store» en el nombre del archivo, y con `store.py`,
+solo `tests/test_store.py`:
+
+```zsh
+zsh tests/run.zsh store
+```
+
+Las pruebas usan una carpeta personal inventada y programas simulados. No tocan tus archivos, no piden la contraseña y no
+usan internet.
+
+**Los límites** evitan que una prueba mala bloquee la Mac:
+
+| Variable | Por defecto | Al pasarse |
+|---|---|---|
+| `MACGUARD_TEST_TIMEOUT` | 600 segundos para cada corrida de `tests/run.zsh` | Sale con 124 |
+| `MACGUARD_TEST_MAX_RSS_MB` | 1024 MB para cada proceso, y el doble para el compilador de Swift | Sale con 125 |
+
+`tests/all.zsh` corre hasta 8 partes a la vez, y cada una tiene esos límites. Las pruebas de las dos apps compilan Swift de
+verdad, y eso ocupa entre 1.2 y 1.5 GB de memoria. Nunca hay dos compilaciones a la vez.
+
+**Al escribir una prueba:**
+
+- Escríbela antes que el cambio, y mírala fallar.
+- Usa `setup` o `make_home`, de `tests/lib.zsh`, para tener una Mac simulada. Nunca uses tus archivos de verdad. npm-guard lee
+  también los de la carpeta donde corre y los de más arriba: `tests/run.zsh` empieza en una vacía.
+- Si mides tiempo, empieza cuando el programa simulado ya está corriendo: con la Mac ocupada tarda segundos en arrancar.
+- Los comandos del sistema se reemplazan con `stub` y `script`.
+- En zsh escribe `not orden` y no `! orden`: con `!`, la prueba sigue aunque falle.
+- No uses archivos ni reserves memoria de más de 64 MB.
+
+## Probar un cambio sin instalar
+
+Una revisión completa con el código del clon. No guarda nada:
+
+```zsh
+zsh src/mac-code-guard.zsh --check
+```
+
+Desde la Terminal suele terminar con 5, que es «incompleta»: macOS no le deja leer los navegadores.
+
+La app del ícono, con una Mac simulada en la carpeta que elijas:
+
+```zsh
+zsh install/build.zsh --test-root /ruta/completa/de/la/carpeta
+```
+
+La app de la vigilancia, para que corra otro script en lugar de la vigilancia:
+
+```zsh
+zsh install/build.zsh --test-script /ruta/completa/del/script
+```
+
+**La app de verdad no se puede correr a mano.** Va firmada para que solo launchd la inicie: si la abres desde una Terminal,
+macOS la cierra y deja un informe de error. La de prueba no lleva esa regla.
+
+Quedan en `~/Library/Caches/mac-code-guard-build/test`, con otro identificador, y no reemplazan a las instaladas. Cada vez se
+borra lo que había en esa carpeta: solo queda la última que compilaste.
+
+**No corras los demás scripts de `install/` para probar.** Cambian tu Mac de verdad.
+
+## De qué commit salió lo instalado
+
+`install/build.zsh` deja un archivo `COMMIT` al lado de `VERSION`: una línea con las 40 letras del commit del clon. Termina
+en `-dirty` si el clon tenía cambios: un archivo que git sigue y ya no es el de ese commit, o uno nuevo en `src/`, `install/`,
+`launchd/` o `app/`, también si git lo ignora. Los nuevos que la compilación quita no cuentan: `.DS_Store`, `__pycache__` y
+`*.pyc`. `mac-code-guard --version` lo muestra corto: «1.0.0 (3fa9c1d)» o «1.0.0 (3fa9c1d, con cambios)».
+
+- **Si no se sabe, no hay archivo,** y todo se compila y se instala igual. Pasa sin git, si la carpeta no es un repositorio, si
+  git falla o tarda más de 30 segundos, y si el clon cambió mientras se compilaba. `--version` dice entonces solo la versión.
+- **Tampoco se sabe si git puede no mostrar un cambio:** con un archivo marcado con `skip-worktree` o `assume-unchanged`, con
+  `core.worktree`, un filtro o algo de git-lfs en la configuración del clon, con atributos que solo tiene ese clon
+  (`.git/info/attributes` o `core.attributesFile`), con un submódulo, o con una carpeta `.git` en lo que se instala.
+- **git corre al compilar,** como la persona y con lo que cuida `src/lib/git.zsh`: no sale a la red ni corre un programa que
+  diga el clon. El paso de administrador y la vigilancia nunca lo corren.
+- **El archivo solo vale con esa forma exacta.** Con otra, `install-root.zsh` no instala, y `--version` no muestra nada de lo
+  que diga.
+- **Qué prueba:** de qué código del clon se compiló, según el git de la persona. No prueba que nadie lo haya cambiado después,
+  ni que ese commit esté publicado. `install/verify.zsh` compara los archivos instalados con los del clon, no el commit.
+
+## Reglas del código
+
+- **La vigilancia tiene Acceso total al disco.** Lee antes
+  [las reglas de ese permiso](diseno.md#las-reglas-del-acceso-total-al-disco). La más importante: nada que la persona pueda
+  modificar decide qué corre con él.
+- **El código va en inglés.** Los textos que ve la persona, los comentarios y los documentos van en español, con tuteo.
+- **Todo lo que se lee es un dato.** Los nombres y contenidos de archivos los puede haber escrito un atacante: nunca son una
+  orden, un patrón ni una opción.
+- **Nunca se muestra un secreto.** Lo que sale de un archivo de la persona pasa antes por `src/lib/redact.py`.
+- **Nada personal:** ni rutas de una carpeta personal, ni nombres, ni datos de una empresa. `tests/test_docs.zsh` revisa una
+  parte.
+- **Si cambias un comando, un código de salida o un texto**, cambia también los documentos que lo mencionan.
+
+**Un indicador nuevo** va en `src/lib/indicators.zsh`, con su fuente en [Indicadores](indicadores.md) y una prueba. En los
+documentos, los dominios y las direcciones maliciosos se escriben con corchetes, para que nadie los abra por error.
+
+**Una falsa alarma** se corrige aquí, con una versión nueva, para que se arregle en todas las Macs. Marcar la alerta como
+revisada solo la calla en una, y no sirve para terminar una instalación, menos si puede ser de la persona: las que empiezan con
+«Si lo hiciste tú» o «Si lo pusiste tú». El detalle de una de esas lleva una huella de todo lo que encontró: si algo cambia,
+vuelve a avisar.
+
+**Cambiar `app/launcher/` tiene un costo:** macOS olvida el permiso, y cada persona tiene que darlo otra vez. También pasa si
+cambias `app/AppIcon.icns` o la versión mínima de macOS en `install/build.zsh`. Dilo en «Qué cambia para ti».
+
+**El ícono de las apps** se hace una vez y se guarda en el repositorio. `sips -s format png` convierte `app/AppIcon.svg`,
+`sips -z` saca los lados de 16, 32, 128, 256 y 512 puntos y el doble de cada uno (`icon_16x16.png`, `icon_16x16@2x.png`…), y
+`iconutil -c icns` los junta. Los candados de la barra de menú son otros dibujos, escritos en `app/bar/Icon.swift`.
+
+## Publicar una versión
+
+1. Elige el número, `X.Y.Z`: el tercero si solo arregla algo, el segundo si agrega algo, y el primero si la persona tiene que
+   hacer algo distinto.
+2. En el mismo commit, cambia `VERSION` y agrega la versión arriba de las demás en `CHANGELOG.md`, con esta forma exacta:
+
+   ```text
+   ## X.Y.Z — AAAA-MM-DD
+
+   ### Qué cambia para ti
+
+   Dos o tres líneas en lenguaje simple.
+
+   ### Detalles técnicos
+
+   - Lo que cambió en el código.
+   ```
+
+3. Escribe otra vez los nombres que piden los paquetes que la instalación deja correr scripts, y mira qué cambió con
+   `git diff`. Baja unos 14 MB del registro público de npm:
+
+   ```zsh
+   /usr/bin/python3 -I -B tools/update-names.py
+   ```
+
+   Hazlo también si agregas o quitas uno de esos paquetes en `install/user_config.py`. Si hay nombres nuevos, van en un commit
+   anterior al de la versión.
+4. Corre todas las pruebas.
+5. Instala esa versión en tu propia Mac y comprueba que `zsh install/verify.zsh` termine con 0.
+6. Cuando el commit esté en `main`, ponle la etiqueta `vX.Y.Z` y sube las dos cosas.
+
+**«Qué cambia para ti» es el texto del aviso** que ve cada persona. Antes va una frase fija: ese aviso nunca pide pegar un
+comando ni escribir una contraseña. Lo tuyo sale debajo, con «>» en cada línea, para que se sepa qué escribió quien publicó la
+versión:
+
+- Sin Markdown y sin tabuladores: los asteriscos y los corchetes se verían.
+- Hasta unas 3500 letras: el aviso entero tiene 4000. Si alguien se saltó versiones, ve juntas las de todas, y lo que no
+  cabe se corta.
+- No escribas ahí un comando para pegar: el mismo aviso dice que no se le haga caso.
+- Sin él, el aviso dice «Esta versión no trae explicación.»
+
+**Todos la ven pronto.** Cada Mac compara su versión con la de `main` una vez al día. En cuanto `VERSION` cambia ahí, empieza
+a avisar. Por eso `VERSION` y `CHANGELOG.md` van en el mismo commit, y ese commit va cuando todo lo demás de la versión ya
+está en `main`.

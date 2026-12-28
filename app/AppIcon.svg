@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs><linearGradient id="fondo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3d5cff"/><stop offset="1" stop-color="#1a34d8"/></linearGradient></defs>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#fondo)"/>
+  <path fill="none" stroke="#f2f4fd" stroke-width="44" d="M374 470v-72a138 138 0 0 1 276 0v72M312 476h400a40 40 0 0 1 40 40v240a40 40 0 0 1-40 40H312a40 40 0 0 1-40-40V516a40 40 0 0 1 40-40z"/>
+  <path fill="#f2f4fd" d="M385 560l-45 76 45 76h44l-45-76 45-76zM529 560l-74 152h42l74-152zM639 560l45 76-45 76h-44l45-76-45-76z"/>
+</svg>

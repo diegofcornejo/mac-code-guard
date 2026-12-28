@@ -1,0 +1,304 @@
+// Lee la carpeta de datos cada pocos segundos y les pide los cambios a los programas instalados. No usa la pantalla.
+
+import Combine
+import Foundation
+
+/// Lo que se leyó de una vez.
+private struct Reading {
+  var status: GuardStatus?
+  var open = OpenList()
+  var update = Update()
+  var build = Build(version: .missing, commit: .missing)
+  var wait = Wait()
+  var hidden: HiddenAlert?
+  var browsers: [BrowserState] = []
+  var browsersNote: String?
+  var unreadable: [String] = []
+  var log: (events: [GuardEvent], rows: [LogRow], damaged: Bool)?  // solo si la ventana está abierta
+  var asksForIcon = false
+}
+
+/// Los archivos. Se usa siempre desde la misma cola, que no es la principal.
+private final class Reader {
+  private let status, open, update, browsers, log: String
+  private let request: String
+  private let place: Place
+  private let statusFile: WatchedFile<GuardStatus?>
+  private let openFile: WatchedFile<OpenList>
+  private let updateFile: WatchedFile<Update>
+  private let browsersFile: WatchedFile<Browsers?>
+  private let logFile: WatchedFile<(events: [GuardEvent], damaged: Bool)>
+  private var wasHidden = false  // si la última vez faltaba en open.json una alerta que dice status.json
+  private var wait = SeenWait()
+
+  init(_ place: Place) {
+    self.place = place
+    (status, open, update) = (place.data + "/status.json", place.data + "/open.json", place.data + "/update.json")
+    (browsers, log) = (place.data + "/browsers.json", place.data + "/events.jsonl")
+    request = place.data + "/request-show-icon"
+    statusFile = WatchedFile(status, parse: parseStatus) { readContents($0, limit: maxSmall) }
+    openFile = WatchedFile(open, parse: parseOpen) { readContents($0, limit: maxOpen) }
+    updateFile = WatchedFile(update, parse: parseUpdate) { readContents($0, limit: maxSmall) }
+    browsersFile = WatchedFile(browsers, parse: parseBrowsers) { readContents($0, limit: maxBrowsers) }
+    logFile = WatchedFile(log) {
+      ($0.data.map(parseEvents) ?? [], $0 == .unreadable)
+    } read: { readTail($0, limit: maxLog) }
+  }
+
+  func read(withLog: Bool, clock: () -> Date) -> Reading {
+    let before = stamp(status)
+    var reading = Reading(
+      status: statusFile.value(), open: openFile.value(), update: updateFile.value(), build: place.build,
+      wait: wait.update(place.wait, now: clock()), asksForIcon: !stamp(request).isEmpty)
+    func findHidden() -> HiddenAlert? { findHiddenAlert(reading.status, reading.open, log: logFile.value().events) }
+    reading.hidden = findHidden()
+    if reading.hidden != nil && !wasHidden {
+      // events.py guarda primero open.json y después status.json. Quien lee entre los dos ve escondida una alerta que
+      // se acaba de cerrar: espera a que escriba el segundo.
+      let limit = ProcessInfo.processInfo.systemUptime + 3
+      while stamp(status) == before && ProcessInfo.processInfo.systemUptime < limit { usleep(50_000) }
+      (reading.status, reading.open) = (statusFile.value(), openFile.value())
+      reading.hidden = findHidden()
+    }
+    wasHidden = reading.hidden != nil
+    let saved = browsersFile.value(), state = reading.status, list = reading.open
+    let now = clock()  // después de leer: antes pudo esperar, y ese archivo parecería del futuro
+    reading.browsers = browserStates(saved, list, now: now, canRead: state != nil && state?.fda != false)
+    // Sin el estado, una lista abierta también dice que ya hubo una revisión.
+    let hasReview = state.map { $0.fullTs != nil } ?? !list.isMissing
+    reading.browsersNote = browsersNote(saved, reading.browsers, list, now: now, hasReview: hasReview)
+    let files = [status, open, place.data + "/reviewed.json", browsers, log]
+    reading.unreadable = files.filter { !canRead($0) || $0 == open && reading.open.damaged }
+      .map { String($0.dropFirst(place.data.count + 1)) }
+    if withLog {
+      let (events, damaged) = logFile.value(), times = stamp(update)
+      let found = times.count > 3 ? Date(timeIntervalSince1970: Double(times[3])) : Date()  // cuándo se escribió
+      let merged = mergeEvents(events, reading.open)
+      let all = addUpdate(merged, reading.update, installed: reading.build.version, now: found)
+      reading.log = (all, groupEvents(all), damaged)
+    }
+    return reading
+  }
+}
+
+final class Monitor: ObservableObject {
+  @Published private(set) var summary = Summary()
+  @Published private(set) var open = OpenList()
+  @Published private(set) var update = Update()
+  @Published private(set) var build = Build(version: .missing, commit: .missing)
+  @Published private(set) var wait: Wait
+  @Published private(set) var events: [GuardEvent] = []
+  @Published private(set) var rows: [LogRow] = []
+  @Published private(set) var logIsDamaged = false
+  @Published private(set) var check = CheckState.idle
+  @Published private(set) var advice: Advice?
+  /// Lo que dice «Estado».
+  @Published private(set) var report: Overview
+  /// Lo que se bloquea y se vigila. nil: no se ha pedido, o no se pudo leer.
+  @Published private(set) var list: WatchList?
+  @Published private(set) var listProblem: String?
+  /// Los proyectos en que la persona confía. nil: no se han pedido, o no se pudieron leer.
+  @Published private(set) var projects: [TrustedProject]?
+  @Published private(set) var projectsProblem: String?
+  @Published private(set) var firewall = Firewall.unknown
+  /// Lo que dice «Recomendaciones» de cada navegador, y lo que va en lugar de las filas. Vacío hasta la primera lectura.
+  @Published private(set) var browsers: [BrowserState] = []
+  @Published private(set) var browsersNote: String?
+  /// Una alerta que dice el estado y que no está en `open`.
+  private(set) var hiddenAlert: HiddenAlert?
+
+  let place: Place
+  var showsLog = false { didSet { if showsLog { refresh() } } }
+  /// En cada vuelta desde la primera lectura, aunque no haya cambiado nada: la hora también cambia el ícono.
+  var onTick: () -> Void = {}
+  /// Después de leer. Dice si alguien pidió que vuelva el ícono.
+  var onRead: (Bool) -> Void = { _ in }
+
+  private let clock: () -> Date
+  private let search: (Place) -> Firewall
+  private let script: (String) -> ScriptAnswer
+  private let reader: Reader
+  private let reading = DispatchQueue(label: "leer", qos: .utility)
+  private let orders = DispatchQueue(label: "pedidos", qos: .userInitiated)  // uno detrás del otro
+  private let searching = DispatchQueue(label: "buscar", qos: .utility)
+  private let administrator = DispatchQueue(label: "administrador")  // un cuadro de contraseña a la vez
+  private var last = Reading()
+  private var isReading = false
+  private var readAgain = false
+  private var isSearching = false
+  private var lastSearch = Date.distantPast
+  private var timer: Timer?
+
+  /// `search` es findFirewall y `script`, runScript, menos en las pruebas. `clock` también se llama desde la cola que lee.
+  init(
+    place: Place, clock: @escaping () -> Date = { Date() }, search: @escaping (Place) -> Firewall = findFirewall,
+    script: @escaping (String) -> ScriptAnswer = runScript
+  ) {
+    (self.place, self.clock, self.search, self.script) = (place, clock, search, script)
+    reader = Reader(place)
+    // Antes de la primera lectura, la ventana ya dice el número que eligió la persona.
+    let wait = place.wait
+    (self.wait, last.wait) = (wait, wait)
+    report = overview(
+      Summary(), status: nil, open: OpenList(), advice: nil, check: .idle, list: nil, wait: wait, now: .distantPast)
+  }
+
+  func start() {
+    let timer = Timer(timeInterval: 3, repeats: true) { [weak self] _ in self?.refresh() }
+    timer.tolerance = 0.5
+    RunLoop.main.add(timer, forMode: .common)  // también con el menú abierto
+    self.timer = timer
+    read()
+  }
+
+  func refresh() {
+    show()
+    read()
+    if !(0..<60).contains(clock().timeIntervalSince(lastSearch)) { lookForFirewall() }
+  }
+
+  /// En su propia cola: una carpeta en un disco de red puede no contestar nunca, y una recomendación no puede atrasar una
+  /// alerta. Mientras no contesta, no se pide otra.
+  func lookForFirewall() {
+    guard !isSearching else { return }
+    (isSearching, lastSearch) = (true, clock())
+    searching.async { [self] in
+      let found = search(place)
+      DispatchQueue.main.async { [self] in
+        isSearching = false
+        if firewall != found { firewall = found }
+      }
+    }
+  }
+
+  private func read() {
+    guard !isReading else {
+      readAgain = true
+      return
+    }
+    isReading = true
+    let withLog = showsLog
+    reading.async { [self] in
+      let found = reader.read(withLog: withLog, clock: clock)
+      DispatchQueue.main.async { [self] in
+        (isReading, last) = (false, found)
+        show()
+        onRead(found.asksForIcon)
+        if readAgain {
+          readAgain = false
+          refresh()
+        }
+      }
+    }
+  }
+
+  /// Publica solo lo que cambió, para no dibujar de más.
+  private func show() {
+    func set<Value: Equatable>(_ path: ReferenceWritableKeyPath<Monitor, Value>, _ value: Value) {
+      if self[keyPath: path] != value { self[keyPath: path] = value }
+    }
+    let now = clock()
+    set(\.open, last.open)
+    set(\.update, last.update)
+    set(\.build, last.build)
+    set(\.wait, last.wait)
+    set(\.summary, summarize(
+      last.status, open: last.open, version: last.build.version, wait: last.wait, now: now))
+    set(\.check, check.next(lastCheck: last.status?.fullTs, now: now))
+    set(\.advice, findAdvice(last.status, check: check, unreadable: last.unreadable, now: now))
+    set(\.report, overview(
+      summary, status: last.status, open: last.open, advice: advice, check: check, list: list, wait: last.wait,
+      now: now))
+    set(\.browsers, last.browsers)
+    set(\.browsersNote, last.browsersNote)
+    hiddenAlert = last.hidden
+    if let log = last.log {
+      set(\.events, log.events)
+      set(\.rows, log.rows)
+      set(\.logIsDamaged, log.damaged)
+    }
+    onTick()
+  }
+
+  var newVersion: String? { update.newer(than: summary.version) }
+
+  // --- Pedidos ---
+
+  /// Corre un programa y después dice por qué no se pudo, o nil.
+  func perform(_ order: Order, then: @escaping (String?) -> Void = { _ in }) {
+    ask(order) { then(problem(order, $0)) }
+  }
+
+  func ask(_ order: Order, then: @escaping (Outcome) -> Void) {
+    orders.async { [self] in
+      let outcome = run(place.words(for: order), environment: place.environment)
+      finish { then(outcome) }
+    }
+  }
+
+  /// Lee otra vez y contesta. `then` no corre dentro de un bloque de la cola principal: si se quedara esperando a la
+  /// persona, no correría ningún otro bloque, y una alerta que llegara mientras tanto no se avisaría.
+  private func finish(_ then: @escaping () -> Void) {
+    RunLoop.main.perform(inModes: [.common]) { [self] in
+      refresh()
+      then()
+    }
+    CFRunLoopWakeUp(CFRunLoopGetMain())
+  }
+
+  /// Aquí sale el cuadro de contraseña de macOS. La app no la ve.
+  func change(_ program: AdminProgram, _ arguments: [String], then: @escaping (ChangeResult) -> Void) {
+    administrator.async { [self] in
+      let result = runAsAdministrator(program, arguments, run: script)
+      finish { then(result) }
+    }
+  }
+
+  /// Primero el número, como administrador. Solo si se guardó, los archivos de npm, pnpm, bun y yarn, como la persona.
+  func changeWait(_ change: WaitChange, then: @escaping (ChangeResult) -> Void) {
+    self.change(.waitDays, ["\(change.days)"]) { [self] result in
+      guard result == .done else { return then(result) }
+      perform(.updateWait(was: change.old)) { then($0.map { .partly($0) } ?? .done) }
+    }
+  }
+
+  func loadList() {
+    ask(.list) { [self] outcome in
+      list = parseWatchList(outcome)
+      listProblem = list == nil ? problem(.list, outcome) ?? "Vuelve a instalar mac-code-guard." : nil
+      show()
+    }
+  }
+
+  func loadProjects(then: @escaping () -> Void = {}) {
+    ask(.projects) { [self] outcome in
+      projects = parseProjects(outcome)
+      projectsProblem = projects == nil ? problem(.projects, outcome) ?? "Vuelve a instalar mac-code-guard." : nil
+      then()
+    }
+  }
+
+  /// Quita ese proyecto y lee la lista otra vez. Después dice por qué no se pudo, o nil.
+  func forget(_ project: TrustedProject, then: @escaping (String?) -> Void) {
+    guard testRoot.isEmpty else { return then(inTestApp) }
+    perform(.forget(project.path)) { [self] reason in loadProjects { then(reason) } }
+  }
+
+  func checkNow(then: @escaping (String?) -> Void) {
+    let before = check
+    check = check.askAgain(last.status, now: clock())
+    perform(.check) { [self] reason in
+      if reason != nil { check = before }  // no se pidió nada: vale lo que se sabía
+      then(reason)
+    }
+  }
+
+  /// De uno en uno, con el contenido que vio la persona. Dice el primer problema.
+  func review(_ items: [OpenEvent], then: @escaping (String?) -> Void) {
+    guard let item = items.first else { return then(nil) }
+    perform(.review(key: item.key, digest: item.digest, state: item.event.state)) { [self] reason in
+      if let reason { return then(reason) }
+      review(Array(items.dropFirst()), then: then)
+    }
+  }
+}

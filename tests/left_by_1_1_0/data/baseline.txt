@@ -1,0 +1,10 @@
+LA ~/Library/LaunchAgents/com.ejemplo.copias.plist
+LA /Library/LaunchAgents/dev.maccodeguard.bar.plist
+LA /Library/LaunchAgents/dev.maccodeguard.launcher.plist
+LA /Library/LaunchAgents/dev.maccodeguard.update.plist
+LA /Library/LaunchAgents/zz.otra.plist
+MARK browsers
+NET proxy	ninguno
+NET dns Wi-Fi	automático
+NET resolver	ninguno
+CERT usuario	mkcert ana@mac	E51AECA4503363E2BE0D673D0A993617E7011BAAFFDAE70B1865100C18DDC304

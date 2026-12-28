@@ -1,0 +1,469 @@
+#!/bin/zsh -f
+# mac-code-guard: avisa si en esta Mac aparece algo del malware que llega en ofertas de trabajo falsas.
+#
+# Lo corre la lanzadora con --watch, y es el único que tiene Acceso total al disco. Las demás
+# opciones son para una persona o su agente, desde la Terminal, casi siempre sin ese permiso.
+#
+# Las revisiones están en lib/checks.zsh y dejan lo que encuentran en FINDINGS. Aquí se decide cuándo
+# corre cada una y qué se hace con eso: lib/events.py lo registra y lib/report.py lo muestra.
+
+PATH=/usr/bin:/bin:/usr/sbin:/sbin
+umask 077
+unset EPOCHREALTIME EPOCHSECONDS epochtime  # si la Terminal trae una así, zsh no pone su reloj
+zmodload zsh/datetime zsh/zselect zsh/stat
+
+HERE=${0:A:h}
+for part in common indicators checks; do
+  source "$HERE/lib/$part.zsh" 2>/dev/null && continue
+  print -ru2 -- 'A mac-code-guard le falta una parte. Vuelve a instalarlo.'
+  exit 5
+done
+
+HELP='Uso: mac-code-guard [opción]
+
+  --check                  Revisa todo ahora y muestra lo que encuentra. No guarda nada. Es lo que hace sin opción.
+                           Sale con 0 si no hay alertas, 1 si hay alguna y 5 si algo no se pudo revisar.
+  --fix                    Lo mismo, y vuelve a poner en marcha el centro de notificaciones si está congelado.
+  --request check          Le pide a la vigilancia una revisión completa ahora.
+  --request baseline       Le pide que tome como conocido lo que hay hoy en la Mac.
+  --pending                Lo que está sin revisar, en JSON, con el «key» y el «digest» de cada cosa.
+  --accept KEY [DIGEST]    Acepta un aviso. Con DIGEST, solo si no cambió desde que lo viste.
+  --ack                    Marca como revisados todos los cambios.
+  --finish-install         Termina la instalación si no queda nada pendiente. Sale con 0 si terminó, 3 si hay una
+                           alerta, 4 si falta aceptar un aviso y 5 si no se pudo comprobar.
+  --test-alert             Crea una alerta de prueba, que se quita sola con la siguiente revisión completa.
+  --show-icon              Vuelve a mostrar el ícono de la barra de menú.
+  --list [--json]          Lo que se bloquea y se vigila: lo del repositorio y lo tuyo. Sale con 5 si lo tuyo no se
+                           puede leer.
+  --add-domain DOMINIO     Bloquea un sitio en esta Mac y avisa si aparece. --remove-domain lo quita.
+  --add-file RUTA          Vigila otro archivo de inicio de tu carpeta personal. --remove-file lo quita.
+                           Estas cuatro dicen qué va a cambiar, lo confirmas y macOS te pide la contraseña. Salen
+                           con 1 si no se cambió nada.
+  --update-wait DÍAS       Pone en los archivos de npm, pnpm, bun y yarn la espera que elegiste en «Ajustes». DÍAS es
+                           la de antes. Sale con 1 si te toca hacer algo, y dice qué.
+  --version, --help
+
+Sale con 2 si la opción no existe y con 3 si algo no se pudo guardar.
+La vigilancia corre sola con --watch: no la abras a mano.'
+
+# Tiempos, en segundos.
+QUICK_EVERY=10    # secciones 1, 2 y 4
+FULL_EVERY=300    # todas
+REST=5            # lo que espera un pedido después de una revisión completa
+ANSWER_LIMIT=60   # lo que --finish-install espera a la vigilancia
+TICK=100          # lo que dura un segundo, en centésimas
+ROUNDS=0          # vueltas de --watch; con 0 nunca termina
+
+# --- Programas de lib/ ---
+
+# Sus errores no se muestran, porque son para quien programa: quien los llama dice qué pasó.
+events() { "$PYTHON" -I -B "$LIB/events.py" "$DATA" "$@" 2>/dev/null; }
+store() { "$PYTHON" -I -B "$LIB/store.py" "$DATA" "$@" 2>/dev/null; }
+print_findings() { print -rn -- "${(j::)FINDINGS}"; }
+
+# --- Revisiones ---
+
+# survive ORDEN…: la corre y dice si terminó bien. Un error grave de zsh no termina la vigilancia.
+survive() {
+  local failed=1
+  { "$@" && failed=0; } always { TRY_BLOCK_ERROR=0; }
+  return failed
+}
+
+# run_check SECCIONES REVISIÓN…: si falla, esas secciones cuentan como no revisadas y las demás siguen.
+run_check() {
+  local -a sections=(${(s:,:)1})
+  shift
+  survive "$@" && return
+  BLOCKED+=($sections)
+  finding info $sections[1] check_failed $1 'Una revisión falló' \
+    "No terminó «$1», así que no se sabe si ahí hay algo nuevo. Lo que ya estaba abierto sigue abierto." \
+    "$IF_REPEATED"
+  return 1
+}
+
+# quick_checks [--no-save]
+quick_checks() {
+  run_check 1 check_network
+  run_check 2 check_processes
+  run_check 2 check_browser_flags
+  SHELL_FILES_READY=0
+  ! run_check 4 check_shell_files "$@" || SHELL_FILES_READY=1
+}
+
+# full_checks [--no-save]
+full_checks() {
+  run_check 1 resolve_c2_ips
+  quick_checks "$@"
+  run_check 3 check_persistence
+  run_check 5 check_native_hosts
+  run_check 6,7,12 check_browsers "$@"
+  run_check 8 check_files
+  run_check 9 check_hosts_block
+  run_check 10 check_supply_chain
+  run_check 11 check_campaign_family
+  run_check 13 check_network_config
+}
+
+# full_disk_access: deja en REPLY si la vigilancia tiene Acceso total al disco: 1, 0 o unknown. Sin ese permiso, macOS no
+# deja abrir la lista donde guarda los permisos. Cuenta la del sistema: en macOS 27.3 la de la persona no existe.
+full_disk_access() {
+  local list said fd
+  for list in "$SYS" "$HOME"; do
+    list+='/Library/Application Support/com.apple.TCC/TCC.db'
+    if said=$(sysopen -r -o nonblock -u fd -- "$list" 2>&1); then
+      [[ -f $list && ! -L $list ]] || break  # otra cosa en su lugar se abre sin el permiso
+      REPLY=1
+      return
+    fi
+    case $said in
+      *': '(operation not permitted|permission denied)) REPLY=0; return ;;
+      *': '(no such file or|not a)' directory') ;;
+      *) break ;;  # existe, y no se abrió por otra razón
+    esac
+  done
+  REPLY=unknown
+}
+
+# save_findings OPCIÓN…: compara lo encontrado con lo anterior y lo registra. Falla si no pudo con todo.
+save_findings() {
+  full_disk_access
+  print_findings | events reconcile "$@" --blocked "${(j:,:)BLOCKED}" --fda $REPLY || return
+  (( ! SHELL_FILES_READY )) || save_shell_files
+}
+
+check_and_save_quick() {
+  FINDINGS=() BLOCKED=()
+  quick_checks
+  save_findings --sections 1,2,4
+}
+
+check_and_save_all() {
+  FINDINGS=() BLOCKED=()
+  full_checks
+  save_findings --sections 1,2,3,4,5,6,7,8,9,10,11,12,13 --full
+}
+
+# --- Vigilancia ---
+
+wait_a_second() { zselect -t $TICK; }  # sin abrir un programa cada vez, como haría sleep
+
+typeset -A SERVED=()  # los pedidos ya atendidos que no se pudieron borrar
+
+# take_request NOMBRE: si alguien dejó ese pedido, lo borra. Uno que no se puede borrar vale una sola
+# vez: si no, la vigilancia haría una revisión completa tras otra.
+take_request() {
+  local file="$DATA/request-$1"
+  if [[ ! -e $file && ! -L $file ]]; then
+    SERVED[$1]=
+    return 1
+  fi
+  [[ -z $SERVED[$1] ]] || return 1
+  store remove "request-$1" || SERVED[$1]=yes
+}
+
+# Da vueltas para siempre. Cada una hace lo que diga `next`: check, baseline o, si está vacío, lo rápido.
+watch() {
+  local next=check request
+  integer until_full=FULL_EVERY rest second round
+  for (( round = 1; ; round++ )); do
+    choose_python  # el de antes puede desaparecer con una actualización, y esto sigue corriendo
+    case $next in
+      check) survive check_and_save_all ;;
+      baseline) save_baseline ;;
+      *) survive check_and_save_quick ;;
+    esac
+    (( round != ROUNDS )) || return 0
+
+    # Pedir una revisión tras otra no puede ocupar la Mac todo el tiempo.
+    rest=1
+    [[ -z $next ]] || rest=REST until_full=FULL_EVERY
+    next=
+    for (( second = 1; second <= QUICK_EVERY || second <= rest; second++ )); do
+      wait_a_second
+      (( until_full-- ))
+      (( second >= rest )) || continue
+      for request in baseline check; do
+        ! take_request $request || { next=$request; break 2 }
+      done
+    done
+    [[ -n $next ]] || (( until_full > 0 )) || next=check
+  done
+}
+
+# Lo que hay hoy pasa a ser lo conocido. Solo la vigilancia puede hacerlo: es la que ve los navegadores.
+# Primero revisa todo, y solo la guarda si no hay nada que resolver. No marca nada como revisado.
+save_baseline() {
+  local problem= lines result verdict=unknown
+  ! survive check_and_save_all || verdict=$(events verdict 0)
+  case $verdict in
+    clean)
+      if ! lines=$(system_baseline); then
+        problem='algo de lo que se guarda en ella no se pudo leer'
+      else
+        result=0
+        print -r -- "$lines" | store write baseline.txt || result=$?
+        case $result in
+          0) events baseline-saved ;;  # si falla, la línea base vale igual: solo cambia lo que dice el registro
+          4) problem='es demasiado grande, o en su lugar hay algo que no es un archivo normal' ;;
+          *) problem='no se pudo escribir' ;;
+        esac
+      fi ;;
+    alert) problem='hay una alerta sin resolver' ;;
+    warning) problem='falta aceptar un aviso' ;;
+    incomplete) problem='algo no se pudo revisar' ;;
+    *) problem='no se pudo guardar o leer el resultado de la revisión' ;;
+  esac
+  [[ -z $problem ]] || events add info 'No se guardó la línea base' "No se guardó porque $problem." \
+    'Resuelve lo que está pendiente y vuelve a pedirla.'
+}
+
+# --- Terminar la instalación ---
+
+# Cambia cada vez que se guarda: store.py escribe un archivo nuevo y lo pone en su lugar.
+baseline_id() {
+  local -A info
+  zstat -L -H info -- "$DATA/baseline.txt" 2>/dev/null && print -r -- "$info[inode] $info[mtime]"
+}
+
+# stop_install MOTIVO: dice en una línea qué hacer y sale con el código que le toca. MOTIVO puede ser
+# una respuesta de `events verdict`.
+stop_install() {
+  case $1 in
+    alert)
+      print -r -- "Hay una alerta: no sigas instalando. Mírala con «mac-code-guard --pending» o, si ahí no sale, en el registro, y haz lo que dice. Marcarla como revisada solo alcanza si su «Qué hacer» empieza con «$IF_YOU_DID_IT» o «$IF_YOU_PUT_IT», o si dice «Ya no se ve», y solo la marca la persona, en el registro."
+      return 3 ;;
+    warning)
+      print -r -- 'Falta confirmar avisos: míralos con «mac-code-guard --pending», acepta uno por uno con «mac-code-guard --accept KEY DIGEST» los que reconozcas y vuelve a correr esto.'
+      return 4 ;;
+    incomplete) print -r -- 'No se pudo comprobar: algo no se pudo revisar. El registro dice qué y por qué. Si es por el permiso, mira que MacCodeGuard esté encendida en Ajustes → Privacidad y seguridad → Acceso total al disco. Después, vuelve a correr esto.' ;;
+    folder) print -r -- 'No se pudo comprobar: no se puede escribir en la carpeta de datos.' ;;
+    baseline) print -r -- 'No se pudo comprobar: la vigilancia no guardó la línea base. El registro dice por qué; resuélvelo y vuelve a correr esto.' ;;
+    *) print -r -- 'No se pudo comprobar: la vigilancia no terminó una revisión. Mira que MacCodeGuard esté abierta y vuelve a correr esto.' ;;
+  esac
+  return 5
+}
+
+finish_install() {
+  local verdict= old_baseline=$(baseline_id)
+  integer since=EPOCHSECONDS
+  float deadline
+  zselect -t 100  # la hora de cada revisión no guarda fracciones: así la que se pide es de otro segundo
+  store write request-check < /dev/null || { stop_install folder; return }
+  deadline=$(( EPOCHREALTIME + ANSWER_LIMIT ))
+  while [[ $verdict == (|waiting) ]] && (( EPOCHREALTIME < deadline )); do
+    wait_a_second
+    verdict=$(events verdict $since)
+  done
+  [[ $verdict == clean ]] || { stop_install $verdict; return }
+
+  store write request-baseline < /dev/null || { stop_install folder; return }
+  deadline=$(( EPOCHREALTIME + ANSWER_LIMIT ))
+  while (( EPOCHREALTIME < deadline )); do
+    wait_a_second
+    verdict=$(events verdict $since)  # va antes de mirar la línea base: algo pudo aparecer mientras tanto
+    [[ $verdict != (alert|warning|incomplete) ]] || { stop_install $verdict; return }
+    if [[ $verdict == clean && $(baseline_id) != $old_baseline ]]; then
+      print -r -- 'Listo: se guardó la línea base y la vigilancia está activa. No tienes que hacer nada más.'
+      return 0
+    fi
+  done
+  stop_install baseline
+}
+
+# --- Las demás opciones ---
+
+check_by_hand() {
+  local text result=0
+  full_checks --no-save
+  text=$(print_findings | "$PYTHON" -I -B "$LIB/report.py" "${(j:,:)BLOCKED}" 2>/dev/null) || result=$?
+  if [[ -z $text ]]; then  # Python también sale con 1 cuando se cae
+    print -ru2 -- 'La revisión quedó incompleta: no se pudo mostrar el resultado. Vuelve a instalar mac-code-guard.'
+    return 5
+  fi
+  print -r -- "$text"
+  return result
+}
+
+fix() {
+  local result=0
+  check_by_hand || result=$?
+  if (( $#FROZEN_PIDS )); then
+    if kill -CONT $FROZEN_PIDS 2>/dev/null; then
+      print -r -- 'El centro de notificaciones volvió a funcionar.'
+    else
+      print -ru2 -- 'No se pudo poner en marcha el centro de notificaciones. Reinicia la Mac.'
+    fi
+  fi
+  return result
+}
+
+# say MENSAJE ORDEN…: el mensaje, si la orden termina bien.
+say() {
+  local message=$1
+  shift
+  if "$@"; then
+    print -r -- "$message"
+  else
+    print -ru2 -- 'No se pudo hacer: hay un problema con los archivos de mac-code-guard. Mira el registro o vuelve a instalarlo.'
+    return 3
+  fi
+}
+
+test_alert() {
+  FINDINGS=()
+  finding alerta 0 test prueba 'Esta es una alerta de prueba' 'No pasa nada: así se ve una alerta de mac-code-guard.' \
+    'No tienes que hacer nada. Se quita sola con la siguiente revisión completa, en 5 minutos o menos.'
+  print_findings | events reconcile --sections 0
+}
+
+accept() {
+  local result=0
+  events accept "$@" || result=$?
+  case $result in
+    0) print -r -- 'Aceptado: no vuelve a avisar mientras no cambie.' ;;
+    1) print -ru2 -- 'No se aceptó nada: ya no está o cambió desde que lo viste. Míralo otra vez con «mac-code-guard --pending».' ;;
+    *) print -ru2 -- 'No se pudo aceptar. Solo se aceptan avisos, nunca una alerta ni la falta de un permiso. Mira qué queda con «mac-code-guard --pending».' ;;
+  esac
+  return result
+}
+
+list() {
+  local text result=0
+  text=$("$PYTHON" -I -B "$LIB/report.py" --list "$@" 2>/dev/null) || result=$?
+  if [[ -z $text ]]; then
+    print -ru2 -- 'No se pudo mostrar la lista. Vuelve a instalar mac-code-guard.'
+    return 3
+  fi
+  print -r -- "$text"
+  return result
+}
+
+# change_list add|remove domain|file VALOR: la persona confirma y own-list.zsh lo hace como root, después de
+# comprobar todo otra vez.
+change_list() {
+  local program="$ROOT_DIR/own-list.zsh" sudo=/usr/bin/sudo value answer= result=0
+  [[ -z $SYS ]] || sudo="$MACGUARD_TEST_ROOT/bin/sudo"  # una prueba no puede llegar al de verdad
+  value=$("$PYTHON" -I -B "$LIB/own_list.py" "$OWN_LIST" "$SYS/etc/hosts" check $1 $2 "$3" "$HOME" 2>/dev/null) || result=$?
+  if (( result )); then
+    print -ru2 -- "${value:-No se pudo comprobar. Vuelve a instalar mac-code-guard.}"
+    (( result == 1 )) && [[ -n $value ]] && return 1
+    return 3
+  fi
+  if [[ ! -f $program ]]; then
+    print -ru2 -- 'No se cambió nada: mac-code-guard no está instalado en esta Mac.'
+    return 3
+  fi
+
+  local what="$1 $2"
+  local -a ours=(${=C2_DOMAINS} '~/'${^${=STARTUP_FILES}})
+  [[ $1 == remove ]] && (( $ours[(Ie)$value] )) && what=repeated  # una versión nueva trajo algo que ya era propio
+  case $what in
+    'add domain') print -r -- "Tu Mac dejará de abrir $value. No incluye sus subdominios." ;;
+    'remove domain') print -r -- "Tu Mac podrá abrir otra vez $value." ;;
+    'add file') print -r -- "mac-code-guard te avisará de cada cambio en $value." ;;
+    'remove file') print -r -- "mac-code-guard dejará de vigilar $value." ;;
+    repeated) print -r -- "$value sale de tu lista, pero sigue en la del repositorio." ;;
+  esac
+  print -rn -- 'Si sigues, macOS te pide la contraseña de tu Mac. ¿Seguir? [s/N] '
+  read -r answer || print
+  if [[ $answer != [sS](|[iI]|í|Í) ]]; then
+    print -r -- 'No se cambió nada.'
+    return 1
+  fi
+  # Con -k siempre pide la contraseña y no la recuerda: si no, otro programa de esta Terminal podría usarla.
+  $sudo -k /bin/zsh -f "$program" $1 $2 "$value" || result=$?
+  case $result in
+    0) print -r -- 'Listo. Puedes verlo con «mac-code-guard --list».' ;;
+    1|3) return result ;;  # el motivo ya lo dijo el programa, o sudo
+    *) print -ru2 -- 'No se pudo cambiar la lista.'; return 3 ;;
+  esac
+}
+
+# update_wait DÍAS: el número que eligió la persona ya está en la carpeta protegida, donde lo dejó wait-days.zsh como
+# administrador. Falta llevarlo a sus archivos. DÍAS es lo que esperaban antes.
+update_wait() {
+  local folder=$HERE days said result=0
+  if ! read_wait; then
+    print -r -- "No se pudieron leer los días de espera que elegiste${REPLY:+: $REPLY}." \
+      'Elígelos otra vez en «Ajustes». Si sigue igual, vuelve a instalar mac-code-guard.'
+    return 1
+  fi
+  days=$REPLY
+  [[ -d $folder/install ]] || folder=$HERE/..  # en el repositorio
+  said=$("$PYTHON" -I -B "$folder/install/user_config.py" wait --home "$HOME" --days $days --was "$1" 2>/dev/null) ||
+    result=$?
+  (( result != 2 )) || { wrong_usage; return }
+  if [[ -z $said ]]; then
+    said="No hubo que cambiar los archivos de npm, pnpm, bun y yarn: ya esperaban $(days_text $days) o más."
+    (( ! result )) ||
+      said='No se pudo cambiar la espera en los archivos de npm, pnpm, bun y yarn. Vuelve a instalar mac-code-guard.'
+  fi
+  print -r -- "$said"
+  if [[ $days != $1 ]] && ! events add info "La espera pasó de $1 a $(days_text $days)" "$said" ''; then
+    print -r -- 'El cambio no quedó en el registro: hay un problema con los archivos de mac-code-guard. Vuelve a instalarlo.'
+    result=1
+  fi
+  store write request-check < /dev/null  # los avisos de la espera cambian con el número
+  return $(( result > 0 ))
+}
+
+pending() {
+  events pending && return
+  print -ru2 -- 'No se pudo leer todo lo que está sin revisar: puede faltar algo en la lista.'
+  return 3
+}
+
+# version: la instalada y, si se sabe, de qué commit salió. COMMIT lo escribe build.zsh. Si no tiene su forma exacta, no se
+# sabe, y nada de lo que diga se muestra.
+version() {
+  setopt local_options extended_glob
+  local folder commit=
+  for folder in "$HERE" "$HERE/.."; do  # instalado, o en el repositorio
+    [[ -r $folder/VERSION ]] || continue
+    if read_start "$folder/COMMIT" 64 && [[ $REPLY == [0-9a-f](#c40)(|-dirty)$'\n' ]]; then
+      commit=" ($REPLY[1,7]"
+      [[ $REPLY != *-dirty* ]] || commit+=', con cambios'
+      commit+=')'
+    fi
+    print -r -- "$(<"$folder/VERSION")$commit"
+    return
+  done
+  print -ru2 -- 'No se sabe qué versión es. Vuelve a instalar mac-code-guard.'
+  return 3
+}
+
+wrong_usage() {
+  print -ru2 -- 'Esa opción no existe o le falta algo. Míralas todas con «mac-code-guard --help».'
+  return 2
+}
+
+[[ -z $SYS || ! -r $MACGUARD_TEST_ROOT/overrides.zsh ]] || source "$MACGUARD_TEST_ROOT/overrides.zsh"  # solo en las pruebas
+
+(( $# )) || set -- --check
+case "$1 $#" in
+  '--watch 1') watch ;;
+  '--check 1') check_by_hand ;;
+  '--fix 1') fix ;;
+  '--request 2')
+    [[ $2 == (check|baseline) ]] || { wrong_usage; exit }
+    say 'Pedido. La vigilancia lo atiende en unos segundos, si MacCodeGuard está abierta.' store write "request-$2" < /dev/null ;;
+  '--pending 1') pending ;;
+  '--accept '[23]) accept "${@[2,-1]}" ;;
+  '--ack 1') say 'Los cambios quedaron marcados como revisados.' events ack ;;
+  '--finish-install 1') finish_install ;;
+  '--test-alert 1') say 'Alerta de prueba creada. Se quita sola en 5 minutos o menos.' test_alert ;;
+  '--show-icon 1') say 'El ícono vuelve a aparecer en unos segundos.' store write request-show-icon < /dev/null ;;
+  '--list 1') list ;;
+  '--list 2')
+    [[ $2 == --json ]] || { wrong_usage; exit }
+    list --json ;;
+  '--add-domain 2') change_list add domain "$2" ;;
+  '--remove-domain 2') change_list remove domain "$2" ;;
+  '--add-file 2') change_list add file "$2" ;;
+  '--remove-file 2') change_list remove file "$2" ;;
+  '--update-wait 2') update_wait "$2" ;;
+  '--version 1') version ;;
+  '--help 1') print -r -- "$HELP" ;;
+  *) wrong_usage ;;
+esac

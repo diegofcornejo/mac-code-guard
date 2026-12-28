@@ -1,0 +1,249 @@
+// Lo que dice la sección «Estado»: qué hacer primero, qué está cuidando a la persona y qué falta. Decide con lo que lee
+// Model.swift, y tampoco usa la pantalla.
+//
+// Nunca un ✓ sin haber mirado: con cualquier duda, «No se sabe».
+
+import Foundation
+
+// --- Lo que te está cuidando ---
+
+enum Protection { case good, missing, stopped, unknown }
+
+struct ProtectionRow: Equatable {
+  enum Kind: CaseIterable { case watch, npmGuard, wait, domains, fullDiskAccess }
+
+  var kind: Kind
+  var state: Protection
+  var name: String
+  var detail: String
+  var label: String
+}
+
+extension ProtectionRow.Kind {
+  fileprivate func name(_ wait: Wait) -> String {
+    switch self {
+    case .watch: return "Vigilancia de la Mac"
+    case .npmGuard: return "npm-guard"
+    case .wait: return wait.days.map { "Espera de \(daysText($0))" } ?? "Espera antes de instalar"
+    case .domains: return "Dominios bloqueados"
+    case .fullDiskAccess: return "Acceso total al disco"
+    }
+  }
+
+  fileprivate func label(_ state: Protection) -> String {
+    switch (state, self) {
+    case (.missing, _): return "Falta"
+    case (.stopped, _): return "Detenida"
+    case (.unknown, _): return "No se sabe"
+    case (.good, .watch), (.good, .wait): return "✓ Activa"
+    case (.good, .npmGuard): return "✓ Activo"
+    case (.good, .domains): return "✓ Bloqueados"
+    case (.good, .fullDiskAccess): return "✓ Dado"
+    }
+  }
+
+  /// La sección que lo revisa, los códigos con los que avisa que falta, y los de lo que no se pudo mirar o no se
+  /// entendió. nil: no sale de los hallazgos.
+  var source: (section: Int, missing: Set<String>, unseen: Set<String>)? {
+    let failed: Set = ["blocked", "check_failed"]
+    switch self {
+    case .watch, .fullDiskAccess: return nil
+    case .npmGuard:
+      // Lo que no se entiende de pnpm o de bun no dice nada de esta fila.
+      return (
+        10, ["npm_guard_missing", "npm_scripts_unguarded", "npm_scripts_allowed", "yarn_scripts_unguarded"],
+        failed.union(["npm_settings_not_understood", "yarn_settings_not_understood"])
+      )
+    case .wait:
+      return (
+        10,
+        [
+          "npm_age_missing", "pnpm_age_missing", "bun_age_missing", "yarn_age_missing", "npm_wait_canceled",
+          "pnpm_wait_canceled", "yarn_wait_canceled",
+        ],
+        failed.union(["npm_settings_not_understood", "yarn_settings_not_understood", "settings_not_understood"])
+      )
+    case .domains: return (9, ["hosts_unblocked"], failed)
+    }
+  }
+
+  /// Lo abierto que la deja en duda, también si está revisado.
+  func unseen(in open: OpenList) -> [OpenEvent] {
+    guard let source else { return [] }
+    return open.sorted.filter { $0.event.section == source.section && source.unseen.contains($0.code) }
+  }
+}
+
+/// Lo que se revisa y no tiene su propia fila, con las palabras de la fila de la vigilancia y de «Qué revisa».
+private let otherParts: [(name: String, sections: Set<Int>)] = [
+  ("conexiones", [1]), ("programas abiertos", [2]), ("archivos de inicio", [4]), ("lo que arranca solo", [3]),
+  ("navegadores", [5, 6, 7, 12]), ("rastros de malware", [8, 11]), ("tareas del editor", [11]),
+  ("red y certificados", [13]),
+]
+
+/// Siempre las cinco filas. `list` es lo que dijo `mac-code-guard --list --json`, o nil si no se sabe.
+func protections(
+  _ status: GuardStatus?, open: OpenList, check: CheckState, list: WatchList?, wait: Wait, now: Date
+) -> [ProtectionRow] {
+  ProtectionRow.Kind.allCases.map { kind in
+    let (state, detail) = look(at: kind, status, open, check, list, wait, now)
+    return ProtectionRow(kind: kind, state: state, name: kind.name(wait), detail: detail, label: kind.label(state))
+  }
+}
+
+private func look(
+  at kind: ProtectionRow.Kind, _ status: GuardStatus?, _ open: OpenList, _ check: CheckState, _ list: WatchList?,
+  _ wait: Wait, _ now: Date
+) -> (Protection, String) {
+  let noData = (Protection.unknown, "La vigilancia no está dando datos.")
+  guard let status else { return noData }
+  guard isRecent(status.ts, now: now) else {
+    return kind == .watch ? (.stopped, "Tu Mac no se está revisando.") : noData
+  }
+  if isSilent(status, check) { return noData }
+  let unchecked = uncheckedSections(status, open), isDone = isRecent(status.fullTs, now: now)
+  if let source = kind.source {
+    // Lo que falta va antes que cualquier duda, también si la persona lo marcó como revisado: sigue faltando.
+    if let missing = describe(open.sorted.filter { source.missing.contains($0.code) }) { return (.missing, missing) }
+    if kind == .wait && wait.days == nil {
+      return (.unknown, "No se pudo leer el número que elegiste. Elígelo otra vez en «Ajustes».")
+    }
+    let unseen = describe(kind.unseen(in: open))
+    if unseen != nil || !isDone || unchecked.contains(source.section) {
+      return (.unknown, unseen ?? "Esa parte está sin revisar. Si sigue así en unos minutos, mira el registro.")
+    }
+  }
+  switch kind {
+  case .watch:
+    if let unseen = describe(unchecked, isDone: isDone) { return (.unknown, unseen) }
+    return (.good, "Conexiones, programas abiertos y archivos de inicio, cada 10 segundos. Lo demás, cada 5 minutos.")
+  case .npmGuard:
+    return (.good, "Revisa los paquetes y los proyectos antes de instalarlos, en una Terminal con zsh.")
+  case .wait:
+    guard wait.isSeen(by: status.fullTs) else {
+      return (.unknown, "El número cambió, y falta revisarlo. Si sigue así en unos minutos, mira el registro.")
+    }
+    // Las versiones de `_npm_guard_minimum`: las de antes no hacen caso de la espera, y la vigilancia no las mira.
+    return (
+      .good, "npm 11.19, pnpm 11, bun 1.3 y yarn 4.10, o más nuevos, no instalan versiones recién publicadas. "
+        + "yarn\u{a0}1, solo desde una Terminal con npm-guard."
+    )
+  case .domains: return (.good, countDomains(list))
+  case .fullDiskAccess:
+    switch status.fda {
+    case true?: return (.good, "Permite leer los perfiles de tus navegadores.")
+    case false?: return (.missing, "Sin este permiso no se pueden leer los perfiles de tus navegadores.")
+    case nil: return (.unknown, "No se pudo comprobar.")
+    }
+  }
+}
+
+/// Qué no se pudo revisar de lo que no tiene su propia fila. nil si se revisó todo. Sin una revisión completa reciente, o
+/// si no se pudo nada, no hay lista que valga: sería casi todo.
+private func describe(_ unchecked: Set<Int>, isDone: Bool) -> String? {
+  let parts = otherParts.filter { !$0.sections.isDisjoint(with: unchecked) }.map(\.name)
+  if !isDone || parts.count == otherParts.count {
+    return "Está activa, pero hay partes sin revisar. Si sigue así en unos minutos, mira el registro."
+  }
+  if parts.isEmpty { return nil }
+  let names = joined(parts.prefix(2) + (parts.count > 2 ? ["\(parts.count - 2) más"] : []))
+  return "Está activa, pero no se pudo revisar: \(names). Mira el registro."
+}
+
+/// El título del primero, y cuántos más hay. nil si no hay ninguno.
+private func describe(_ items: [OpenEvent]) -> String? {
+  guard let first = items.first else { return nil }
+  return oneLine(first.event.title, 200) + (items.count > 1 ? " y \(items.count - 1) más" : "")
+}
+
+/// «2 del repositorio y 1 tuyo.»
+private func countDomains(_ list: WatchList?) -> String {
+  guard let list else { return "Tu Mac no abre los de la lista." }
+  let own = list.error == nil ? list.domains.count { $0.own } : 0
+  let others = own > 0 ? " y \(own) \(own == 1 ? "tuyo" : "tuyos")" : ""
+  return "\(list.domains.count { !$0.own }) del repositorio\(others)."
+}
+
+// --- Lo que va encima de las filas ---
+
+struct Overview: Equatable {
+  var state: IconState      // el candado. Es el del ícono, menos si la vigilancia no contesta
+  var title: String
+  var note: String
+  var urgent: Urgent?       // si hay algo, «Revisar ahora» no se destaca
+  var waiting: [OpenEvent]  // «Sin revisar». Vacío: no se muestra
+  var rows: [ProtectionRow]
+
+  /// Los que se muestran, para que no empujen lo demás.
+  var first: ArraySlice<OpenEvent> { waiting.prefix(3) }
+  var more: String? { waiting.count > first.count ? "y \(waiting.count - first.count) más" : nil }
+}
+
+/// Qué hacer primero.
+struct Urgent: Equatable {
+  /// `stopped` es también un archivo de datos que no se puede leer, con la vigilancia funcionando: el candado lo elige
+  /// `Overview.state`.
+  enum Kind { case alert, stopped, permission, slow, setup }
+
+  var kind: Kind
+  var title: String  // en negrita
+  var text: String
+}
+
+/// Lo mismo que ALERT_STEPS, en common.zsh y en advice.py. Está escrito aquí y no sale del evento, porque cualquier
+/// programa puede escribir en la carpeta de datos.
+private let alertSteps = """
+  desconecta la Mac de internet, no escribas contraseñas en ella y no borres nada. \
+  Desde otro equipo, cambia tus contraseñas y cierra tus sesiones.
+  """
+
+func overview(
+  _ summary: Summary, status: GuardStatus?, open: OpenList, advice: Advice?, check: CheckState, list: WatchList?,
+  wait: Wait, now: Date
+) -> Overview {
+  // Sin una respuesta, «Todo limpio» o «No es una emergencia» contradirían las filas. Una alerta de verdad sigue primero.
+  let isReal = summary.state == .alert && !isOnlyATest(open)
+  let isQuiet = !isReal && status.map { isSilent($0, check) } ?? false
+  let hasWarning = open.waiting.contains { $0.event.level == .aviso }
+  let isCalm = hasWarning && summary.state != .alert && summary.state != .stale && !isQuiet
+  return Overview(
+    state: isQuiet ? .stale : summary.state,
+    title: isQuiet && summary.state != .stale ? "La vigilancia no responde" : summary.message,
+    note: (isCalm ? "No es una emergencia. " : "") + "Última revisión completa: \(summary.lastCheck)",
+    urgent: findUrgent(summary, status, open, advice, isQuiet: isQuiet), waiting: open.waiting,
+    rows: protections(status, open: open, check: check, list: list, wait: wait, now: now))
+}
+
+private func findUrgent(
+  _ summary: Summary, _ status: GuardStatus?, _ open: OpenList, _ advice: Advice?, isQuiet: Bool
+) -> Urgent? {
+  func explain(_ advice: Advice, _ kind: Urgent.Kind) -> Urgent {
+    let action = advice.action.prefix(1).uppercased() + advice.action.dropFirst()
+    return Urgent(kind: kind, title: advice.title + ".", text: "\(advice.reason) \(action)")
+  }
+  let isAlert = summary.state == .alert, isTest = isAlert && isOnlyATest(open)
+  if isAlert && !isTest { return Urgent(kind: .alert, title: "Haz esto ahora:", text: alertSteps) }
+  if let advice, advice.kind == .stopped { return explain(advice, .stopped) }
+  if status?.fda == false {
+    return Urgent(
+      kind: .permission, title: "Falta el permiso de Acceso total al disco.",
+      text: "Se da en Ajustes del Sistema, en Privacidad y seguridad.")
+  }
+  if let advice { return explain(advice, .slow) }  // después del permiso: esto se arregla solo
+  // Al final: con cualquiera de las de arriba, «No tienes que hacer nada» sería falso.
+  if isTest && !isQuiet {
+    return Urgent(kind: .alert, title: "Es una alerta de prueba.", text: "No tienes que hacer nada.")
+  }
+  guard summary.state == .setup else { return nil }
+  return Urgent(
+    kind: .setup, title: "Falta terminar la instalación.",
+    text: "Vuelve a la guía de instalación y sigue desde donde quedó.")
+}
+
+/// Si todas las alertas que esperan son de prueba. Con la lista dañada, o si se perdió algo de ella, puede haber otra
+/// que no se ve.
+private func isOnlyATest(_ open: OpenList) -> Bool {
+  let alerts = open.waiting.filter { $0.event.level == .alerta }
+  return !alerts.isEmpty && alerts.allSatisfy { $0.event.section == 0 }
+    && !open.damaged && !open.waiting.contains { $0.code == "pending_lost" }
+}

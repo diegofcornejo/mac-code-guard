@@ -1,0 +1,48 @@
+{
+ "npm": {
+  "before": {
+   "min-release-age": null,
+   "strict-allow-scripts": null,
+   "allow-git": null,
+   "allow-remote": null
+  },
+  "added": [
+   "esbuild",
+   "sharp",
+   "prisma",
+   "@prisma/client",
+   "@prisma/engines",
+   "bcrypt",
+   "@swc/core",
+   "fsevents"
+  ],
+  "line": true,
+  "newline": false,
+  "created": false
+ },
+ "pnpm": {
+  "before": {
+   "minimumReleaseAge": null
+  },
+  "added": [],
+  "line": false,
+  "newline": false,
+  "created": true
+ },
+ "bun": {
+  "before": {
+   "minimumReleaseAge": null
+  },
+  "added": [],
+  "line": true,
+  "newline": false,
+  "created": true
+ },
+ "zshrc": {
+  "before": {},
+  "added": [],
+  "line": false,
+  "newline": false,
+  "created": false
+ }
+}

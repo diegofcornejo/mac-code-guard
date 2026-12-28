@@ -1,0 +1,173 @@
+# Pruebas de install/start.zsh. launchd, Ajustes y Finder son simulados.
+
+source "$REPO/tests/install.zsh"
+
+test_start_loads_the_three_and_opens_nothing() {
+  installed
+  session
+  person "$REPO/install/start.zsh"
+  exits 0
+  says 'Bien: la vigilancia cargó.' 'Bien: el ícono cargó.' 'Bien: la búsqueda' 'tiene el permiso' 'Terminales'
+  same "$(asked)" 'launchctl bootstrap GUI LAUNCH/ID.launcher.plist
+launchctl bootstrap GUI LAUNCH/ID.bar.plist
+launchctl bootstrap GUI LAUNCH/ID.update.plist'
+}
+
+# Una actualización: primero salen los tres, y uno puede tardar en terminar.
+test_start_again_takes_them_out_first() {
+  installed
+  session
+  person "$REPO/install/start.zsh"
+  : > "$T/asked"
+  print 3 > "$T/stays"
+  print 2 > "$T/fails"
+  person "$REPO/install/start.zsh"
+  exits 0
+  same "$(asked)" 'launchctl bootout GUI/ID.launcher
+launchctl bootout GUI/ID.bar
+launchctl bootout GUI/ID.update
+launchctl bootstrap GUI LAUNCH/ID.launcher.plist
+launchctl bootstrap GUI LAUNCH/ID.launcher.plist
+launchctl bootstrap GUI LAUNCH/ID.launcher.plist
+launchctl bootstrap GUI LAUNCH/ID.bar.plist
+launchctl bootstrap GUI LAUNCH/ID.update.plist'
+}
+
+test_start_when_one_does_not_end() {
+  installed
+  session
+  person "$REPO/install/start.zsh"
+  : > "$T/asked"
+  print 1000 > "$T/stays"
+  person "$REPO/install/start.zsh"
+  exits 1
+  says 'No se pudo detener' 'la vigilancia, el ícono'
+  not grep bootstrap "$T/asked"
+}
+
+test_start_without_the_permission_opens_settings() {
+  installed
+  session
+  watch_says 0
+  person "$REPO/install/start.zsh"
+  exits 3
+  # El nombre que sale en la pantalla depende del idioma de la Mac.
+  says 'Falta el permiso de Acceso total al disco (Full Disk Access).' 'Acceso completo al disco' \
+    'Eludir protecciones del sistema' 'Invalidar protecciones del sistema' '(Bypass System Protections)' \
+    'Activar acceso total al disco' 'Activar acceso completo al disco' '(Turn On Full Disk Access)' \
+    '(Modify Settings)' '(Quit & Reopen)' 'Corre esto otra vez'
+  (( $(print -r -- "$OUT" | sed -n '/Falta el permiso/,$p' | wc -l) <= 12 ))  # corto: es lo que se lee con prisa
+  same "$(asked | grep open)" "open x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles
+open -R ROOT/MacCodeGuard.app"
+  watch_says 1  # la persona lo dio
+  : > "$T/asked"
+  person "$REPO/install/start.zsh"
+  exits 0
+  not grep '^open' "$T/asked"
+  watch_says 0
+  script open 'exit 1'
+  person "$REPO/install/start.zsh"
+  exits 3
+  says 'no se pudieron abrir las ventanas' '(System Settings → Privacy & Security → Full Disk Access)' \
+    "$INSTALLED/MacCodeGuard.app"
+}
+
+# Lo que dijo la vigilancia antes de detenerla no cuenta.
+test_start_does_not_believe_an_old_answer() {
+  installed
+  session
+  watch_now
+  print ':' > "$T/watch"
+  person "$REPO/install/start.zsh"
+  exits 1
+  says 'no contesta'
+  not grep '^open' "$T/asked"
+  # Tampoco si la hora de la Mac estaba adelantada.
+  status_is_from -172800
+  person "$REPO/install/start.zsh"
+  exits 1
+  says 'no contesta'
+}
+
+# Al arrancar todavía no sabe si tiene el permiso: hay que esperar a que lo diga.
+test_start_waits_until_the_watch_knows() {
+  installed
+  session
+  local knows=$(<"$T/watch")
+  print -r -- "${knows/--fda 1/--fda unknown}
+(sleep 0.5; ${knows/$'\n'/}) > /dev/null 2>&1 &" > "$T/watch"
+  person "$REPO/install/start.zsh"
+  exits 0
+  says 'tiene el permiso de Acceso total al disco'
+  not grep '^open' "$T/asked"
+}
+
+# Contesta y no lo sabe: no es que no conteste, ni que falte el permiso.
+test_start_when_the_watch_cannot_tell_the_permission() {
+  installed
+  session
+  person "$REPO/install/start.zsh"
+  exits 0
+  watch_says unknown
+  : > "$T/asked"
+  person "$REPO/install/start.zsh"
+  exits 1
+  says 'Bien: la vigilancia cargó.' 'Mal: la vigilancia contesta, pero no pudo saber si tiene el permiso.' \
+    'Mira en Ajustes → Privacidad y seguridad → Acceso total al disco (Full Disk Access)' "$OUR_FAULT"
+  lacks 'no contesta' 'Falta el permiso' 'Bien: la vigilancia tiene'
+  not grep '^open' "$T/asked"
+}
+
+# Las demás pruebas cambian `pause` y los límites para no esperar. Estas dos usan los de verdad.
+test_pause_waits_what_it_is_told() {
+  mac
+  mkdir "$T/tmp"
+  real_pauses become_person "$REPO/install/start.zsh"
+}
+test_start_with_the_real_waits() {
+  installed
+  session
+  local knows=$(<"$T/watch")
+  rm "$T/overrides.zsh"
+  print 101 > "$T/loaded/launcher"
+  print 2 > "$T/stays"  # tarda en terminar,
+  print 1 > "$T/fails"  # en cargar otra vez
+  print -r -- "${knows/--fda 1/--fda unknown}
+(sleep 0.5; ${knows/$'\n'/}) > /dev/null 2>&1 &" > "$T/watch"  # y en saber si tiene el permiso
+  CODE=0
+  OUT=$(cd "$T/home" && become_person "$REPO/install/start.zsh" 2> "$T/errors" < /dev/null) || CODE=$?
+  exits 0
+  says 'tiene el permiso de Acceso total al disco'
+  same "$(<"$T/errors")" ''
+}
+
+test_start_with_an_agent_turned_off() {
+  installed
+  session
+  print update > "$T/off"
+  person "$REPO/install/start.zsh"
+  exits 1
+  says 'Mal: macOS no deja correr la búsqueda' 'Ítems de inicio' 'Bien: la vigilancia cargó.' 'tiene el permiso'
+  print launcher > "$T/off"
+  person "$REPO/install/start.zsh"
+  exits 1
+  says 'no deja correr la vigilancia' 'Bien: el ícono cargó.'
+  : > "$T/off"
+  print 1000 > "$T/fails"
+  person "$REPO/install/start.zsh"
+  exits 1
+  says 'la vigilancia no cargó' 'con tu sesión abierta'
+  lacks 'Ítems de inicio'
+}
+
+test_start_wrong_use_and_not_installed() {
+  installed
+  session
+  person "$REPO/install/start.zsh" --x
+  exits 2
+  mv "$LAUNCH/$ID.bar.plist" "$T"
+  person "$REPO/install/start.zsh"
+  exits 1
+  says 'install-root.zsh'
+  same "$(<"$T/asked")" ''
+}

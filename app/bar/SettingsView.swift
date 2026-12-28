@@ -1,0 +1,145 @@
+// La sección «Ajustes». Ninguno apaga una protección.
+
+import AppKit
+import SwiftUI
+
+/// Si se ve el ícono, según lo que eligió la persona.
+final class IconSwitch: ObservableObject {
+  @Published var isOn: Bool
+  init(isOn: Bool) { self.isOn = isOn }
+}
+
+/// Cambiar cuánto esperan npm, pnpm, bun y yarn.
+final class WaitActions: ObservableObject {
+  /// Un cuadro en la ventana, con esos dos botones, o con «Entendido» si no hay. Recibe si la persona pulsó el primero.
+  typealias Ask = (_ title: String, _ text: String, _ buttons: [String], _ then: @escaping (Bool) -> Void) -> Void
+
+  @Published private(set) var isBusy = false
+  private let monitor: Monitor
+  private let copy: (String) -> Void
+  private let ask: Ask
+
+  /// `copy` es copyToClipboard, menos en las pruebas.
+  init(_ monitor: Monitor, copy: @escaping (String) -> Void = copyToClipboard, ask: @escaping Ask) {
+    (self.monitor, self.copy, self.ask) = (monitor, copy, ask)
+  }
+
+  /// Elegir no cambia nada hasta confirmar.
+  func choose(_ days: Int?) {
+    objectWillChange.send()  // por si el menú se quedó en esa línea: vuelve al número que vale
+    guard let days, days != monitor.wait.days, !isBusy else { return }
+    let change = WaitChange(was: monitor.wait.days, days: days)
+    ask(change.question.title, change.question.text, [change.button, "Cancelar"]) { [self] follows in
+      if follows { apply(change) }
+    }
+  }
+
+  private func apply(_ change: WaitChange) {
+    isBusy = true
+    monitor.changeWait(change) { [self] result in
+      isBusy = false
+      switch result {
+      case .done, .cancelled: break
+      case .failed(let reason): ask("No se cambió nada", reason, []) { _ in }
+      case .partly(let lines):
+        let apart = lines.replacingOccurrences(of: "\n", with: "\n\n")
+        ask(Order.updateWait(was: change.old).failure, apart, ["Copiar", "Cerrar"]) { [self] in if $0 { copy(lines) } }
+      }
+    }
+  }
+}
+
+struct SettingsView: View {
+  @ObservedObject var monitor: Monitor
+  @ObservedObject var notifier: Notifier
+  @ObservedObject var icon: IconSwitch
+  @ObservedObject var wait: WaitActions
+  let showIcon: (Bool) -> Void
+  let open: (Destination) -> Void
+
+  var body: some View {
+    SectionPage {
+      SectionTitle(
+        title: "Ajustes", text: "Las protecciones no se apagan desde aquí: un malware podría usar el mismo botón.")
+    } rows: {
+      SwiftUI.Section {
+        Toggle(isOn: Binding(get: { icon.isOn }, set: showIcon)) {
+          RowText(
+            name: "Mostrar el ícono en la barra de menú",
+            detail: "Escondido, vuelve solo si hay una alerta o si la vigilancia se detiene.")
+        }
+        .accessibilityLabel("Mostrar el ícono en la barra de menú")
+      }
+      SwiftUI.Section("Versiones nuevas de los paquetes") { waitRow }
+      SwiftUI.Section("Permisos de macOS") {
+        if let row = permissionRow(monitor.report.rows) { permission(row, .privacy) }
+        permission(notificationsRow(isAllowed: notifier.isAllowed), .notifications)
+      }
+      SwiftUI.Section("Versión") { version }
+      SwiftUI.Section("Desinstalar") {
+        Text("Abre tu agente en la carpeta del repositorio y dile: «Desinstala mac-code-guard».")
+          .textSelection(.enabled)
+      }
+    }
+  }
+
+  private var waitRow: some View {
+    HStack(spacing: 12) {
+      RowText(name: "Esperar antes de instalarlas", detail: waitDetail(monitor.wait))
+      Picker(
+        "Cuánto esperar antes de instalar una versión nueva",
+        selection: Binding(get: { monitor.wait.days }, set: wait.choose)
+      ) {
+        if monitor.wait.days == nil { Text("Elige un número").tag(Int?.none) }
+        ForEach(waitChoices, id: \.self) { Text(verbatim: choiceText($0)).tag(Int?.some($0)) }
+      }
+      .labelsHidden().fixedSize().disabled(wait.isBusy)
+    }
+  }
+
+  private func permission(_ row: StateRow, _ page: Page) -> some View {
+    StateRowView(row: row) {
+      if row.state == .missing {
+        PageButton(title: "Abrir Ajustes…", spoken: "Abrir Ajustes de \(row.name)", page: page)
+      }
+    }
+  }
+
+  @ViewBuilder private var version: some View {
+    let build = monitor.build
+    HStack(spacing: 12) {
+      RowText(
+        name: versionText(build, monitor.update, now: Date()),
+        detail: "Busca una versión nueva cada día. Nunca se instala sola.")
+      Button("Qué cambió") {
+        if let event = whatChanged(build, monitor.update) { open(event) } else { show(Page.changelog.url) }
+      }
+    }
+    if let commit = build.commit, let short = build.short {
+      HStack(spacing: 12) {
+        RowText(name: "Commit \(short)", detail: "El código del que salió lo que tienes instalado.")
+        Button("Copiar") { copyToClipboard(commit) }.accessibilityLabel("Copiar el commit completo")
+        if let link = build.link {
+          Button("Ver en GitHub") { show(link) }.accessibilityLabel("Ver el commit en GitHub")
+        }
+      }
+    }
+    HStack(spacing: 12) {
+      RowText(name: "Código del proyecto", detail: String(projectAddress.dropFirst("https://".count)))
+      PageButton(title: "Abrir en GitHub", spoken: "Abrir el código del proyecto en GitHub", page: .project)
+    }
+  }
+}
+
+/// `spoken` es lo que lee VoiceOver: hay varios con el mismo texto.
+struct PageButton: View {
+  let title: String
+  let spoken: String
+  let page: Page
+
+  var body: some View { Button(title) { show(page.url) }.accessibilityLabel(Text(verbatim: spoken)) }
+}
+
+/// En el navegador o en los Ajustes de macOS: la app no se conecta a internet. Solo recibe las de `Page` y
+/// `Build.link`.
+private func show(_ url: URL) { NSWorkspace.shared.open(url) }
