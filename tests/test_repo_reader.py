@@ -887,7 +887,7 @@ class DependenciesTest(ReaderCase):
              [("", "npmRegistryServer", 2)]),
             (".yarnrc.yml", 'npmScopes:\n  a:\n    npmRegistryServer: "https://npm.x.example"\n',
              [("@a", "npmRegistryServer", 3)]),
-            (".yarnrc.yml", 'npmScopes: {a: {npmRegistryServer: "https://npm.x.example"}}\n', [("", "npmRegistryServer", 1)]),
+            (".yarnrc.yml", 'npmScopes: {a: {npmRegistryServer: "https://npm.x.example"}}\n', [("@a", "npmRegistryServer", 1)]),
             ("bunfig.toml", '[install]\nexact = true\nregistry = "https://npm.x.example"\n', [("", "registry", 3)]),
             ("bunfig.toml", '[install]\nregistry = { url = "https://npm.x.example", token = "$T" }\n', [("", "registry", 2)]),
             ("bunfig.toml", '[install.scopes]\na = "https://npm.x.example"\n"@b" = { url = "https://npm.x.example/b" }\n',
@@ -1036,7 +1036,7 @@ class DependenciesTest(ReaderCase):
         for path, content in (
             ("package-lock.json", "{"), ("package-lock.json", "[]"), ("pnpm-lock.yaml", "lockfileVersion: 5.4\n"),
             ("bun.lock", "{}"),
-            ("yarn.lock", "# yarn lockfile v1\n"), ("package-lock.json", "[" * 100_000),
+            ("yarn.lock", "x\n"), ("package-lock.json", "[" * 100_000),
             ("package-lock.json", "{" + "[]," * 600_000),
         ):
             with self.subTest(path=path, content=content[:30]):

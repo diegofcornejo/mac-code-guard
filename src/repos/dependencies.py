@@ -218,13 +218,13 @@ def _of_new_yarn(content: bytes) -> Registries:
 
 def _of_bun(content: bytes) -> Registries:
     found = parse("bun", Document(content)).found
-    scopes = pairs_in(found["scopes"].value or "") if "scopes" in found else {}
+    scopes = pairs_in(found["scopes"].value or "", "bun") if "scopes" in found else {}
     if scopes is None:
         raise NotUnderstood()
     options = {"": found["registry"].value or ""} if "registry" in found else {}
     options.update(("@" + name.lstrip("@"), value) for name, value in scopes.items())
     for scope, value in options.items():
-        yield scope, scope or "registry", bare((pairs_in(value) or {}).get("url", value))
+        yield scope, scope or "registry", bare((pairs_in(value, "bun") or {}).get("url", value))
 
 
 CONFIGURATIONS: Dict[str, Callable[[bytes], Registries]] = {
