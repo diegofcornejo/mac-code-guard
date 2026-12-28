@@ -1318,28 +1318,9 @@ def read_group(manager: str, root: str, names: Sequence[str], lists: Optional[Li
 def read_lock(manager: str, root: str, lists: Optional[List[Seen]] = None) -> Optional[List[Package]]:
     """Los paquetes de la lista que usa el gestor."""
     for names in LOCKS[manager]:
-        found: Dict[Package, None] = {}
-        is_there = False
-        for name in names:
-            seen = Seen(name)
-            try:
-                content = read_file(os.path.join(root, name), MAX_LOCK).content
-                if content is None:
-                    continue
-                is_there = True
-                for node in nodes_in(name, content, seen):
-                    if isinstance(node, Folder):
-                        seen.folders[node.path] = None
-                    else:
-                        found[node] = None
-            except Problem as problem:
-                raise Problem(f"{name}: {problem}") from problem
-            if len(found) > MAX_PACKAGES:
-                raise Problem(f"{name}: tiene más de {MAX_PACKAGES} paquetes, y no se revisaron")
-            if lists is not None:
-                lists.append(seen)
-        if is_there:
-            return list(found)
+        found = read_group(manager, root, names, lists)
+        if found is not None:
+            return found
     return None
 
 
