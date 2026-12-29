@@ -59,6 +59,8 @@ class Guard(unittest.TestCase):
         self.assertEqual(self.run_script("decide", "git", "clone", "https://github.com/alguien/otra")[1], ["pass"])
         self.assertEqual(self.run_script("decide", "git", "clone", "https://github.com/otro/otra")[1][0], "prompt")
         self.assertEqual(self.run_script("trust", "github.com", "malo/x")[1], [json.dumps({"ok": False})])
+        self.assertEqual(self.run_script("untrust", "github.com", "alguien")[0], 0)
+        self.assertEqual(self.run_script("decide", "git", "clone", "https://github.com/alguien/otra")[1][0], "prompt")
         self.run_script("disable")
         self.assertEqual(self.run_script("decide", "git", "clone", "https://github.com/otro/otra")[1], ["off"])
 

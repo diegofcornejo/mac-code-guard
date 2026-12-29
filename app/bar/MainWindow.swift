@@ -28,6 +28,15 @@ struct MainView: View {
       // Sin este mínimo, el alto de un texto largo se calcula en una columna angosta, y toda la ventana se sale de lugar.
       section.frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
     }
+    .alert("¿Preguntar antes de cada «git clone»?", isPresented: Binding(
+      get: { monitor.sandboxOffersClonePrompt },
+      set: { if !$0 { monitor.answerClonePrompt(false) } }
+    )) {
+      Button("Activar") { monitor.answerClonePrompt(true) }
+      Button("Ahora no", role: .cancel) { monitor.answerClonePrompt(false) }
+    } message: {
+      Text(verbatim: "Cada clon de un dueño en el que no confías se detiene y te pregunta, en tu Terminal.")
+    }
   }
 
   private var list: some View {

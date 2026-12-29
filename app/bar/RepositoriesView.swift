@@ -329,12 +329,20 @@ struct RepositoriesView: View {
   private var missingSandbox: some View {
     SwiftUI.Section {
       HStack(spacing: 12) {
-        RowText(
-          name: "Falta el sandbox",
-          detail: "Es una máquina virtual que no ve tus carpetas ni tu red, y se borra al terminar. Apple container es "
-            + "gratis, y macOS te pedirá la contraseña para instalarlo.")
-        Button("Descargar…") { NSWorkspace.shared.open(URL(string: "https://github.com/apple/container")!) }
-          .buttonStyle(.borderedProminent)
+        if monitor.sandboxInstalling {
+          ProgressView().controlSize(.small)
+          RowText(name: "Descargando Apple container…",
+                  detail: "Se comprueban la huella y la firma de Apple. Después se abre el instalador.")
+        } else {
+          RowText(
+            name: "Falta el sandbox",
+            detail: "Es una máquina virtual que no ve tus carpetas ni tu red, y se borra al terminar. Apple container "
+              + "es gratis, y macOS te pedirá la contraseña para instalarlo.")
+          Button("Descargar…") { monitor.installSandbox() }.buttonStyle(.borderedProminent)
+        }
+      }
+      if let problem = monitor.sandboxInstallProblem {
+        RowText(name: "No se pudo instalar Apple container", detail: problem)
       }
       HStack(spacing: 12) {
         RowText(

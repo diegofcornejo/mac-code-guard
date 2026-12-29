@@ -4457,6 +4457,7 @@ func testRepositories() {
   let python = place.python
   same(place.words(for: .sandbox), [python, "-I", "-B", place.code + "/repos/sandbox_info.py", "state"])
   same(place.words(for: .prepareSandbox), [python, "-I", "-B", place.code + "/repos/sandbox_info.py", "prepare"])
+  same(place.words(for: .installSandbox), [python, "-I", "-B", place.code + "/repos/apple_installer.py", "install"])
   same(place.words(for: .analyzeRepo("github.com/a/b", true)), [
     python, "-I", "-B", place.code + "/repos/analyze.py", "github.com/a/b", "--install", "--json",
   ])

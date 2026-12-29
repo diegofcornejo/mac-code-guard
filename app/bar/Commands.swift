@@ -78,7 +78,7 @@ enum Order: Equatable {
   case list, validate(ListChange)
   case projects, forget(String)  // en los que confía la persona. Con la ruta, como está en la lista
   case updateWait(was: Int)  // lleva el número nuevo a los archivos de la persona. `was`: los días de antes
-  case sandbox, prepareSandbox
+  case sandbox, prepareSandbox, installSandbox
   case analyzeRepo(String, Bool)  // la dirección y si instala también las dependencias, dentro del sandbox
   case cloneRepo(address: String, branch: String, commit: String, parent: String)
   case removeReport(String)
@@ -102,6 +102,7 @@ enum Order: Equatable {
     case .updateWait: return "Se guardó el número, pero falta algo por hacer"
     case .sandbox: return "No se pudo revisar el sandbox"
     case .prepareSandbox: return "No se preparó la imagen del sandbox"
+    case .installSandbox: return "No se instaló Apple container"
     case .analyzeRepo: return "No se pudo analizar el repositorio"
     case .cloneRepo: return "No se pudo clonar el repositorio"
     case .removeReport: return "No se pudo quitar el análisis"
@@ -134,6 +135,7 @@ extension Place {
     case .updateWait(let was): return guardian + ["--update-wait", "\(was)"]
     case .sandbox: return [python, "-I", "-B", code + "/repos/sandbox_info.py", "state"]
     case .prepareSandbox: return [python, "-I", "-B", code + "/repos/sandbox_info.py", "prepare"]
+    case .installSandbox: return [python, "-I", "-B", code + "/repos/apple_installer.py", "install"]
     case .analyzeRepo(let address, let install):
       return [python, "-I", "-B", code + "/repos/analyze.py", address] + (install ? ["--install"] : []) + ["--json"]
     case .cloneRepo(let address, let branch, let commit, let parent):
@@ -271,6 +273,8 @@ func problem(_ order: Order, _ outcome: Outcome) -> String? {
     return said.split(separator: "\n").map { oneLine(String($0), 600) }.filter { !$0.isEmpty }.prefix(8)
       .joined(separator: "\n")
   case (.prepareSandbox, _): return "No se pudo preparar la imagen del sandbox. Comprueba que Apple container funcione."
+  case (.installSandbox, _):
+    return "No se pudo instalar Apple container. Comprueba la conexión y vuelve a intentarlo."
   case (.sandbox, _): return "No se pudo revisar el sandbox. Vuelve a intentarlo."
   case (.analyzeRepo, _): return said.isEmpty ? reinstall : said
   case (.cloneRepo, _): return "No se pudo clonar el repositorio."

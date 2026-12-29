@@ -114,6 +114,9 @@ final class Monitor: ObservableObject {
   /// Mientras se arma la imagen del sandbox, y si no se pudo.
   @Published private(set) var sandboxPreparing = false
   @Published private(set) var sandboxProblem: String?
+  @Published private(set) var sandboxInstalling = false
+  @Published private(set) var sandboxInstallProblem: String?
+  @Published private(set) var sandboxOffersClonePrompt = false
   /// Lo que dice «Recomendaciones» de cada navegador, y lo que va en lugar de las filas. Vacío hasta la primera lectura.
   @Published private(set) var browsers: [BrowserState] = []
   @Published private(set) var browsersNote: String?
@@ -280,6 +283,34 @@ final class Monitor: ObservableObject {
   /// Enciende o apaga la pregunta antes de cada «git clone» en la Terminal.
   func setClonePrompt(_ on: Bool) {
     ask(.setClonePrompt(on)) { [self] _ in loadSandbox() }
+  }
+
+  /// Descarga, verifica y abre el instalador oficial de Apple container; después prepara la imagen.
+  func installSandbox() {
+    guard !sandboxInstalling else { return }
+    sandboxInstalling = true
+    sandboxInstallProblem = nil
+    repository.async { [self] in
+      let outcome = run(place.words(for: .installSandbox), environment: place.environment, limit: 3600)
+      DispatchQueue.main.async { [self] in
+        sandboxInstalling = false
+        if outcome.code == 0, let state = parseSandboxState(Data(outcome.output.utf8)) {
+          sandbox = state
+          sandboxInstallProblem = nil
+          if !state.clonePrompt { sandboxOffersClonePrompt = true }
+        } else {
+          let object = try? JSONSerialization.jsonObject(with: Data(outcome.output.utf8)) as? [String: Any]
+          let message = oneLine(visible((object?["message"] as? String) ?? ""), 500)
+          sandboxInstallProblem = message.isEmpty ? problem(.installSandbox, outcome) : message
+        }
+      }
+    }
+  }
+
+  /// Lo que contestó la persona cuando el instalador ofreció activar la pregunta al clonar.
+  func answerClonePrompt(_ yes: Bool) {
+    sandboxOffersClonePrompt = false
+    if yes { setClonePrompt(true) }
   }
 
   /// Agrega o quita un dueño en los que se confía, con la forma «servidor/dueño».
