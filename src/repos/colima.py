@@ -127,10 +127,10 @@ def firewall_rules(gateway: str, port: int) -> str:
 
 
 def _enough(resources, memory_gb: int) -> bool:
-    """La Mac alcanza para la fase: memoria y disco libres, y la instalación no pasa de un cuarto."""
+    """La Mac alcanza para la fase: al menos 2 GB libres, disco de sobra, y la instalación no pasa de un cuarto."""
     if not isinstance(resources, Resources):
         return False
-    if resources.memory_mb < memory_gb * 1024 or resources.disk_gb < DISK_GB:
+    if resources.memory_mb < min(memory_gb, READ_MEMORY_GB) * 1024 or resources.disk_gb < DISK_GB:
         return False
     if memory_gb == INSTALL_MEMORY_GB and memory_gb * 1024 > resources.total_memory_mb // 4:
         return False
@@ -161,7 +161,8 @@ class Colima:
             self._reclaim(machine_id)
         memory_gb = INSTALL_MEMORY_GB if "install_bytes" in run.budgets else READ_MEMORY_GB
         if not _enough(self._backend.resources(), memory_gb):
-            raise Unusable("No hay recursos suficientes para el sandbox.")
+            raise Unusable("No hay recursos suficientes para el sandbox. Cierra programas que usen memoria o libera "
+                           "disco, y vuelve a intentarlo.")
         # Dieciséis hex alcanzan para no repetirse, y el nombre queda corto para los sockets de Lima.
         machine_id = PROFILE_PREFIX + "-" + run.id[:16]
         if PROFILE.fullmatch(machine_id) is None:

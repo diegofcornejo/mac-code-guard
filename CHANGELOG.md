@@ -1,5 +1,15 @@
 # Registro de cambios
 
+## 1.2.1 — 2026-12-29
+
+### Qué cambia para ti
+
+Corrige un análisis que se cortaba sin empezar cuando se pedía instalar dependencias y la Mac no tenía esos 4 GB libres en ese momento, aunque hubiera funcionado un minuto antes. También quita un aviso repetido sobre la instalación de dependencias al preguntar antes de clonar.
+
+### Detalles técnicos
+
+- El sandbox pide al menos 2 GB de memoria libre para las dos fases; la instalación sigue usando 4 GB como máximo y no pasa de un cuarto de la memoria de la Mac.
+- `clone-guard.zsh` ya no imprime el aviso de instalación de dependencias antes de preguntar; lo imprime `analyze.py` una sola vez.
 ## 1.2.0 — 2026-12-29
 
 ### Qué cambia para ti

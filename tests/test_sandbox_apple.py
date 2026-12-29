@@ -192,6 +192,10 @@ class CreateCommand(AppleCase):
         with self.assertRaises(Unusable):
             self.adapter(backend).create(a_run(install=True), TIP_IMAGE)
 
+    def test_install_allows_two_gigabytes_free(self):
+        backend = FakeBackend(resources=Resources(3072, 50, 16384))
+        self.adapter(backend).create(a_run(install=True), TIP_IMAGE)
+
 
 class Isolation(AppleCase):
     def test_isolate_applies_firewall_and_probes(self):

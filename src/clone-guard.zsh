@@ -80,9 +80,6 @@ function _clone_guard_analyze {
   pref=$("$py" -I -B "$helper" get-install 2>/dev/null)
   local hint='(S/n)' default=s
   if [[ $pref == n ]]; then hint='(s/N)'; default=n; fi
-  if [[ -z $pref ]]; then
-    print -ru2 -- "Si instalas las dependencias, su código se ejecuta dentro de una máquina desechable y sale a internet por tu conexión: el servidor ve tu dirección. Se envían a OSV los nombres y versiones de los paquetes y, a los registros de dominios, el dominio principal. No se envían credenciales."
-  fi
   print -ru2 -n -- "¿Instalar también las dependencias, dentro del sandbox? $hint: "
   local said install=0
   said=$(_clone_guard_read) || return 1
