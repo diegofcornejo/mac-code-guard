@@ -1,5 +1,15 @@
 # Registro de cambios
 
+## 1.2.3 — 2026-12-29
+
+### Qué cambia para ti
+
+Corrige el error «No hay recursos suficientes para el sandbox» que aparecía al analizar un repositorio desde la Terminal con la opción de instalar dependencias, aunque el sandbox funcionara desde la ventana. Ahora el mensaje dice además cuánta memoria o disco libre falta, y cuánta memoria tiene la Mac.
+
+### Detalles técnicos
+
+- `_memory_mb` usa `/usr/sbin/sysctl` y `/usr/bin/vm_stat`. `mac-code-guard` corre con un entorno sin `PATH` exportado, y `sysctl` no se encontraba: la memoria total quedaba en 0 y la comprobación de instalación fallaba siempre.
+- `mac-code-guard.zsh` exporta `PATH` a las carpetas del sistema, y `_resources_problem` explica el motivo con los números reales.
 ## 1.2.2 — 2026-12-30
 
 ### Qué cambia para ti

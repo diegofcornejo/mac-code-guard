@@ -129,15 +129,25 @@ def firewall_rules(gateway: str, port: int) -> str:
 MIN_FREE_MB = 512  # memoria libre mínima para arrancar la VM; el límite de la VM es memory_gb
 
 
+def _resources_problem(resources, memory_gb: int) -> str:
+    """Por qué no se puede crear la fase, o "" si se puede. Dice los números para que la persona sepa qué falta."""
+    if not isinstance(resources, Resources):
+        return "no se pudieron medir los recursos de la Mac."
+    if resources.total_memory_mb <= 0:
+        return "no se pudo medir la memoria de la Mac."
+    if resources.memory_mb < MIN_FREE_MB:
+        return f"quedan {resources.memory_mb} MB de memoria libre y hacen falta {MIN_FREE_MB} MB."
+    if resources.disk_gb < DISK_GB:
+        return f"quedan {resources.disk_gb} GB de disco libre y hacen falta {DISK_GB} GB."
+    if memory_gb == INSTALL_MEMORY_GB and memory_gb * 1024 > resources.total_memory_mb // 4:
+        return (f"para instalar hacen falta {memory_gb} GB y esta Mac tiene "
+                f"{resources.total_memory_mb // 1024} GB de memoria.")
+    return ""
+
+
 def _enough(resources, memory_gb: int) -> bool:
     """La Mac alcanza para la fase: algo de memoria libre, disco de sobra, y la instalación no pasa de un cuarto."""
-    if not isinstance(resources, Resources):
-        return False
-    if resources.memory_mb < MIN_FREE_MB or resources.disk_gb < DISK_GB:
-        return False
-    if memory_gb == INSTALL_MEMORY_GB and memory_gb * 1024 > resources.total_memory_mb // 4:
-        return False
-    return True
+    return _resources_problem(resources, memory_gb) == ""
 
 
 class Colima:
@@ -163,9 +173,9 @@ class Colima:
         for machine_id in list(self._registered()):
             self._reclaim(machine_id)
         memory_gb = INSTALL_MEMORY_GB if "install_bytes" in run.budgets else READ_MEMORY_GB
-        if not _enough(self._backend.resources(), memory_gb):
-            raise Unusable("No hay recursos suficientes para el sandbox. Cierra programas que usen memoria o libera "
-                           "disco, y vuelve a intentarlo.")
+        problem = _resources_problem(self._backend.resources(), memory_gb)
+        if problem:
+            raise Unusable("No hay recursos suficientes para el sandbox: " + problem)
         # Dieciséis hex alcanzan para no repetirse, y el nombre queda corto para los sockets de Lima.
         machine_id = PROFILE_PREFIX + "-" + run.id[:16]
         if PROFILE.fullmatch(machine_id) is None:

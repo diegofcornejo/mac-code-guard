@@ -7,7 +7,7 @@
 # Las revisiones están en lib/checks.zsh y dejan lo que encuentran en FINDINGS. Aquí se decide cuándo
 # corre cada una y qué se hace con eso: lib/events.py lo registra y lib/report.py lo muestra.
 
-PATH=/usr/bin:/bin:/usr/sbin:/sbin
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 umask 077
 unset EPOCHREALTIME EPOCHSECONDS epochtime  # si la Terminal trae una así, zsh no pone su reloj
 zmodload zsh/datetime zsh/zselect zsh/stat
