@@ -18,8 +18,11 @@ import socket
 import subprocess
 from typing import NamedTuple, Protocol, Tuple
 
-from checkout import Transport
+from urllib.parse import urlsplit
+
+from checkout import AccessRequired, Refs, Transport
 from engine import Capabilities, Machine, Ownership, Proof, Receipt, Unusable
+from guest.checkout import Omissions
 from guest.isolation import Probes, Result, verify_isolation
 from image import Image
 from protocol import Run
@@ -226,9 +229,10 @@ INIT = ("sleep", "infinity")
 
 def _run(words, timeout=120.0, input=None, env=None):
     """Corre una orden y devuelve (código, salida, errores). Sin excepciones: el CLI puede no estar."""
+    extra = {"input": input} if input is not None else {"stdin": subprocess.DEVNULL}
     try:
         done = subprocess.run(
-            words, input=input, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout, env=env)
+            words, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout, env=env, **extra)
     except (OSError, subprocess.SubprocessError):
         return -1, "", ""
     return (
@@ -460,10 +464,11 @@ class CLI:
     `proxy_port` es el puerto del proxy del guard en la Mac: el único que el cortafuegos deja pasar.
     """
 
-    def __init__(self, reference: str, container: str = "", proxy_port: int = 0):
+    def __init__(self, reference: str, container: str = "", proxy_port: int = 0, pins=None):
         self._container = container or shutil.which("container") or "/usr/local/bin/container"
         self._reference = reference
         self._proxy_port = proxy_port
+        self._pins = pins if pins is not None else {}
 
     def _cli(self, *args, timeout=120.0, input=None, env=None):
         return _run([self._container, *args], timeout=timeout, input=input, env=env)
@@ -569,7 +574,10 @@ class CLI:
             listener.close()
 
     def transport(self, machine):
-        raise NotImplementedError("falta el transporte del invitado")
+        gateway = self._gateway(machine.id)
+        if gateway is None:
+            raise Unusable("La máquina del sandbox no tiene red.")
+        return GuestTransport(self, machine.id, gateway, self._proxy_port, self._pins)
 
     def stop(self, machine):
         code, _, _ = self._cli("stop", "--time", "1", machine.id, timeout=60)
@@ -600,3 +608,125 @@ class CLI:
             return ""
         value = labels.get(LABEL)
         return value if isinstance(value, str) else ""
+
+
+class GuestTransport:
+    """El `Transport` del checkout: git dentro de la VM, con la red por el proxy del guard.
+
+    `pins` es el mismo mapa que usa el resolutor de `Network`: al fijar una ruta, el proxy
+    conecta a esa IP y no vuelve a resolver el nombre.
+    """
+
+    def __init__(self, cli, machine, gateway, port, pins, folder="/tmp/analisis"):
+        self._cli = cli
+        self._machine = machine
+        self._gateway = gateway
+        self._port = port
+        self._pins = pins
+        self._folder = folder
+
+    def _env(self):
+        proxy = f"http://{self._gateway}:{self._port}"
+        return [
+            "-e", f"http_proxy={proxy}",
+            "-e", f"https_proxy={proxy}",
+            "-e", "GIT_TERMINAL_PROMPT=0",
+            "-e", "GIT_CONFIG_NOSYSTEM=1",
+            "-e", "GIT_CONFIG_GLOBAL=/dev/null",
+            "-e", "HOME=/tmp",
+        ]
+
+    def _git(self, *args, input=None, timeout=180.0, folder=None):
+        where = self._folder if folder is None else folder
+        return self._cli._cli(
+            "exec", "--user", "1000:1000", *self._env(), "-i", self._machine,
+            "git", "-C", where, *args, input=input, timeout=timeout)
+
+    # --- el contrato `Transport` de checkout.py ---
+
+    def isolated_guest(self, run):
+        return True
+
+    def resolve(self, name):
+        try:
+            infos = socket.getaddrinfo(name, 443, proto=socket.IPPROTO_TCP)
+        except OSError:
+            return ()
+        return tuple(dict.fromkeys(info[4][0] for info in infos))
+
+    def pin(self, run, route):
+        host = urlsplit(route.url).hostname
+        if not host:
+            return False
+        self._pins[host] = route.endpoint.ip
+        return True
+
+    def pin_ssh(self, run, route):
+        raise ValueError("sin ssh")
+
+    def refs(self, route, directory):
+        if directory is not None:
+            raise ValueError("sin privados")
+        code, out, err = self._git("ls-remote", "--symref", route.url, "HEAD", "refs/heads/*", folder="/tmp")
+        if code != 0:
+            if "could not read Username" in err or "Authentication failed" in err \
+                    or "terminal prompts disabled" in err:
+                raise AccessRequired()
+            raise ValueError("sin referencias")
+        default = ""
+        heads = []
+        for line in out.splitlines():
+            if line.startswith("ref: ") and line.endswith("\tHEAD"):
+                name = line[5:-5]
+                if name.startswith("refs/heads/"):
+                    default = name[len("refs/heads/"):]
+            elif "\trefs/heads/" in line:
+                oid, _, name = line.partition("\t")
+                heads.append((name[len("refs/heads/"):], oid.strip()))
+        return Refs(default, tuple(heads))
+
+    def download(self, route, directory, ref, policy):
+        if directory is not None:
+            raise ValueError("sin privados")
+        self._git("init", "-q", self._folder, folder="/tmp")
+        code, _, err = self._git(
+            "fetch", "--depth", "1", "--no-tags", "--no-recurse-submodules", route.url, ref)
+        if code != 0:
+            if "could not read Username" in err or "Authentication failed" in err:
+                raise AccessRequired()
+            raise ValueError("sin descarga")
+        code, out, _ = self._git("rev-parse", "FETCH_HEAD")
+        if code != 0:
+            raise ValueError("sin punta")
+        return out.strip()
+
+    def pack_tip(self, directory, commit):
+        raise ValueError("sin privados")
+
+    def import_stdin(self, blocks):
+        raise ValueError("sin privados")
+
+    def verify_commit(self, commit):
+        code, out, _ = self._git("cat-file", "-t", commit)
+        if code != 0 or out.strip() != "commit":
+            raise ValueError("no es un commit")
+        code, _, _ = self._git("rev-list", "--objects", commit, timeout=120)
+        if code != 0:
+            raise ValueError("árbol incompleto")
+        return commit
+
+    def checkout_detached(self, commit, policy):
+        code, _, _ = self._git("-c", "core.hooksPath=/dev/null", "checkout", "--detach", commit)
+        if code != 0:
+            raise ValueError("sin checkout")
+        code, out, _ = self._git("rev-parse", "HEAD")
+        if code != 0:
+            raise ValueError("sin HEAD")
+        return out.strip()
+
+    def skipped(self):
+        code, out, _ = self._git("ls-files", "--stage")
+        submodules = code == 0 and any(line.startswith("160000 ") for line in out.splitlines())
+        code, out, _ = self._git("grep", "-l", "-I", "-F", "https://git-lfs.github.com/spec/v1", "HEAD")
+        lfs = code == 0 and bool(out.strip())
+        return Omissions(submodules, lfs)
