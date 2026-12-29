@@ -46,6 +46,9 @@ HELP='Uso: mac-code-guard [opción]
                            informe. Con --install, además instala sus dependencias dentro de la máquina. Sale con
                            0 si no encontró nada sospechoso, 1 si hay que revisar, 2 si no hay que clonarlo, 3 si
                            algo no se pudo hacer y 130 si se canceló.
+  clone-guard enable|disable|status
+                           Enciende, apaga o muestra la pregunta antes de clonar un dueño desconocido. Sale con
+                           3 si no se pudo guardar.
   --version, --help
 
 Sale con 2 si la opción no existe y con 3 si algo no se pudo guardar.
@@ -356,6 +359,38 @@ analyze_repo() {
   MACGUARD_SAVE_REPORT=1 "$PYTHON" -I -B "$program" "$@"
 }
 
+# clone_guard_setting ACCIÓN: enciende, apaga o muestra la pregunta antes de clonar. La decisión se guarda en los datos
+# de la persona, y clone-guard.zsh la lee en el siguiente git clone.
+clone_guard_setting() {
+  local program="$HERE/repos/clone_guard.py" action=$1 said= result=0
+  if [[ ! -r $program ]]; then
+    print -ru2 -- 'La pregunta antes de clonar no está en esta instalación. Vuelve a instalar mac-code-guard.'
+    return 3
+  fi
+  case $action in
+    enable)
+      "$PYTHON" -I -B "$program" enable >/dev/null 2>&1 || result=$?
+      (( result )) || print -r -- 'La pregunta antes de clonar quedó encendida.' ;;
+    disable)
+      "$PYTHON" -I -B "$program" disable >/dev/null 2>&1 || result=$?
+      (( result )) || print -r -- 'La pregunta antes de clonar quedó apagada.' ;;
+    status)
+      said=$("$PYTHON" -I -B "$program" status 2>/dev/null) || result=$?
+      if (( ! result )); then
+        if [[ $said == *'"enabled": true'* ]]; then
+          print -r -- 'La pregunta antes de clonar está encendida.'
+        else
+          print -r -- 'La pregunta antes de clonar está apagada.'
+        fi
+      fi ;;
+    *) wrong_usage; return 2 ;;
+  esac
+  if (( result )); then
+    print -ru2 -- 'No se pudo leer ni cambiar la pregunta antes de clonar. Vuelve a instalar mac-code-guard.'
+    return 3
+  fi
+}
+
 # change_list add|remove domain|file VALOR: la persona confirma y own-list.zsh lo hace como root, después de
 # comprobar todo otra vez.
 change_list() {
@@ -484,6 +519,7 @@ case "$1 $#" in
   '--add-file 2') change_list add file "$2" ;;
   '--remove-file 2') change_list remove file "$2" ;;
   '--update-wait 2') update_wait "$2" ;;
+  'clone-guard 2') clone_guard_setting "$2" ;;
   '--version 1') version ;;
   '--help 1') print -r -- "$HELP" ;;
   *) wrong_usage ;;

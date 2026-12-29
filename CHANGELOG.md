@@ -6,7 +6,7 @@
 
 mac-code-guard ahora analiza la dirección de un repositorio antes de clonarlo. Escribe la dirección en «Repositorios» o usa mac-code-guard --analyze-repo desde la Terminal: se descarga y se lee en una máquina desechable que no ve tus carpetas ni tu red, y te dice si conviene clonarlo. Si lo pides, también instala las dependencias ahí adentro para ver qué harían.
 Con Apple container o Colima puedes preparar el sandbox desde «Ajustes › Sandbox». Apple container se descarga y se verifica desde la misma ventana, y la imagen del sandbox se arma sola la primera vez, sin que tengas que volver a prepararla.
-En «Ajustes › Sandbox» también puedes hacer que la Terminal y tus agentes de programación pregunten antes de un git clone de un dueño desconocido, y guardar los dueños en los que confías.
+En «Ajustes › Sandbox» también puedes hacer que la Terminal y tus agentes de programación pregunten antes de un git clone de un dueño desconocido, y guardar los dueños en los que confías. La pregunta antes de clonar se enciende o se apaga desde la Terminal con mac-code-guard clone-guard enable, disable o status.
 
 ### Detalles técnicos
 

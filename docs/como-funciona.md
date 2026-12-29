@@ -913,7 +913,8 @@ tu disco por un rato, y al terminar borra la máquina y sus datos, que son solo 
 
 ### Preguntar antes de clonar
 
-En «Ajustes › Sandbox» puedes activar «Preguntar antes de cada git clone». En una Terminal nueva, antes de un `git clone` o
+En «Ajustes › Sandbox» puedes activar «Preguntar antes de cada git clone»; también se enciende o apaga desde la Terminal
+con `mac-code-guard clone-guard enable`, `disable` o `status`. En una Terminal nueva, antes de un `git clone` o
 un `gh repo clone` de un dueño en el que no confías, pregunta qué hacer: analizarlo primero en el sandbox, clonarlo sin
 analizar una vez, confiar siempre en ese dueño y clonarlo, o cancelar. Si no hay una Terminal donde responder, no clona y
 deja escritas las órdenes para seguir. Con la opción apagada, `git` y `gh` funcionan como siempre.
@@ -955,6 +956,7 @@ Funcionan en una Terminal nueva, con zsh. `mac-code-guard --help` los muestra to
 | `mac-code-guard --test-alert` | Crea una alerta de prueba. Se quita sola en 5 minutos o menos | 0 |
 | `mac-code-guard --show-icon` | Vuelve a mostrar el ícono | 0 |
 | `mac-code-guard --analyze-repo URL [--install]` | [Analiza un repositorio](#analizar-un-repositorio-antes-de-clonarlo) antes de clonarlo | 0 nada, 1 revisa antes, 2 no lo clones, 3 no se pudo, 130 cancelado |
+| `mac-code-guard clone-guard enable\|disable\|status` | Enciende, apaga o muestra la pregunta antes de clonar un dueño desconocido | 0, o 3 si no se pudo guardar |
 | `mac-code-guard --fix` | Revisa, y pone en marcha el centro de notificaciones si está congelado | Como `--check` |
 | `mac-code-guard --request baseline` | Toma como conocido lo que hay hoy en la Mac. Solo se guarda si no hay alertas ni avisos sin aceptar | 0 |
 | `mac-code-guard --update-wait 7` | Pone en los archivos de npm, pnpm, bun y yarn la espera que elegiste en «Ajustes». El número es el que tenías antes. No cambia el que elegiste | 0 listo, 1 si te toca hacer algo, y dice qué |

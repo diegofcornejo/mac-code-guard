@@ -65,6 +65,29 @@ test_clone_guard_off_and_pass() {
   [[ $out == "GIT:clone https://github.com/alguien/prueba x" ]] || { print -r -- "una vez: $out"; return 1; }
 }
 
+test_clone_guard_command_enable_disable_and_status() {
+  make_home
+  guard clone-guard status
+  exits 0
+  says 'La pregunta antes de clonar está apagada.'
+  guard clone-guard enable
+  exits 0
+  says 'La pregunta antes de clonar quedó encendida.'
+  guard clone-guard status
+  exits 0
+  says 'La pregunta antes de clonar está encendida.'
+  guard clone-guard disable
+  exits 0
+  says 'La pregunta antes de clonar quedó apagada.'
+  guard clone-guard status
+  exits 0
+  says 'La pregunta antes de clonar está apagada.'
+  guard clone-guard
+  exits 2
+  guard clone-guard siempre
+  exits 2
+}
+
 test_clone_guard_trusted_passes() {
   make_home
   data_and_reports
