@@ -1,0 +1,360 @@
+"""El adaptador de Apple container y la comprobación de aislamiento, con un doble en memoria.
+
+Todo simulado: sin red, sin DNS, sin motores reales, sin instalar ni arrancar nada, sin ejecutar nada.
+Se comprueba que la VM es privada (nunca se toca un contenedor ajeno), que las órdenes copian lo
+probado el 2026-12-28, que el aislamiento se demuestra antes de exponer datos y se vuelve a comprobar
+si cambia la configuración, y que la retirada borra los datos y no solo la máquina.
+"""
+import os
+import shutil
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/repos"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import proxy
+from engine import Capabilities, Machine, Proof, Receipt
+from guest.isolation import Probes, Result, verify_isolation
+from image import Image
+from protocol import Run
+
+from apple_container import (
+    AppleContainer, CREATE_FLAGS, INSTALL_MEMORY_GB, READ_MEMORY_GB, Resources, Unusable, network_name,
+    run_command)
+
+TIP_IMAGE = Image("arm64", "1.0.0", "f" * 64)
+
+
+def a_run(install=False):
+    budgets = {"read_bytes": 1_000_000_000}
+    if install:
+        budgets["install_bytes"] = 2_000_000_000
+    return Run("sandbox", time.monotonic() + 1000.0, budgets, lambda: False)
+
+
+def a_gateway():
+    run = a_run()
+    peer = proxy.Peer(run)
+    network = proxy.Network(lambda name: ("93.184.216.34",),
+                            lambda ip, port: (lambda: None),
+                            lambda: None)
+    return proxy.serve(run, peer, network)
+
+
+def all_ok():
+    good = Result(True, True)
+    return Probes(good, good, good, good, good, good, good, good, good, good, good, good)
+
+
+class FakeBackend:
+    """Doble en memoria de Apple container: versión, recursos, contenedores, cortafuegos y comprobaciones."""
+
+    def __init__(self, version="1.8.0", resources=None):
+        self._version = version
+        self.resources_value = resources or Resources(8192, 50, 32768)
+        self.created = []        # (nombre, orden, imagen, token)
+        self.data = set()        # contenedores que existen
+        self.leave_data = False  # modela un `container rm` que no retira los datos
+        self.firewalls = []      # contenedores a los que se aplicó el cortafuegos
+        self.firewall_ok = True
+        self.probes = {}         # máquina -> Probes (o callable)
+        self.default_probes = all_ok()
+        self.destroyed = []      # (máquina, with_data)
+        self.destroy_receipt = Receipt(True)
+        self.stopped = []
+        self.transport_obj = object()
+        self.labels = {}         # contenedor -> token de la etiqueta
+        self.label_calls = []    # máquinas cuyo label se pidió (marca un acceso al motor)
+
+    def version(self):
+        return self._version
+
+    def resources(self):
+        return self.resources_value
+
+    def create(self, name, command, image, token):
+        self.created.append((name, command, image, token))
+        self.data.add(name)
+        self.labels[name] = token
+        return Machine(name)
+
+    def apply_firewall(self, machine):
+        self.firewalls.append(machine.id)
+        return self.firewall_ok
+
+    def probe(self, machine):
+        value = self.probes.get(machine.id, self.default_probes)
+        return value() if callable(value) else value
+
+    def transport(self, machine):
+        return self.transport_obj
+
+    def stop(self, machine):
+        self.stopped.append(machine.id)
+
+    def exists(self, machine):
+        return machine.id in self.data
+
+    def destroy(self, machine, with_data):
+        self.destroyed.append((machine.id, with_data))
+        if machine.id not in self.data:
+            return Receipt(False)
+        if with_data and not self.leave_data:
+            self.data.discard(machine.id)
+            self.labels.pop(machine.id, None)
+        return self.destroy_receipt
+
+    def data_absent(self, machine):
+        return machine.id not in self.data
+
+    def label(self, machine):
+        self.label_calls.append(machine.id)
+        return self.labels.get(machine.id, "")
+
+
+class AppleCase(unittest.TestCase):
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.registry = os.path.join(self.root, "registry")
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def adapter(self, backend=None):
+        return AppleContainer(backend or FakeBackend(), self.registry)
+
+
+class NamePrivacy(AppleCase):
+    def test_container_is_private(self):
+        # Un contenedor ajeno ya existe: crear el nuestro no debe tocarlo.
+        backend = FakeBackend()
+        backend.data.add("ajeno")  # ya activo
+        engine = self.adapter(backend)
+        machine = engine.create(a_run(), TIP_IMAGE)
+        self.assertTrue(machine.id.startswith("mac-code-guard-"))
+        self.assertNotEqual(machine.id, "ajeno")
+        self.assertTrue(all(name != "ajeno" for name, _, _, _ in backend.created))
+
+    def test_flags_match_experiment(self):
+        # Las órdenes probadas el 2026-12-28, con la memoria de lectura.
+        name = "mac-code-guard-" + "a" * 32
+        self.assertEqual(run_command(name, READ_MEMORY_GB), (
+            "--name", name, "--network", network_name(name), "--memory", "2g", *CREATE_FLAGS))
+        # Sin carpetas de la Mac, sin ssh, sin privilegios para el código, y NET_ADMIN para el cortafuegos.
+        for flag, value in (("--cap-add", "NET_ADMIN"), ("--user", "1000:1000"), ("--read-only", None)):
+            self.assertIn(flag, CREATE_FLAGS)
+            if value is not None:
+                self.assertEqual(CREATE_FLAGS[CREATE_FLAGS.index(flag) + 1], value)
+
+    def test_install_reserves_memory_from_start(self):
+        backend = FakeBackend()
+        self.adapter(backend).create(a_run(install=True), TIP_IMAGE)
+        _, command, _, _ = backend.created[-1]
+        self.assertEqual(command[command.index("--memory") + 1], f"{INSTALL_MEMORY_GB}g")
+
+
+class VersionCheck(AppleCase):
+    def test_version_insufficient(self):
+        with self.assertRaises(Unusable):
+            self.adapter(FakeBackend(version="1.7.0")).probe()
+
+    def test_version_absent(self):
+        with self.assertRaises(Unusable):
+            self.adapter(FakeBackend(version="")).probe()
+
+    def test_later_version_that_fails_the_check(self):
+        backend = FakeBackend(version="1.9.0")
+        engine = self.adapter(backend)
+        self.assertEqual(engine.probe(), Capabilities(True))
+        backend.firewall_ok = False
+        machine = engine.create(a_run(), TIP_IMAGE)
+        self.assertFalse(engine.isolate(machine, a_gateway()).isolated)
+
+
+class CreateCommand(AppleCase):
+    def test_read_uses_two_gigabytes(self):
+        backend = FakeBackend()
+        self.adapter(backend).create(a_run(), TIP_IMAGE)
+        name, command, _, _ = backend.created[-1]
+        self.assertEqual(command, run_command(name, READ_MEMORY_GB))
+
+    def test_insufficient_resources_refused(self):
+        backend = FakeBackend(resources=Resources(1024, 50, 32768))
+        with self.assertRaises(Unusable):
+            self.adapter(backend).create(a_run(), TIP_IMAGE)
+
+    def test_install_quarter_of_mac_refused(self):
+        backend = FakeBackend(resources=Resources(8192, 50, 8192))
+        with self.assertRaises(Unusable):
+            self.adapter(backend).create(a_run(install=True), TIP_IMAGE)
+
+
+class Isolation(AppleCase):
+    def test_isolate_applies_firewall_and_probes(self):
+        backend = FakeBackend()
+        engine = self.adapter(backend)
+        machine = engine.create(a_run(), TIP_IMAGE)
+        self.assertTrue(engine.isolate(machine, a_gateway()).isolated)
+        self.assertEqual(backend.firewalls, [machine.id])
+
+    def test_firewall_failure_stops(self):
+        backend = FakeBackend()
+        engine = self.adapter(backend)
+        machine = engine.create(a_run(), TIP_IMAGE)
+        backend.firewall_ok = False
+        self.assertFalse(engine.isolate(machine, a_gateway()).isolated)
+
+    def test_contradictory_probe_stops(self):
+        backend = FakeBackend()
+        engine = self.adapter(backend)
+        machine = engine.create(a_run(), TIP_IMAGE)
+        contradicting = all_ok()._replace(mac=Result(False, True))
+        backend.probes[machine.id] = contradicting
+        self.assertFalse(engine.isolate(machine, a_gateway()).isolated)
+
+    def test_verify_isolation_positive_control(self):
+        self.assertTrue(verify_isolation(Machine("m"), a_gateway(), probe=lambda m: all_ok()).isolated)
+
+    def test_verify_isolation_dead_gateway(self):
+        run = Run("sandbox", time.monotonic() - 1.0, {"read_bytes": 1_000_000_000}, lambda: False)
+        peer = proxy.Peer(run)
+        gateway = proxy.serve(run, peer, proxy.Network(lambda n: ("93.184.216.34",),
+                                                       lambda ip, port: (lambda: None),
+                                                       lambda: None))
+        self.assertFalse(verify_isolation(Machine("m"), gateway, probe=lambda m: all_ok()).isolated)
+
+    def test_verify_isolation_absent_probe(self):
+        missing = all_ok()._replace(proxy=Result(True, False))
+        proof = verify_isolation(Machine("m"), a_gateway(), probe=lambda m: missing)
+        self.assertFalse(proof.isolated)
+
+
+class Ownership(AppleCase):
+    def test_inspect_identity_and_label(self):
+        backend = FakeBackend()
+        engine = self.adapter(backend)
+        machine = engine.create(a_run(), TIP_IMAGE)
+        ownership = engine.inspect(machine.id)
+        self.assertTrue(ownership.mine)
+        self.assertEqual(ownership.identity, machine.id)
+
+    def test_prefix_is_not_enough(self):
+        backend = FakeBackend()
+        engine = self.adapter(backend)
+        machine = engine.create(a_run(), TIP_IMAGE)
+        self.assertFalse(engine.inspect(machine.id + "-falsa").mine)
+
+    def test_foreign_machine_is_not_claimed(self):
+        self.assertFalse(self.adapter().inspect("maquina-ajena").mine)
+
+    def test_inspect_rejects_foreign_shape_without_touching_disk(self):
+        backend = FakeBackend()
+        engine = self.adapter(backend)
+        os.makedirs(self.registry, exist_ok=True)
+        bad = "mac-code-guard-" + "g" * 32  # no es un nombre del guard (no hex)
+        with open(os.path.join(self.registry, bad), "w") as stream:
+            stream.write("f" * 32)
+        for name in ("../../etc/passwd", "mac-code-guard-../x", bad, "mac-code-guard-" + "a" * 31):
+            self.assertFalse(engine.inspect(name).mine)
+        self.assertEqual(backend.label_calls, [])
+
+    def test_tampered_label_is_not_claimed(self):
+        backend = FakeBackend()
+        engine = self.adapter(backend)
+        machine = engine.create(a_run(), TIP_IMAGE)
+        backend.labels[machine.id] = "otro"
+        self.assertFalse(engine.inspect(machine.id).mine)
+
+
+class CleanupAndReclaim(AppleCase):
+    def test_destroy_removes_data_not_only_machine(self):
+        backend = FakeBackend()
+        engine = self.adapter(backend)
+        machine = engine.create(a_run(), TIP_IMAGE)
+        self.assertTrue(engine.destroy(machine).destroyed)
+        self.assertIn((machine.id, True), backend.destroyed)
+        self.assertTrue(backend.data_absent(machine))
+        self.assertFalse(engine.inspect(machine.id).mine)
+
+    def test_data_left_keeps_the_debt(self):
+        backend = FakeBackend()
+        backend.leave_data = True
+        engine = self.adapter(backend)
+        machine = engine.create(a_run(), TIP_IMAGE)
+        self.assertFalse(engine.destroy(machine).destroyed)
+        self.assertTrue(engine.inspect(machine.id).mine)
+
+    def test_create_reclaims_its_orphan(self):
+        first = FakeBackend()
+        machine = self.adapter(first).create(a_run(), TIP_IMAGE)
+        second = FakeBackend()
+        second.data = set(first.data)
+        second.labels = dict(first.labels)
+        engine = self.adapter(second)
+        engine.create(a_run(), TIP_IMAGE)
+        self.assertIn((machine.id, True), second.destroyed)
+        self.assertFalse(engine.inspect(machine.id).mine)
+
+    def test_reclaim_entry_without_vm(self):
+        backend = FakeBackend()
+        engine = self.adapter(backend)
+        os.makedirs(self.registry, exist_ok=True)
+        orphan = "mac-code-guard-" + "a" * 32
+        with open(os.path.join(self.registry, orphan), "w") as stream:
+            stream.write("f" * 32)
+        machine = engine.create(a_run(), TIP_IMAGE)
+        self.assertFalse(engine.inspect(orphan).mine)
+        self.assertTrue(engine.inspect(machine.id).mine)
+        self.assertNotIn((orphan, True), backend.destroyed)
+
+    def test_cancel_stops_without_destroying(self):
+        backend = FakeBackend()
+        engine = self.adapter(backend)
+        machine = engine.create(a_run(), TIP_IMAGE)
+        engine.cancel(machine)
+        self.assertEqual(backend.stopped, [machine.id])
+        self.assertNotIn((machine.id, True), backend.destroyed)
+
+    def test_transport_is_exclusive(self):
+        backend = FakeBackend()
+        engine = self.adapter(backend)
+        machine = engine.create(a_run(), TIP_IMAGE)
+        self.assertIs(engine.transport(machine), backend.transport_obj)
+
+
+class ConfigChange(AppleCase):
+    def test_recheck_after_config_change(self):
+        backend = FakeBackend()
+        engine = self.adapter(backend)
+        first = engine.create(a_run(), TIP_IMAGE)
+        self.assertTrue(engine.isolate(first, a_gateway()).isolated)
+        self.assertTrue(engine.destroy(first).destroyed)
+
+        backend.firewall_ok = False
+        second = engine.create(a_run(), TIP_IMAGE)
+        self.assertFalse(engine.isolate(second, a_gateway()).isolated)
+        self.assertTrue(engine.destroy(second).destroyed)
+
+        backend.firewall_ok = True
+        third = engine.create(a_run(), TIP_IMAGE)
+        self.assertTrue(engine.isolate(third, a_gateway()).isolated)
+        self.assertTrue(engine.destroy(third).destroyed)
+
+
+class NoForeignContainer(AppleCase):
+    def test_no_changes_to_foreign_containers(self):
+        backend = FakeBackend()
+        backend.data.add("ajeno")
+        engine = self.adapter(backend)
+        machine = engine.create(a_run(), TIP_IMAGE)
+        engine.destroy(machine)
+        self.assertIn("ajeno", backend.data)
+        self.assertTrue(all(name != "ajeno" for name, _, _, _ in backend.created))
+
+
+if __name__ == "__main__":
+    unittest.main()
