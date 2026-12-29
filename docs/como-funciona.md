@@ -901,9 +901,10 @@ dice «No lo clones», «Revisa antes» o «No se encontró nada sospechoso», c
 
 Hace falta un motor de máquinas virtuales: Apple container (es gratis; necesita un chip de Apple y macOS 26 o posterior) o,
 si ya los tienes, Colima o Docker Sandboxes. Con Docker Desktop u OrbStack solo se puede leer el repositorio. Si no
-tienes ninguno, la orden lo dice y explica cómo descargarlo; mientras tanto, el resto de mac-code-guard sigue igual. La imagen del sandbox se descarga una vez, al prepararlo, y se guarda en
-una carpeta privada de tu Mac; cada análisis usa tu conexión, tu memoria y tu disco por un rato, y al terminar borra la
-máquina y sus datos, que son solo de ella.
+tienes ninguno, la orden lo dice y explica cómo descargarlo; mientras tanto, el resto de mac-code-guard sigue igual. La
+imagen del sandbox se prepara una sola vez, con su receta (la primera vez tarda unos minutos), y queda en el motor de tu
+Mac; cada análisis usa tu conexión, tu memoria y tu disco por un rato, y al terminar borra la máquina y sus datos, que son
+solo de ella.
 
 **Lo que sale de tu Mac al analizar:** al instalar dependencias, su código se ejecuta dentro de la máquina y sale a internet
 por tu conexión, así que su servidor ve tu dirección. Se envían a OSV los nombres y versiones de los paquetes y, a los
