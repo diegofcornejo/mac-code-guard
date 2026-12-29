@@ -4489,6 +4489,12 @@ func testRepositories() {
   same(place.words(for: .removeReport("r1")), [
     python, "-I", "-B", place.code + "/repos/repo_history.py", "remove", "r1",
   ])
+  same(place.words(for: .updatePrepare("1.2.0")), [
+    python, "-I", "-B", place.code + "/repos/update_install.py", "prepare", "1.2.0",
+  ])
+  same(place.words(for: .updateFinish("1.2.0")), [
+    python, "-I", "-B", place.code + "/repos/update_install.py", "finish", "1.2.0",
+  ])
   same(place.words(for: .setClonePrompt(true)), [
     python, "-I", "-B", place.code + "/repos/clone_guard.py", "enable",
   ])
@@ -4513,6 +4519,28 @@ func testRepositories() {
   same(problem(.cloneRepo(address: "https://github.com/a/b", branch: "main", commit: "abc", parent: "/tmp"),
                Outcome(code: 1, output: "{\"ok\": false}", error: "")), "No se pudo clonar el repositorio.")
   same(problem(.removeReport("r1"), Outcome(code: 1, output: "", error: "")), "No se pudo quitar el análisis.")
+  same(problem(.updatePrepare("1.2.0"), Outcome(code: 1, output: "{\"ok\":false}", error: "")), nil)
+  same(problem(.updateFinish("1.2.0"), Outcome(code: 1, output: "{\"ok\":false}", error: "")), nil)
+}
+
+func testUpdateInstall() {
+  same(parseUpdateStep(Outcome(code: 0, output: "{\"ok\":true,\"stage\":\"/tmp/stage\"}", error: "")),
+       UpdateStep(ok: true, message: "", stage: "/tmp/stage"))
+  same(parseUpdateStep(Outcome(code: 1, output: "{\"ok\":false,\"message\":\"sin red\"}", error: "")),
+       UpdateStep(ok: false, message: "sin red", stage: ""))
+  same(parseUpdateStep(Outcome(code: 0, output: "no es json", error: "")), nil)
+  same(parseUpdateStep(Outcome(code: 0, output: "{\"ok\":true,\"stage\":\"relativo\"}", error: "")), nil)
+  same(parseUpdateStep(Outcome(code: 0, output: "{\"ok\":true,\"stage\":\"/tmp/a\\u0000b\"}", error: "")), nil)
+
+  let stage = "/tmp/una carpeta/stage"
+  let script = adminScript(.update(stage: stage), [])!
+  same(script.utf8.allSatisfy { $0 < 128 }, true, script)
+  same(script.contains("install-root.zsh"), true)
+  same(script.contains("with administrator privileges"), true)
+  same(changeResult(ScriptAnswer(text: "No se instaló nada: falta algo.\n1"), .update(stage: stage)),
+       .failed("No se instaló nada: falta algo."))
+  same(changeResult(ScriptAnswer(errorNumber: -128), .update(stage: stage)), .cancelled)
+  same(changeResult(ScriptAnswer(text: "\n0"), .update(stage: stage)), .done)
 }
 
 let groups = [
@@ -4539,7 +4567,7 @@ let groups = [
   "browserdoubts": testBrowserDoubts, "browsersfile": testBrowsersFile, "browsernotes": testBrowserNotes,
   "marks": testSectionMarks, "realbrowsers": testRealBrowsers, "browserowners": testBrowserOwners,
   "sharednames": testSharedNames, "lyingbrowsers": testLyingBrowsers, "browsersreadlate": testBrowsersReadLate,
-  "repositories": testRepositories,
+  "repositories": testRepositories, "updateinstall": testUpdateInstall,
 ]
 
 guard CommandLine.arguments.count > 1, let group = groups[CommandLine.arguments[1]] else {

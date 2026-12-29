@@ -47,12 +47,18 @@ wait_for_answer() {
   [[ -n $REPLY ]]
 }
 
-(( ! $# )) || quit 2 'Uso: zsh install/start.zsh, sin opciones.'
+NO_BAR=0
+if [[ $# == 1 && $1 == --no-bar ]]; then
+  NO_BAR=1
+elif (( $# )); then
+  quit 2 'Uso: zsh install/start.zsh [--no-bar].'
+fi
 [[ -x $PYTHON ]] || quit 1 'Faltan las Command Line Tools de Apple. Instálalas con «xcode-select --install» y vuelve a correr esto.'
 for name in $AGENTS; do
   [[ -f $PLISTS/$ID.$name.plist && -f $ROOT_DIR/VERSION ]] ||
     quit 1 'mac-code-guard no está instalado, o le falta una parte. Primero va el paso de administrador, install-root.zsh.'
 done
+(( ! NO_BAR )) || AGENTS=(launcher update)
 
 stop_agents || quit 1 "No se pudo detener lo que estaba andando: $REPLY. Cierra tu sesión, vuelve a entrar y corre esto otra vez."
 since=$EPOCHSECONDS

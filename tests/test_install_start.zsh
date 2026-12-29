@@ -160,6 +160,16 @@ test_start_with_an_agent_turned_off() {
   lacks 'Ítems de inicio'
 }
 
+test_start_without_restarting_bar() {
+  installed
+  session
+  person "$REPO/install/start.zsh" --no-bar
+  exits 0
+  says 'Bien: la vigilancia cargó.' 'Bien: la búsqueda' 'tiene el permiso'
+  same "$(asked)" 'launchctl bootstrap GUI LAUNCH/ID.launcher.plist
+launchctl bootstrap GUI LAUNCH/ID.update.plist'
+}
+
 test_start_wrong_use_and_not_installed() {
   installed
   session

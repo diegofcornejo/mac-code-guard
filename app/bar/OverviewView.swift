@@ -4,6 +4,7 @@ import SwiftUI
 
 struct OverviewView: View {
   @ObservedObject var monitor: Monitor
+  @ObservedObject var updates: UpdateActions
   let check: () -> Void
   let open: (Destination) -> Void
   let showDomains: () -> Void
@@ -17,6 +18,7 @@ struct OverviewView: View {
         if let urgent = report.urgent { UrgentBox(urgent: urgent) }
       }
     } rows: {
+      if let version = monitor.newVersion { update(version) }
       if !report.waiting.isEmpty { waiting(report) }
       SwiftUI.Section("Lo que te está cuidando") {
         ForEach(report.rows, id: \.kind) { row in
@@ -57,6 +59,24 @@ struct OverviewView: View {
   private var isChecking: Bool {
     if case .asked = monitor.check { return true }
     return false
+  }
+
+  @ViewBuilder private func update(_ version: String) -> some View {
+    SwiftUI.Section("Actualización disponible") {
+      HStack(spacing: 12) {
+        if updates.isInstalling { ProgressView().controlSize(.small) }
+        RowText(
+          name: "Hay una versión nueva (\(version))",
+          detail: updates.isInstalling ? (updates.installNote ?? "Instalando…")
+            : (updates.installProblem ?? "Puedes instalarla desde aquí. macOS te pedirá la contraseña."))
+        Button("Qué cambió") {
+          if let event = whatChanged(monitor.build, monitor.update) { open(event) } else { show(Page.changelog.url) }
+        }
+        Button(updates.isInstalling ? "Instalando…" : "Instalar…") { updates.install(version) }
+          .disabled(updates.isInstalling)
+          .buttonStyle(.borderedProminent)
+      }
+    }
   }
 
   private func waiting(_ report: Overview) -> some View {

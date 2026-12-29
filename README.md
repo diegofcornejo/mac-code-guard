@@ -20,6 +20,7 @@ conocido, llamado «Contagious Interview».
 - Bloquea los dominios de malware conocidos en `/etc/hosts`.
 - Analiza la dirección de un repositorio antes de clonarlo, en una máquina desechable, y te dice si conviene.
 - Antes de un `git clone` de un dueño desconocido, te pregunta si lo analizas en la máquina desechable, lo clonas una vez, confías en ese dueño o cancelas.
+- Cuando hay una versión nueva, «Estado» y «Ajustes › Versión» muestran un botón «Instalar…» que actualiza la app y pide tu contraseña de macOS.
 
 **Lo que no hace:**
 
@@ -145,6 +146,7 @@ developers: someone poses as a recruiter and asks you to clone a repository or i
 - Blocks known malware domains in `/etc/hosts`.
 - Analyzes a repository address before cloning it, in a disposable machine, and tells you whether to clone it.
 - Before a `git clone` from an unknown owner, asks whether to analyze it in the disposable machine, clone it once, trust that owner, or cancel.
+- When a new version is available, "Status" and "Settings › Version" show an "Install…" button that updates the app and asks for your macOS password.
 
 **What it doesn't do:**
 

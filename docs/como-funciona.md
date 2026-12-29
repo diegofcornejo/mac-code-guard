@@ -38,7 +38,7 @@
 | **AVISO** | Algo que suele ser normal, pero que también podría usar un atacante, o algo que no se pudo revisar | Léelo cuando puedas. Si lo reconoces, márcalo como revisado. Si no, no lo borres: averigua de dónde salió. Si no lo logras, trátalo como una alerta |
 | **CAMBIO** | Cambió un archivo de inicio de la Terminal, o se perdió la copia con la que se compara | Si fuiste tú, o un programa que acabas de instalar, márcalo como revisado. Si no, no abras otra Terminal y no lo borres: averigua de dónde salió. Si no lo logras, trátalo como una alerta |
 | **INFORMACIÓN** | Algo que conviene saber | Nada |
-| **ACTUALIZACIÓN** | Hay una versión nueva | Pídesela a tu agente cuando quieras |
+| **ACTUALIZACIÓN** | Hay una versión nueva | Pulsa «Instalar…» en «Estado» o en «Ajustes › Versión», o pídesela a tu agente |
 | **LIMPIO** | Las revisiones que no encontraron nada, juntas en una línea | Nada |
 
 **«Marcar como revisada»,** que en un aviso o un cambio dice «Marcar como revisado», quita eso de lo pendiente mientras no
@@ -973,6 +973,12 @@ La búsqueda corre cada 6 horas, y pregunta en GitHub si la última que salió b
 información con `git fetch`: no cambia ningún archivo del clon y nunca instala nada. La versión publicada es la etiqueta
 `vX.Y.Z` más nueva: lee el `VERSION` y el `CHANGELOG.md` de ese commit, y no avisa por lo que cambie en `main` hasta que
 haya una etiqueta nueva. El `VERSION` de la etiqueta tiene que coincidir con su nombre.
+
+Si hay una versión nueva, «Estado» muestra «Hay una versión nueva (X.Y.Z)» con un botón «Instalar…», y «Ajustes › Versión»
+tiene el mismo botón. Al pulsarlo, la app valida el clon, trae la versión publicada, la compila y pide la contraseña en el
+cuadro de macOS; después pone las protecciones, enciende la vigilancia, comprueba la instalación y se reinicia con la versión
+nueva. Nunca instala sola: siempre hay que pulsar el botón y escribir la contraseña. Si se cancela la contraseña, no cambia
+nada.
 
 **El aviso de una versión nueva nunca te pide pegar un comando ni escribir una contraseña.** Lo que dice de los cambios lo
 escribe quien publica la versión, y sale con «>» en cada línea. Si ahí te piden algo así, no lo hagas: alguien pudo tomar la

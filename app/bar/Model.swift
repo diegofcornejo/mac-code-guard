@@ -809,7 +809,7 @@ func addUpdate(_ events: [GuardEvent], _ update: Update, installed: String?, now
   guard let version = update.newer(than: installed), updateEvent(in: events, version) == nil else { return events }
   return newestFirst(events + [GuardEvent(
     id: updateId(version), ts: now, level: .actualizacion, title: updateTitle(version), detail: update.summary,
-    action: "Para instalarla, dile a tu agente: «actualiza mac-code-guard».", state: .point)])
+    action: "Para instalarla, abre mac-code-guard y pulsa «Instalar».", state: .point)])
 }
 
 /// El evento con ese identificador o, si es de una versión nueva, el que habla de ella.

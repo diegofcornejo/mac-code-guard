@@ -51,11 +51,22 @@ final class WaitActions: ObservableObject {
 
 /// Buscar una versión nueva ahora, y dejar la nota de cómo fue.
 final class UpdateActions: ObservableObject {
+  typealias Ask = (_ title: String, _ text: String, _ buttons: [String], _ then: @escaping (Bool) -> Void) -> Void
+
   @Published private(set) var isBusy = false
   @Published private(set) var note: String?
+  @Published private(set) var isInstalling = false
+  @Published private(set) var installNote: String?
+  @Published private(set) var installProblem: String?
   private let monitor: Monitor
+  private let ask: Ask
+  private let restart: () -> Void
 
-  init(_ monitor: Monitor) { self.monitor = monitor }
+  /// `ask` y `restart` son los de la ventana, menos en las pruebas.
+  init(_ monitor: Monitor, ask: @escaping Ask = { _, _, _, then in then(false) },
+       restart: @escaping () -> Void = {}) {
+    (self.monitor, self.ask, self.restart) = (monitor, ask, restart)
+  }
 
   func search() {
     guard !isBusy else { return }
@@ -65,6 +76,72 @@ final class UpdateActions: ObservableObject {
       isBusy = false
       note = problem(.checkUpdate, outcome) ?? oneLine(outcome.output, 240)
     }
+  }
+
+  /// Pregunta, prepara, pide la contraseña, termina de configurar y reinicia la app.
+  func install(_ version: String) {
+    guard !isInstalling else { return }
+    if monitor.summary.state == .alert || monitor.hiddenAlert != nil
+      || monitor.open.waiting.contains(where: { $0.event.level == .alerta }) {
+      ask("No se puede actualizar", "Hay una alerta sin resolver. Atiéndela antes de instalar una versión nueva.", []) { _ in }
+      return
+    }
+    ask("Instalar mac-code-guard \(version)",
+        "Se descargará la versión publicada, se compilará y se instalará en tu Mac. macOS te pedirá la contraseña.",
+        ["Instalar", "Cancelar"]) { [self] yes in
+      if yes { begin(version) }
+    }
+  }
+
+  private func begin(_ version: String) {
+    isInstalling = true
+    installProblem = nil
+    installNote = "Preparando la actualización…"
+    monitor.ask(.updatePrepare(version), limit: 600) { [self] outcome in
+      guard outcome.code == 0, let step = parseUpdateStep(outcome), step.ok, !step.stage.isEmpty else {
+        isInstalling = false
+        installNote = nil
+        installProblem = updateMessage(outcome, fallback: "No se pudo preparar la actualización.")
+        return
+      }
+      installNote = "Pidiendo permiso para instalar…"
+      monitor.change(.update(stage: step.stage), []) { [self] result in
+        switch result {
+        case .done:
+          finish(version)
+        case .cancelled:
+          isInstalling = false
+          installNote = nil
+          installProblem = "No se instaló nada: se canceló la contraseña."
+        case .failed(let reason), .partly(let reason):
+          isInstalling = false
+          installNote = nil
+          installProblem = reason
+        }
+      }
+    }
+  }
+
+  private func finish(_ version: String) {
+    installNote = "Terminando la instalación…"
+    monitor.ask(.updateFinish(version), limit: 600) { [self] outcome in
+      guard outcome.code == 0, let step = parseUpdateStep(outcome), step.ok else {
+        isInstalling = false
+        installNote = nil
+        installProblem = updateMessage(outcome, fallback: "La actualización quedó instalada, pero no se terminó de configurar.")
+        return
+      }
+      isInstalling = false
+      installNote = step.message.isEmpty ? "Actualización instalada." : step.message
+      installProblem = nil
+      restart()
+    }
+  }
+
+  private func updateMessage(_ outcome: Outcome, fallback: String) -> String {
+    if let step = parseUpdateStep(outcome), !step.message.isEmpty { return step.message }
+    let said = String(visible((outcome.error.isEmpty ? outcome.output : outcome.error)).unicodeScalars.prefix(1200))
+    return said.isEmpty ? fallback : said
   }
 }
 
@@ -314,7 +391,12 @@ struct SettingsView: View {
     HStack(spacing: 12) {
       RowText(
         name: versionText(build, monitor.update, now: Date()),
-        detail: updates.note ?? "Busca una versión nueva cada día. Nunca se instala sola.")
+        detail: updates.isInstalling ? (updates.installNote ?? "Instalando…")
+          : (updates.installProblem ?? updates.note ?? "Busca una versión nueva cada día. Nunca se instala sola."))
+      if let version = monitor.newVersion {
+        Button(updates.isInstalling ? "Instalando…" : "Instalar…") { updates.install(version) }
+          .disabled(updates.isInstalling)
+      }
       Button(updates.isBusy ? "Buscando…" : "Buscar ahora") { updates.search() }.disabled(updates.isBusy)
       Button("Qué cambió") {
         if let event = whatChanged(build, monitor.update) { open(event) } else { show(Page.changelog.url) }

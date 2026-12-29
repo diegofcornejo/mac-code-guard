@@ -149,7 +149,7 @@ test_summary_joins_all_newer_versions() {
 
 $(known summary)
 
-Para instalarla, dile a tu agente: «actualiza mac-code-guard»."
+Para instalarla, abre mac-code-guard y pulsa «Instalar»."
 }
 
 test_same_or_older_version_is_silent() {

@@ -111,7 +111,7 @@ class FoundTest(UpdatesCase):
         (event,) = self.logged()
         self.assertEqual(event["title"], "Hay una versión nueva (1.1.0)")
         self.assertEqual(event["detail"], said)
-        self.assertEqual(event["action"], "Para instalarla, dile a tu agente: «actualiza mac-code-guard».")
+        self.assertEqual(event["action"], "Para instalarla, abre mac-code-guard y pulsa «Instalar».")
         self.assertEqual(text, f"{event['title']}\n\n{event['detail']}\n\n{event['action']}\n")
 
     # La app encuentra el evento por su título, y escribe uno igual si alguien borró el registro.

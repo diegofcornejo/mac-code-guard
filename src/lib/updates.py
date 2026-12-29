@@ -42,7 +42,7 @@ NOTICE = (
 
 # Iguales a los de app/bar/Model.swift, que encuentra el evento por su título.
 TITLE = "Hay una versión nueva ({})"
-ACTION = "Para instalarla, dile a tu agente: «actualiza mac-code-guard»."
+ACTION = "Para instalarla, abre mac-code-guard y pulsa «Instalar»."
 
 FAILED = "No se pudieron buscar actualizaciones: {}"
 CALM = "La vigilancia no depende de esto y sigue igual. En unas horas se intenta otra vez."

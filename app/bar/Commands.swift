@@ -82,6 +82,8 @@ enum Order: Equatable {
   case analyzeRepo(String, Bool)  // la dirección y si instala también las dependencias, dentro del sandbox
   case cloneRepo(address: String, branch: String, commit: String, parent: String)
   case removeReport(String)
+  case updatePrepare(String)
+  case updateFinish(String)
   case setClonePrompt(Bool)
   case addOwner(String, String)
   case removeOwner(String, String)
@@ -107,6 +109,8 @@ enum Order: Equatable {
     case .analyzeRepo: return "No se pudo analizar el repositorio"
     case .cloneRepo: return "No se pudo clonar el repositorio"
     case .removeReport: return "No se pudo quitar el análisis"
+    case .updatePrepare: return "No se pudo preparar la actualización"
+    case .updateFinish: return "La actualización quedó instalada, pero no se terminó de configurar"
     case .setClonePrompt: return "No se pudo cambiar la pregunta al clonar"
     case .addOwner: return "No se agregó el dueño"
     case .removeOwner: return "No se quitó el dueño"
@@ -144,6 +148,10 @@ extension Place {
       return [python, "-I", "-B", code + "/repos/clone_repo.py", address, branch, commit, parent]
     case .removeReport(let id):
       return [python, "-I", "-B", code + "/repos/repo_history.py", "remove", id]
+    case .updatePrepare(let version):
+      return [python, "-I", "-B", code + "/repos/update_install.py", "prepare", version]
+    case .updateFinish(let version):
+      return [python, "-I", "-B", code + "/repos/update_install.py", "finish", version]
     case .setClonePrompt(let on):
       return [python, "-I", "-B", code + "/repos/clone_guard.py", on ? "enable" : "disable"]
     case .addOwner(let server, let owner):
@@ -277,6 +285,8 @@ func problem(_ order: Order, _ outcome: Outcome) -> String? {
     return said.split(separator: "\n").map { oneLine(String($0), 600) }.filter { !$0.isEmpty }.prefix(8)
       .joined(separator: "\n")
   case (.prepareSandbox, _): return "No se pudo preparar la imagen del sandbox. Comprueba que el motor funcione."
+  case (.updatePrepare, _), (.updateFinish, _):
+    return nil  // el programa ya dijo si se pudo y por qué
   case (.installSandbox, _):
     return "No se pudo instalar Apple container. Comprueba la conexión y vuelve a intentarlo."
   case (.sandbox, _): return "No se pudo revisar el sandbox. Vuelve a intentarlo."
@@ -296,16 +306,25 @@ func problem(_ order: Order, _ outcome: Outcome) -> String? {
 /// Lo que la app corre con la contraseña de la persona. Los dos salen con 1 o 3 si no cambiaron nada, y dicen por qué.
 enum AdminProgram {
   case ownList, waitDays
+  case update(stage: String)
 
   /// Siempre el de verdad, también en la app de prueba, que no lo corre.
   fileprivate var command: String {
-    let name = self == .ownList ? "own-list" : "wait-days"
-    return "/bin/zsh -f '/Library/Application Support/MacCodeGuard/\(name).zsh'"
+    switch self {
+    case .ownList: return "/bin/zsh -f '/Library/Application Support/MacCodeGuard/own-list.zsh'"
+    case .waitDays: return "/bin/zsh -f '/Library/Application Support/MacCodeGuard/wait-days.zsh'"
+    case .update(let stage):
+      return "/bin/zsh -f \(shellWord(stage + "/install/install-root.zsh")) \(shellWord(stage))"
+    }
   }
 
   /// Si no dijo por qué.
   fileprivate var failure: String {
-    "No se pudo cambiar \(self == .ownList ? "la lista" : "la espera"). Vuelve a instalar mac-code-guard."
+    switch self {
+    case .ownList: return "No se pudo cambiar la lista. Vuelve a instalar mac-code-guard."
+    case .waitDays: return "No se pudo cambiar la espera. Vuelve a instalar mac-code-guard."
+    case .update: return "No se pudo instalar la versión nueva. Vuelve a intentarlo."
+    }
   }
 }
 
@@ -334,6 +353,23 @@ func adminScript(_ program: AdminProgram, _ arguments: [String]) -> String? {
 struct ScriptAnswer {
   var text: String?
   var errorNumber: Int?
+}
+
+struct UpdateStep: Equatable {
+  var ok: Bool
+  var message: String
+  var stage: String
+}
+
+/// Lo que contesta update_install.py: un JSON con ok, message y, al preparar, el stage.
+func parseUpdateStep(_ outcome: Outcome) -> UpdateStep? {
+  guard let object = try? JSONSerialization.jsonObject(with: Data(outcome.output.utf8)) as? [String: Any],
+    let ok = object["ok"] as? Bool
+  else { return nil }
+  let message = String(visible((object["message"] as? String) ?? "").unicodeScalars.prefix(1200))
+  let stage = (object["stage"] as? String) ?? ""
+  if !stage.isEmpty && (!stage.hasPrefix("/") || stage.contains("\0")) { return nil }
+  return UpdateStep(ok: ok, message: message, stage: stage)
 }
 
 /// Espera a que termine. Con el cuadro de contraseña abierto puede tardar lo que quiera la persona, y mientras tanto

@@ -63,7 +63,7 @@ struct MainView: View {
   @ViewBuilder private var section: some View {
     switch choice.section {
     case .overview:
-      OverviewView(monitor: monitor, check: log.check, open: open) {
+      OverviewView(monitor: monitor, updates: updates, check: log.check, open: open) {
         (choice.part, choice.section) = (.domains, .watch)
       }
     case .log: LogView(monitor: monitor, choice: choice.log, actions: log)
@@ -106,7 +106,13 @@ final class MainWindow: NSObject, NSWindowDelegate {
   private lazy var wait = WaitActions(monitor) { [unowned self] title, text, buttons, then in
     ask(title, text, button: buttons.first, other: buttons.last ?? "Cancelar", in: front(.settings), then: then)
   }
-  private lazy var updates = UpdateActions(monitor)
+  private lazy var updates = UpdateActions(monitor) { [unowned self] title, text, buttons, then in
+    ask(title, text, button: buttons.first, other: buttons.last ?? "Cancelar", in: front(choice.section), then: then)
+  } restart: {
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+      if testRoot.isEmpty { NSApp.terminate(nil) }
+    }
+  }
   private lazy var repositories = RepoActions(monitor)
   private lazy var window = makeWindow()
   private var isOpen = false

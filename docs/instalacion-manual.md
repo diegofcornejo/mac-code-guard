@@ -210,6 +210,10 @@ La orden `mac-code-guard` y npm-guard, que revisa los paquetes, solo funcionan e
 
 ## Actualizar
 
+Si la app muestra «Instalar…» en «Estado» o en «Ajustes › Versión», puedes usarlo: descarga la versión publicada, pide la
+contraseña de macOS y termina la instalación sola. Estos pasos son la alternativa manual, también para cuando no aparece el
+botón.
+
 **Si hay una alerta sin resolver, no actualices.** Primero haz lo que dice
 [Qué hacer ante una alerta](../README.md#qué-hacer-ante-una-alerta). Hay una sola excepción: que sea una falsa alarma que
 contaste en el repositorio, y que [CHANGELOG.md](../CHANGELOG.md) diga que la versión nueva la corrige.

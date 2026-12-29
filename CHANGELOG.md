@@ -1,5 +1,17 @@
 # Registro de cambios
 
+## 1.2.0 — 2026-12-29
+
+### Qué cambia para ti
+
+Cuando hay una versión nueva, ahora aparece en «Estado» y en «Ajustes › Versión» con un botón «Instalar…». Al pulsarlo, mac-code-guard descarga la versión publicada, la compila y te pide la contraseña de tu Mac; al terminar, la ventana se reinicia con la versión nueva. Ya no hace falta un agente para actualizar.
+Nunca se instala sola: siempre tienes que pulsar el botón y escribir la contraseña. Si cancelas la contraseña, no cambia nada.
+
+### Detalles técnicos
+
+- `update_install.py` valida el clon, el origen y la etiqueta publicada, compila la versión nueva y termina con `setup-user.zsh`, `start.zsh --no-bar`, `mac-code-guard --finish-install` y `install/verify.zsh`.
+- La ventana ejecuta `install-root.zsh` con el cuadro de contraseña de macOS; el mensaje de instalación también dice que se puede usar el botón.
+
 ## 1.1.0 — 2026-12-29
 
 ### Qué cambia para ti
