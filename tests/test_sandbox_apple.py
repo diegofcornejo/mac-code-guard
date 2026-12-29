@@ -397,5 +397,46 @@ class Preparation(unittest.TestCase):
             shutil.rmtree(registry, ignore_errors=True)
 
 
+class Ahead(unittest.TestCase):
+    def test_archives_run_at_once_and_are_returned_in_order(self):
+        import threading
+        import apple_container
+        from guest.packages import Archive, Entry
+        entries = tuple(Entry("npm", "paquete-%d" % number, "1.0.0", False, "registry", "package-lock.json", ())
+                        for number in range(4))
+        lock = threading.Lock()
+        state = {"active": 0, "peak": 0}
+
+        class Tools:
+            def pinned(self, program, version, run):
+                return True
+
+            def osv(self, entries, run):
+                return iter(())
+
+            def official_date(self, entry, run):
+                return None
+
+            def archive(self, entry, run):
+                with lock:
+                    state["active"] += 1
+                    state["peak"] = max(state["peak"], state["active"])
+                time.sleep(0.05)
+                with lock:
+                    state["active"] -= 1
+                return Archive(entry, True, ())
+
+        run = Run("sandbox", time.monotonic() + 60, {"read_bytes": 1_000_000}, lambda: False)
+        ahead = apple_container._Ahead(Tools(), entries, run)
+        try:
+            for entry in entries:
+                archive = ahead.archive(entry, run)
+                self.assertEqual(archive.entry, entry)
+                self.assertTrue(archive.verified)
+            self.assertGreaterEqual(state["peak"], 2)
+        finally:
+            ahead.close()
+
+
 if __name__ == "__main__":
     unittest.main()

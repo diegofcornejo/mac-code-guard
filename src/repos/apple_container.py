@@ -1542,6 +1542,66 @@ class WatchTools:
         raise ObserverLost()
 
 
+class _Ahead:
+    """Pide fechas y archivos de varios paquetes a la vez; collect los pide de a uno.
+
+    Cada pedido es un `container exec` (o dos); de a uno, un proyecto de casientos de
+    paquetes no entra en el plazo de lectura. Los resultados se entregan en el orden que
+    pida collect, y si el plazo vence las tareas pendientes se cancelan.
+    """
+
+    WORKERS = 4
+
+    def __init__(self, tools, entries, run):
+        from concurrent.futures import ThreadPoolExecutor
+        self._tools = tools
+        self._run = run
+        self._pool = ThreadPoolExecutor(max_workers=self.WORKERS, thread_name_prefix="mcg-collect")
+        self._dates = {}
+        self._archives = {}
+        for entry in entries:
+            if entry.direct and entry.origin == "registry":
+                self._dates[entry] = self._pool.submit(self._date, entry)
+            self._archives[entry] = self._pool.submit(self._archive, entry)
+
+    def _date(self, entry):
+        try:
+            return self._tools.official_date(entry, self._run)
+        except Exception:
+            return None
+
+    def _archive(self, entry):
+        from guest.packages import Archive
+        try:
+            return self._tools.archive(entry, self._run)
+        except Exception:
+            return Archive(entry, False, ())
+
+    def pinned(self, program, version, run):
+        return self._tools.pinned(program, version, run)
+
+    def osv(self, entries, run):
+        return self._tools.osv(entries, run)
+
+    def official_date(self, entry, run):
+        future = self._dates.get(entry)
+        if future is None:
+            return None
+        try:
+            return future.result()
+        except Exception:
+            return None
+
+    def archive(self, entry, run):
+        future = self._archives.get(entry)
+        if future is None:
+            raise ValueError("sin paquete")
+        return future.result()
+
+    def close(self):
+        self._pool.shutdown(wait=False, cancel_futures=True)
+
+
 class AppleGuest:
     """El puente de datos de `session.Session` para una máquina de Apple `container` ya creada."""
 
@@ -1566,7 +1626,12 @@ class AppleGuest:
 
     def collect(self, inventory, run):
         import advisories
-        return advisories.collect(inventory, self._tools, run)
+        entries = tuple(dict.fromkeys(inventory.entries))
+        ahead = _Ahead(self._tools, entries, run)
+        try:
+            return advisories.collect(inventory, ahead, run)
+        finally:
+            ahead.close()
 
     def observe(self, plan, run):
         from guest import watch
