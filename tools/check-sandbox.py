@@ -138,7 +138,7 @@ def sample_evidence() -> Evidence:
         leaks=(),
         max_memory_mb=512,
         seconds=37.0,
-        guard_version="1.2.0",
+        guard_version="1.1.0",
     )
 
 

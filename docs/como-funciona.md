@@ -900,13 +900,31 @@ dice «No lo clones», «Revisa antes» o «No se encontró nada sospechoso», c
 ícono: el repositorio no se descarga en tu Mac.
 
 Hace falta un motor de máquinas virtuales: Apple container (es gratis; necesita un chip de Apple y macOS 26 o posterior) o,
-si ya los tienes, Colima o Docker Sandboxes. Con Colima, el guard usa un perfil propio con el runtime containerd, aparte
+si ya lo tienes, Colima 0.10.3 o posterior. Con Colima, el guard usa un perfil propio con el runtime containerd, aparte
 del perfil y del runtime que ya uses (por ejemplo, `default` con docker): no toca tus máquinas, tu configuración de ssh ni
-tu contexto de Docker. Con Docker Desktop u OrbStack solo se puede leer el repositorio. Si no tienes ninguno, la orden lo
-dice y explica cómo descargarlo; mientras tanto, el resto de mac-code-guard sigue igual. La imagen del sandbox se prepara
-una sola vez, con su receta (la primera vez tarda unos minutos), y queda en el motor de tu Mac (con Colima, en una copia
-privada que se carga en cada perfil nuevo); cada análisis usa tu conexión, tu memoria y tu disco por un rato, y al terminar
-borra la máquina y sus datos, que son solo de ella.
+tu contexto de Docker. Por ahora Docker Sandboxes, Docker Desktop, OrbStack y Podman todavía no se conectan. Si no tienes
+ningún motor, la orden lo dice y explica cómo descargarlo; mientras tanto, el resto de mac-code-guard sigue igual. La
+imagen del sandbox se prepara una sola vez, con su receta (la primera vez puede tardar unos minutos), y queda en el motor
+de tu Mac (con Colima, en una copia privada que se carga en cada perfil nuevo); cada análisis usa tu conexión, tu memoria y
+tu disco por un rato, y al terminar borra la máquina y sus datos, que son solo de ella.
+
+### Preguntar antes de clonar
+
+En «Ajustes › Sandbox» puedes activar «Preguntar antes de cada git clone». En una Terminal nueva, antes de un `git clone` o
+un `gh repo clone` de un dueño en el que no confías, pregunta qué hacer: analizarlo primero en el sandbox, clonarlo sin
+analizar una vez, confiar siempre en ese dueño y clonarlo, o cancelar. Si no hay una Terminal donde responder, no clona y
+deja escritas las órdenes para seguir. Con la opción apagada, `git` y `gh` funcionan como siempre.
+
+Los dueños en los que confías se ven y se quitan en «Ajustes › Sandbox». Quitar uno no pide la contraseña: la próxima vez
+vuelve a preguntar. También puedes agregar uno ahí, con la forma `github.com/alguien`.
+
+### Avisos en tus agentes
+
+En «Ajustes › Sandbox» puedes activar el aviso para Claude Code, Codex, OpenCode, Copilot, Gemini (Antigravity CLI o
+Gemini CLI) y Pi. Con el aviso activo, cuando un agente va a clonar un dueño desconocido se detiene y te pregunta; los
+dueños en los que confías pasan sin pregunta. El aviso se agrega a la configuración del agente con una copia en
+`respaldos`, y al desinstalar mac-code-guard se quita. La primera vez, Codex pide tu aprobación: abre Codex y escribe
+`/hooks`.
 
 **Lo que sale de tu Mac al analizar:** al instalar dependencias, su código se ejecuta dentro de la máquina y sale a internet
 por tu conexión, así que su servidor ve tu dirección. Se envían a OSV los nombres y versiones de los paquetes y, a los

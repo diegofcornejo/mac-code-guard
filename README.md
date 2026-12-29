@@ -126,6 +126,7 @@ developers: someone poses as a recruiter and asks you to clone a repository or i
 - Checks the packages you install with npm, pnpm, bun, and yarn, before they're installed.
 - Waits a few days before installing a newly published version (you choose how many).
 - Blocks known malware domains in `/etc/hosts`.
+- Analyzes a repository address before cloning it, in a disposable machine, and tells you whether to clone it.
 
 **What it doesn't do:**
 

@@ -65,6 +65,7 @@ gitea.com
 gitflic.ru
 githack.com
 github.com
+gmail.com
 google.com
 googleapis.com
 groq.com
@@ -82,6 +83,7 @@ ip-api.com
 ipapi.co
 ipfs.io
 ipify.org
+ipinfo.io
 jd.com
 jfrog.io
 jsdelivr.net
@@ -139,6 +141,7 @@ serveousercontent.com
 servicetitan.com
 sf.net
 shorturl.at
+shipsy.io
 slack.com
 solana.com
 space-z.ai
@@ -346,10 +349,12 @@ malvryx.dev
 mangomindbd.com
 marketfront.io
 maxixy.ai
+mellowloan.com
 mntmc.rip
 mntmc.sh
 movanest.xyz
 msclaude.ai
+mycashbud.com
 mzkt.top
 nebulaai.dev
 neokex.xyz
@@ -384,6 +389,7 @@ social-browser.com
 spawnrealm.com
 swiper.my.id
 the-l.ink
+thefundingfriend.com
 thelazizagroup.com
 token.me.uk
 torre.ai
