@@ -1038,6 +1038,35 @@ class VMSources(VMTools):
                         complete = False
             yield Reply(entry, tuple(reports), complete)
 
+    def archive(self, entry, run):
+        from guest.packages import Archive, Source
+        payload = base64.b64encode(json.dumps(
+            [entry.ecosystem, entry.name, entry.version, list(entry.scripts)]).encode())
+        left = max(1.0, min(run.deadline - time.monotonic(), 60.0))
+        code, out, _ = self._run(["python3", "-I", "-B", "-c", ARCHIVE_QUERY], timeout=left, input=payload)
+        if code != 0:
+            return Archive(entry, False, ())
+        try:
+            answer = json.loads(out)
+        except ValueError:
+            return Archive(entry, False, ())
+        if not isinstance(answer, dict) or answer.get("verified") is not True:
+            return Archive(entry, False, ())
+        rows = answer.get("files")
+        if not isinstance(rows, list):
+            return Archive(entry, False, ())
+        files = []
+        for row in rows:
+            try:
+                path, data, stage = row
+                if type(path) is not str or type(data) is not str or type(stage) is not str:
+                    raise ValueError
+                files.append(Source(path, base64.b64decode(data), stage))
+            except Exception:
+                return Archive(entry, False, ())
+        return Archive(entry, True, tuple(files))
+
+
     def official_date(self, entry, run):
         from datetime import date
         from advisories import Publication
@@ -1057,6 +1086,199 @@ class VMSources(VMTools):
         except ValueError:
             return None
         return Publication(entry, day)
+
+# --- El código de cada paquete: se baja, se verifica y se lee sin extraerlo a disco ---
+
+ARCHIVE_QUERY = r"""
+import base64, hashlib, io, json, re, sys, tarfile, urllib.parse, urllib.request, zipfile
+
+query = json.loads(base64.b64decode(sys.stdin.buffer.read()).decode())
+ecosystem, name, version, stages = query
+AGENT = {"User-Agent": "mac-code-guard sandbox"}
+BIG = 32_000_000       # el archivo comprimido
+KEEP = 2_000_001       # de cada archivo descomprimido (uno más que el máximo que se lee entero)
+TOTAL = 16_000_000     # de todo lo descomprimido
+MANY = 20_000
+
+
+def fetch(url, limit=BIG):
+    request = urllib.request.Request(url, headers=AGENT)
+    with urllib.request.urlopen(request, timeout=30) as response:
+        data = response.read(limit + 1)
+        if len(data) > limit:
+            raise ValueError
+        return data
+
+
+def digest(data, kind):
+    return hashlib.new(kind, data).hexdigest()
+
+
+def verify_integrity(data, text):
+    for part in text.split():
+        kind, _, value = part.partition("-")
+        if kind not in ("sha512", "sha256", "sha1"):
+            continue
+        expected = base64.b64decode(value) if kind != "sha1" else bytes.fromhex(value)
+        if hashlib.new(kind, data).digest() == expected:
+            return True
+    return False
+
+
+def safe(path):
+    if not path or path.startswith("/") or "\0" in path:
+        return False
+    return all(part not in ("", ".", "..") for part in path.split("/"))
+
+
+def read_tar(data):
+    found, total = [], 0
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:*") as tar:
+        for member in tar:
+            if member.isdir():
+                continue
+            if not member.isfile() or member.issym() or member.islnk():
+                raise ValueError
+            if not safe(member.name):
+                raise ValueError
+            if len(found) >= MANY:
+                raise ValueError
+            handle = tar.extractfile(member)
+            chunk = handle.read(KEEP) if handle is not None else b""
+            total += len(chunk)
+            if total > TOTAL:
+                raise ValueError
+            found.append([member.name, chunk, ""])
+    return found
+
+
+def read_zip(data):
+    found, total = [], 0
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        for info in archive.infolist():
+            if info.is_dir():
+                continue
+            mode = (info.external_attr >> 16) & 0o170000
+            if mode == 0o120000:
+                raise ValueError
+            if not safe(info.filename):
+                raise ValueError
+            if len(found) >= MANY:
+                raise ValueError
+            with archive.open(info) as handle:
+                chunk = handle.read(KEEP)
+            total += len(chunk)
+            if total > TOTAL:
+                raise ValueError
+            found.append([info.filename, chunk, ""])
+    return found
+
+
+def mark_stages(found, wanted):
+    if not wanted:
+        return
+    manifest = next((one for one in found if one[0] == "package.json"
+                     or (one[0].endswith("/package.json") and one[0].count("/") == 1)), None)
+    if manifest is None or len(manifest[1]) > 2_000_000:
+        return
+    try:
+        scripts = json.loads(manifest[1].decode("utf-8")).get("scripts") or {}
+    except Exception:
+        return
+    if not isinstance(scripts, dict):
+        return
+    for stage in wanted:
+        command = scripts.get(stage)
+        if not isinstance(command, str):
+            continue
+        for token in command.split():
+            token = token.strip("'\"`")
+            while token.startswith("./"):
+                token = token[2:]
+            if not token or "/" not in token and "." not in token:
+                continue
+            for one in found:
+                if one[0] == token or one[0].endswith("/" + token):
+                    one[2] = stage
+
+
+def download():
+    quote = urllib.parse.quote
+    if ecosystem == "npm":
+        url = "https://registry.npmjs.org/" + quote(name, safe="") + "/" + quote(version, safe="")
+        doc = json.loads(fetch(url))
+        dist = doc.get("dist") if isinstance(doc, dict) else None
+        if not isinstance(dist, dict) or not isinstance(dist.get("tarball"), str):
+            raise ValueError
+        data = fetch(dist["tarball"])
+        if isinstance(dist.get("integrity"), str) and dist["integrity"].strip():
+            if not verify_integrity(data, dist["integrity"]):
+                raise ValueError
+        elif isinstance(dist.get("shasum"), str) and dist["shasum"]:
+            if digest(data, "sha1") != dist["shasum"].lower():
+                raise ValueError
+        else:
+            raise ValueError
+        return read_tar(data)
+    if ecosystem == "PyPI":
+        url = "https://pypi.org/pypi/" + quote(name, safe="") + "/" + quote(version, safe="") + "/json"
+        doc = json.loads(fetch(url))
+        rows = doc.get("urls") if isinstance(doc, dict) else None
+        if not isinstance(rows, list) or not rows:
+            raise ValueError
+        chosen = next((one for one in rows if isinstance(one, dict) and one.get("packagetype") == "sdist"), None) or rows[0]
+        if not isinstance(chosen, dict) or not isinstance(chosen.get("url"), str):
+            raise ValueError
+        expected = (chosen.get("digests") or {}).get("sha256") if isinstance(chosen.get("digests"), dict) else None
+        data = fetch(chosen["url"])
+        if not isinstance(expected, str) or digest(data, "sha256") != expected.lower():
+            raise ValueError
+        filename = chosen.get("filename") or ""
+        if isinstance(filename, str) and filename.endswith((".zip", ".whl")):
+            return read_zip(data)
+        return read_tar(data)
+    if ecosystem == "crates.io":
+        url = "https://crates.io/api/v1/crates/" + quote(name, safe="") + "/" + quote(version, safe="")
+        doc = json.loads(fetch(url))
+        one = doc.get("version") if isinstance(doc, dict) else None
+        expected = one.get("checksum") if isinstance(one, dict) else None
+        if not isinstance(expected, str):
+            raise ValueError
+        url = "https://static.crates.io/crates/" + quote(name, safe="") + "/" + quote(name + "-" + version, safe="") + ".crate"
+        data = fetch(url)
+        if digest(data, "sha256") != expected.lower():
+            raise ValueError
+        return read_tar(data)
+    if ecosystem == "Packagist":
+        url = "https://repo.packagist.org/p2/" + quote(name.lower(), safe="/") + ".json"
+        doc = json.loads(fetch(url))
+        groups = doc.get("packages") if isinstance(doc, dict) else None
+        rows = groups.get(name.lower()) if isinstance(groups, dict) else None
+        chosen = next((one for one in rows if isinstance(one, dict)
+                       and one.get("version") in (version, "v" + version)), None) if isinstance(rows, list) else None
+        dist = chosen.get("dist") if isinstance(chosen, dict) else None
+        if not isinstance(dist, dict) or not isinstance(dist.get("url"), str):
+            raise ValueError
+        data = fetch(dist["url"])
+        expected = dist.get("shasum")
+        if not isinstance(expected, str) or digest(data, "sha1") != expected.lower():
+            raise ValueError
+        if (dist.get("type") or "").endswith("zip") or ".zip" in dist["url"]:
+            return read_zip(data)
+        return read_tar(data)
+    raise ValueError
+
+
+verified, files = False, []
+try:
+    files = download()
+    mark_stages(files, stages if isinstance(stages, list) else [])
+    verified = True
+except Exception:
+    verified, files = False, []
+sys.stdout.write(json.dumps({"verified": verified,
+                             "files": [[one[0], base64.b64encode(one[1]).decode(), one[2]] for one in files]}))
+"""
 
 
 # --- Las fechas de publicación, de cada registro oficial, dentro de la VM ---
