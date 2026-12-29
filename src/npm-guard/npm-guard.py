@@ -11,10 +11,10 @@ Lo llama npm-guard.zsh desde las funciones npm, npx, pnpm, pnpx, pn, pnx, bun, b
           --tag o --ignore-scripts=false. Les gana a los archivos
   --folder=RUTA  la carpeta donde se va a instalar, si no es esta; / si es para toda la Mac
   --exact, --no-workspaces  esa carpeta es la del proyecto, o lo es la más cercana aunque sea parte de otro (npm)
-  --report  solo muestra la revisión, sin preguntar (npm-guard revisar)
+  --report  solo muestra la revisión, sin preguntar (mcg npm-guard revisar)
   --project  la orden instala lo que dice el proyecto de esa carpeta. Con --named, además de los paquetes nombrados
   --ignore-scripts, --ignore-pnpmfile  ya van en la orden; con --as-is, no se le pueden agregar
-  --trust  solo pregunta si confía en el proyecto, sin instalar (npm-guard confiar)
+  --trust  solo pregunta si confía en el proyecto, sin instalar (mcg npm-guard confiar)
   --words  (yarn) lo que sigue a -- es todo lo que se escribió después de yarn: qué hace esa orden depende de cuál corre. Lo que
           npm-guard.zsh necesita después sale por la salida normal: una línea para yarn_after.py, y otra, que empieza con
           «filter», para abrir el filtro de yarn 1. Lo que lee la persona, por la de errores
@@ -25,10 +25,10 @@ Con `npm-guard.py --allowed <archivo>` imprime los paquetes que permite ese .npm
 primera dice también cuál es y qué hace con los scripts.
 
 Los proyectos en que la persona confió:
-    npm-guard.py npm --projects [--json]  los muestra (npm-guard proyectos). Con --json, para la ventana:
+    npm-guard.py npm --projects [--json]  los muestra (mcg npm-guard proyectos). Con --json, para la ventana:
         {"projects": [{"path": "…", "at": 1766700000, "gone": true|false|null}], "error": null}
         `gone` es si la carpeta ya no está, y null si no se sabe: lo que macOS protege no se mira
-    npm-guard.py npm --forget [carpeta]  quita ese y ningún otro, o el más cercano hacia arriba (npm-guard olvidar)
+    npm-guard.py npm --forget [carpeta]  quita ese y ningún otro, o el más cercano hacia arriba (mcg npm-guard olvidar)
 Salen con 1 si la lista no se pudo leer, o si no se quitó nada.
 
 Revisa, por cada paquete: que exista, malware conocido (base OSV, entradas MAL-), versiones
@@ -705,10 +705,10 @@ def review_version(r, manager, name, in_force, meta, previous, published):
         if name in in_force.known():
             r["notes"].append(f"tiene scripts de instalación y está en tu lista de permitidos ({lines})")
         else:
-            stopped = f" npm la bloqueará hasta que la apruebes (npm-guard permitir {name})"
+            stopped = f" npm la bloqueará hasta que la apruebes (mcg npm-guard permitir {name})"
             if in_force.holds_scripts:
                 can_allow = in_force.run.command != "create" and not in_force.skips_scripts
-                stopped = " yarn no lo va a correr." + f" Para permitirlo: npm-guard permitir {name}" * can_allow
+                stopped = " yarn no lo va a correr." + f" Para permitirlo: mcg npm-guard permitir {name}" * can_allow
             elif in_force.part == "yarn":
                 meta_of = f'"dependenciesMeta": {{{json.dumps(name)}: {{"built": true}}}}'
                 stopped = " yarn no lo va a correr." + (
@@ -1244,7 +1244,7 @@ def review_project(open_it, ignored, is_fixed, is_trust, is_named, reviewed, is_
     always = why_always(facts)
     if answer is None:
         folder = project.in_force.run.where.folder if project.manager == "yarn" else project.in_force.folder
-        where, trusts = shlex.quote(visible(os.path.realpath(folder))), f"npm-guard confiar {project.manager}"
+        where, trusts = shlex.quote(visible(os.path.realpath(folder))), f"mcg npm-guard confiar {project.manager}"
         out(YEL(f"npm-guard: no se {'instaló' if is_install else 'corrió'} nada: falta que una persona lo apruebe. Si eres un "
                 "agente, no lo apruebes tú: pídele a la persona que lo mire y corra " + (
                     f"la orden en su Terminal. Con «{trusts}» no basta: {always}" if always else
@@ -1388,7 +1388,7 @@ def print_projects(is_json):
         for path, at, is_gone in found:
             print(f"  {short(os.path.basename(path) or path)}\n    {from_home(path)} · "
                   + ("Esa carpeta ya no existe" if is_gone else f"confiaste {day_of(at)}"))
-        print("\nSi quitas uno, npm-guard te pregunta la próxima vez que instales ahí: npm-guard olvidar <carpeta>")
+        print("\nSi quitas uno, npm-guard te pregunta la próxima vez que instales ahí: mcg npm-guard olvidar <carpeta>")
     return 1 if problem else 0
 
 
@@ -1415,7 +1415,7 @@ def forget_project(folder):
     try:
         place = os.path.abspath(folder or os.getcwd())
     except OSError:
-        return refuse("la carpeta en la que estás ya no existe", " Escribe la ruta completa: npm-guard olvidar <carpeta>")
+        return refuse("la carpeta en la que estás ya no existe", " Escribe la ruta completa: mcg npm-guard olvidar <carpeta>")
     roots, real = [root for root, _ in trusted.listed()], follow(place)[0]
     above = next(filter(None, (one_of(roots, one) for one in upwards(real))), None)
     root = above if folder is None else folder if folder in roots else one_of(roots, place) or one_of(roots, real)
@@ -1427,9 +1427,9 @@ def forget_project(folder):
         print(f"npm-guard: listo, se quitó «{from_home(root)}» de los proyectos en que confías. La próxima vez que "
               "instales ahí, npm-guard te pregunta. No se borró nada del proyecto.")
         return 0
-    then = " Para ver cuáles son: npm-guard proyectos"
+    then = " Para ver cuáles son: mcg npm-guard proyectos"
     if above and not root:
-        then = f" Más arriba está «{from_home(above)}». Para quitar ese: npm-guard olvidar {shlex.quote(visible(above))}"
+        then = f" Más arriba está «{from_home(above)}». Para quitar ese: mcg npm-guard olvidar {shlex.quote(visible(above))}"
     return refuse("esta carpeta no es de un proyecto en que confíes" if folder is None
                   else f"«{from_home(place)}» no está entre los proyectos en que confías", then)
 

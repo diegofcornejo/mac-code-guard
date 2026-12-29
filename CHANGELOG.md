@@ -1,5 +1,16 @@
 # Registro de cambios
 
+## 1.4.0 — 2026-12-29
+
+### Qué cambia para ti
+
+npm-guard ahora es un subcomando de mcg: se usa mcg npm-guard estado, mcg npm-guard revisar express, mcg npm-guard permitir sharp y las demás órdenes. Ya no se instala el comando npm-guard suelto, así que hay un solo comando de primer nivel, mac-code-guard o mcg. Las ayudas y los avisos muestran las órdenes con mcg npm-guard.
+
+### Detalles técnicos
+
+- shell.zsh define mac-code-guard y mcg; si el primer argumento es npm-guard, carga npm-guard.zsh si hace falta y llama a _npm_guard_order.
+- npm-guard.zsh ya no define la función de primer nivel npm-guard.
+- Las ayudas, los avisos y los documentos nombran mcg npm-guard.
 ## 1.3.1 — 2026-12-29
 
 ### Qué cambia para ti
@@ -31,7 +42,7 @@ Corrige el reinicio de la ventana después de una actualización: ahora el ícon
 
 ### Qué cambia para ti
 
-Ahora en «Ajustes › Sandbox» podés cambiar de motor con el botón «Usar este»: Apple container o Colima. La elección se guarda y se usa en los próximos análisis y al preparar la imagen. Antes Colima aparecía como «Disponible» pero no había forma de elegirlo.
+Ahora en «Ajustes › Sandbox» puedes cambiar de motor con el botón «Usar este»: Apple container o Colima. La elección se guarda y se usa en los próximos análisis y al preparar la imagen. Antes Colima aparecía como «Disponible» pero no había forma de elegirlo.
 
 ### Detalles técnicos
 

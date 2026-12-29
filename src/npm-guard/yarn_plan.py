@@ -203,7 +203,7 @@ def scripts_line(in_force: YarnInForce) -> str:
 
 
 def state() -> List[str]:
-    """Para `npm-guard estado`: el yarn de la Mac con lo que puso la persona y, en otras líneas, lo que cambia aquí."""
+    """Para `mcg npm-guard estado`: el yarn de la Mac con lo que puso la persona y, en otras líneas, lo que cambia aquí."""
     usual, here = YarnInForce("yarn", "/"), YarnInForce("yarn")
     if usual.yarn.major:
         days, scripts = usual.usual_wait(), "corre los scripts de todos los paquetes"

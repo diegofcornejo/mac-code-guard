@@ -49,6 +49,8 @@ HELP='Uso: mac-code-guard [opción]
   clone-guard enable|disable|status
                            Enciende, apaga o muestra la pregunta antes de clonar un dueño desconocido. Sale con
                            3 si no se pudo guardar.
+  npm-guard ACCIÓN…        La protección de npm, pnpm, bun y yarn. Sus órdenes son revisar, confiar, proyectos,
+                           olvidar, permitir, quitar y estado. `mcg npm-guard` muestra la ayuda de todas.
   --version, --help
 
 Sale con 2 si la opción no existe y con 3 si algo no se pudo guardar.

@@ -109,7 +109,7 @@ def npmrc_of(home: str) -> str:
 
 
 def allowed_by_person() -> Optional[List[str]]:
-    """Los paquetes que la persona deja correr scripts, como los escribe `npm-guard permitir`. None si no se entiende."""
+    """Los paquetes que la persona deja correr scripts, como los escribe `mcg npm-guard permitir`. None si no se entiende."""
     try:
         document = Document(read_file(npmrc_of(os.path.expanduser("~"))).content or b"")
         return allowed_entries(document, parse("npm", document))

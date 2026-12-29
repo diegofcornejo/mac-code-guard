@@ -497,7 +497,7 @@ class LastTextTest(ProjectCase):
     def test_not_allowed(self):
         self.bring("sharp", "0.33.5", scripts={"install": "x"})
         self.assertEqual([], self.order("after"))
-        self.assertEqual("npm-guard: no corrió el script de instalación de: sharp@0.33.5. Si lo necesitas: npm-guard permitir "
+        self.assertEqual("npm-guard: no corrió el script de instalación de: sharp@0.33.5. Si lo necesitas: mcg npm-guard permitir "
                          "sharp, y después yarn install\n", self.last)
 
     def test_allowed_later(self):
@@ -514,7 +514,7 @@ class LastTextTest(ProjectCase):
         self.order("after")
         self.assertEqual(
             "npm-guard: no corrió el script de instalación de: " + ", ".join(f"paquete-{one}@1.0.0" for one in range(5))
-            + " y 3 más. Si necesitas alguno, como paquete-0: npm-guard permitir paquete-0, y después yarn install\n",
+            + " y 3 más. Si necesitas alguno, como paquete-0: mcg npm-guard permitir paquete-0, y después yarn install\n",
             self.last)
 
     def test_strange_name(self):
@@ -526,7 +526,7 @@ class LastTextTest(ProjectCase):
                 self.install(self.package("x", scripts={"install": "x"}), name)
                 self.order("after")
                 self.assertTrue(self.last.endswith(
-                    "Si lo necesitas: npm-guard permitir <paquete>, y después yarn install\n"), self.last)
+                    "Si lo necesitas: mcg npm-guard permitir <paquete>, y después yarn install\n"), self.last)
                 self.assertEqual(1, self.last.count("\n"))
 
     def test_allowed_that_could_not_run(self):
@@ -585,7 +585,7 @@ class LastTextTest(ProjectCase):
         self.bring("sharp", scripts={"install": "x"})
         self.bring(**self.marking("permitido"))
         self.assertEqual(["permitido"], self.order("after", "global", "--without-project"))
-        self.assertTrue(self.last.endswith("npm-guard permitir sharp, y después repite la orden\n"), self.last)
+        self.assertTrue(self.last.endswith("mcg npm-guard permitir sharp, y después repite la orden\n"), self.last)
 
     def test_global_remove(self):
         """Ahí repetir la orden fallaría, porque el paquete ya no está: lo que se ofrece es otra."""
@@ -594,7 +594,7 @@ class LastTextTest(ProjectCase):
         self.linked(**{"permitido@1.0.0": ["hecho"]})
         self.order("after", "global", "--without-project", "--removed")
         self.assertIn("Para correrlo de nuevo: yarn global add permitido --force\n", self.last)
-        self.assertTrue(self.last.endswith("npm-guard permitir sharp, y después yarn global add sharp\n"), self.last)
+        self.assertTrue(self.last.endswith("mcg npm-guard permitir sharp, y después yarn global add sharp\n"), self.last)
         self.order("stopped", "global", "--without-project", "--removed", "--by", "corepack@1.22.22")
         self.assertTrue(self.last.endswith("Para correr los que falten: corepack yarn global add <paquete>\n"), self.last)
 

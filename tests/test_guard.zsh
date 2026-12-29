@@ -1104,6 +1104,10 @@ test_shell_file() {
   [[ $(FOO=x /bin/zsh -fc 'source "$1" && mac-code-guard --check "a b"' - "$folder/shell.zsh" 2>&1) == "|$HOME|--check|a b" ]]
   [[ $(FOO=x /bin/zsh -fc 'source "$1" && mcg --check "a b"' - "$folder/shell.zsh" 2>&1) == "|$HOME|--check|a b" ]]
   mkdir "$folder/npm-guard"
-  print -r -- 'print cargado' > "$folder/npm-guard/npm-guard.zsh"
-  [[ $(/bin/zsh -fc 'source "$1"' - "$folder/shell.zsh" 2>&1) == cargado ]]
+  print -r -- $'print cargado\n_npm_guard_folder=x\n_npm_guard_order() { print -r -- "orden:$@" }' \
+    > "$folder/npm-guard/npm-guard.zsh"
+  [[ $(FOO=x /bin/zsh -fc 'source "$1"' - "$folder/shell.zsh" 2>&1) == cargado ]]
+  [[ $(/bin/zsh -fc 'source "$1" && mcg npm-guard estado "a b"' - "$folder/shell.zsh" 2>&1) == $'cargado\norden:npm-guard estado a b' ]]
+  [[ $(/bin/zsh -fc 'source "$1" && mac-code-guard npm-guard revisar x' - "$folder/shell.zsh" 2>&1) == $'cargado\norden:npm-guard revisar x' ]]
+  [[ $(/bin/zsh -fc 'source "$1"; print ${+functions[npm-guard]}' - "$folder/shell.zsh" 2>&1) == $'cargado\n0' ]]
 }

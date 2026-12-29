@@ -358,10 +358,10 @@ test_commands_exist() {
     done
   done
 
-  lines=(${(f)"$(cited '`npm-guard [a-z]+')"})
+  lines=(${(f)"$(cited '`(mcg|mac-code-guard) npm-guard [a-z]+')"})
   (( $#lines ))
   for line in $lines; do
-    known "${line#\`}" "$REPO/src/npm-guard/npm-guard.zsh"
+    known "${line##* }" "$REPO/src/npm-guard/npm-guard.zsh"
   done
 }
 

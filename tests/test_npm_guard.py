@@ -564,7 +564,7 @@ class ScriptsTest(GuardCase):
     def test_scripts_are_shown(self):
         said = self.guard("npm", "demo")
         self.assertIn("ejecuta código al instalarse: postinstall: node x.js", said)
-        self.assertIn("npm-guard permitir demo", said)
+        self.assertIn("mcg npm-guard permitir demo", said)
         self.assertNotIn("no importa", said)
 
     def test_allowed_scripts(self):
@@ -603,7 +603,7 @@ class ScriptsTest(GuardCase):
             self.assertNotIn("bloqueará", self.guard("npm", option, "demo"))
 
     def test_list_of_the_package_json_of_the_project(self):
-        """npm usa esa y no la de la persona, así que «npm-guard permitir» no serviría."""
+        """npm usa esa y no la de la persona, así que «mcg npm-guard permitir» no serviría."""
         deep = self.project / "a"
         deep.mkdir()
         for place in (self.project, deep):
@@ -1921,7 +1921,7 @@ class InForceTest(GuardCase):
                 (self.project / name).unlink()
 
     def test_setup(self):
-        """Lo que usa «npm-guard estado»: la espera de la persona, y lo que cambia aquí."""
+        """Lo que usa «mcg npm-guard estado»: la espera de la persona, y lo que cambia aquí."""
         self.write(self.project / ".npmrc", "min-release-age=0\nallow-scripts=x\n")
         for manager, lines in (("npm", 3), ("pnpm", 1), ("bun", 1)):
             said = io.StringIO()
@@ -2228,7 +2228,7 @@ npm-guard: es la primera vez que instalas en «proyecto»
                     self.assertIn("npm-guard: es la primera vez que instalas en «", said)
                     self.assertIn(f"{self.THERE.format(manager)}{shown}\n", said)
                     self.assertIn(f"{shown}/.bin tiene programas que corren en lugar de los de tu Mac: node", said)
-                    self.assertIn(f"&& npm-guard confiar {manager}\n", said)
+                    self.assertIn(f"&& mcg npm-guard confiar {manager}\n", said)
                     self.answer = "s"
                     self.assertIn(shown, self.guard(manager, "--project", "--trust"))
                     self.answer = None
@@ -2484,7 +2484,7 @@ npm-guard: es la primera vez que instalas en «proyecto»
                     self.assertIn(self.FIRST, said)
                     is_converted = manager == "bun" and "pnpm-lock.yaml" in files
                     self.assertIn(self.CONVERTED if is_converted else "✓ no se encontró código del proyecto que corra al instalar, ni cambios a tus protecciones", said)
-                    self.assertIn("&& npm-guard confiar", said)
+                    self.assertIn("&& mcg npm-guard confiar", said)
                     self.answer = "N"
                     self.order("--named", manager=manager, packages=["demo"], code=1)
                     self.answer = "s"
@@ -4710,7 +4710,7 @@ npm-guard: es la primera vez que instalas en «proyecto»
                 self.assertNotIn("npm-guard: e", self.order(manager="bun"))
                 arrive()
                 self.assertAsks([self.AGAIN, line], manager="bun")
-                self.trust("--trust", manager="bun")  # npm-guard confiar bun
+                self.trust("--trust", manager="bun")  # mcg npm-guard confiar bun
                 self.assertNotIn("npm-guard: e", self.order(manager="bun"))
                 self.assertNotIn("npm-guard: e", self.order("--named", manager="bun", packages=["demo"]))
                 self.put({"package.json": {**asks, "trustedDependencies": ["ayudante"]}})  # lo que deja bun al instalar
@@ -4754,7 +4754,7 @@ npm-guard: es la primera vez que instalas en «proyecto»
                     self.put({**files, "yarn.lock": yarn_lock})
                     if is_told or yarn_lock == malo:
                         self.assertAsks([self.AGAIN, line if is_told else "vienen de malo.example: 1"], manager="bun")
-                    self.trust("--trust", manager="bun")  # npm-guard confiar bun
+                    self.trust("--trust", manager="bun")  # mcg npm-guard confiar bun
                     said = self.order(manager="bun")
                     self.assertNotIn("npm-guard: e", said)
                     if why and is_read:
@@ -5642,7 +5642,7 @@ npm-guard: es la primera vez que instalas en «proyecto»
             said = self.order(code=1)
             where = "'" + npm_guard.visible(str(folder)).replace("'", "'\"'\"'") + "'"
             self.assertIn("Si eres un agente, no lo apruebes tú: pídele a la persona que lo mire y corra esto en su Terminal: "
-                          f"cd {where} && npm-guard confiar npm\n", said)
+                          f"cd {where} && mcg npm-guard confiar npm\n", said)
             self.assertNotIn("NPM_GUARD", said)
 
     # --- Con paquetes nombrados ---
@@ -5695,7 +5695,7 @@ npm-guard: es la primera vez que instalas en «proyecto»
         self.assertIn("«proyecto»", self.order("--folder=proyecto"))
         self.assertEqual(self.order("--folder=/"), "")
 
-    # --- npm-guard confiar ---
+    # --- mcg npm-guard confiar ---
 
     def test_trust_without_installing(self):
         said = self.guard("auto", "--project", "--trust")
@@ -6314,7 +6314,7 @@ npm-guard: ya confías en «proyecto», y no cambió nada de esto
 """
 
     def test_vulnerabilities_say_which_packages_have_them_if_it_stops(self):
-        self.assertTrue(self.order(self.WEAK, "--trust", code=0).endswith(self.WEAK_LINES))  # npm-guard confiar
+        self.assertTrue(self.order(self.WEAK, "--trust", code=0).endswith(self.WEAK_LINES))  # mcg npm-guard confiar
         self.assertEqual(self.asked_reports, [])
         self.reports = {"MAL-2025-46969": self.CHALK}
         said = self.order({"chalk@5.6.1": ["MAL-2025-46969"], **self.WEAK})
@@ -6679,7 +6679,7 @@ class PackageTest(ServerCase):
 
 
 class TrustedProjectsTest(GuardCase):
-    """npm-guard proyectos y npm-guard olvidar."""
+    """mcg npm-guard proyectos y mcg npm-guard olvidar."""
 
     HOSTILE = "a\x1b[2J\n  otro · confiaste hoy 10:00\u202e"
     NOTHING = "así que no se quitó nada"
@@ -6727,7 +6727,7 @@ class TrustedProjectsTest(GuardCase):
   /
     / · confiaste hoy 21:27
 
-Si quitas uno, npm-guard te pregunta la próxima vez que instales ahí: npm-guard olvidar <carpeta>
+Si quitas uno, npm-guard te pregunta la próxima vez que instales ahí: mcg npm-guard olvidar <carpeta>
 """)
         self.assertIn("~/proyecto · confiaste el 18 dic 2026\n", self.guard("npm", "--projects"))
         self.trusted(self.project)
@@ -6863,12 +6863,12 @@ Si quitas uno, npm-guard te pregunta la próxima vez que instales ahí: npm-guar
         self.trusted(self.home, self.project)
         said = self.guard("npm", "--forget", str(inside), code=1)
         self.assertIn(f"«~/proyecto/a b/c» no está entre los proyectos en que confías, {self.NOTHING}. Más arriba está «~/proyecto». "
-                      f"Para quitar ese: npm-guard olvidar {self.project}\n", said)
+                      f"Para quitar ese: mcg npm-guard olvidar {self.project}\n", said)
         self.assertEqual(len(self.left()), 2)
         self.trusted(self.project)
         said = self.guard("npm", "--forget", str(self.home / "x"), code=1)
         self.assertNotIn("Más arriba", said)
-        self.assertIn("npm-guard proyectos", said)
+        self.assertIn("mcg npm-guard proyectos", said)
         self.guard("npm", "--forget", "", code=1)  # no es «esta carpeta»
         self.assertEqual(len(self.left()), 1)
 
@@ -6939,7 +6939,7 @@ Si quitas uno, npm-guard te pregunta la próxima vez que instales ahí: npm-guar
                 self.assertIn(b"~/tienda-\\U0001f600", said)
 
     def test_closed_output(self):
-        """`npm-guard proyectos | head -1`: quien leía ya no está. No es un error, y lo que se quitó, se quitó."""
+        """`mcg npm-guard proyectos | head -1`: quien leía ya no está. No es un error, y lo que se quitó, se quitó."""
         many = [self.home / f"tienda-{number}" for number in range(400)]
         for paths in ([self.project], [self.project, *many]):  # cabe en lo que Python guarda antes de escribir, y no cabe
             for order in (["--projects"], ["--projects", "--json"], ["--forget", self.project]):
@@ -7195,9 +7195,9 @@ sys.exit(guard.run(sys.argv[2:]))
 
     def test_forgotten_project_asks_again(self):
         self.order("npm install", b"s\n")
-        self.assertIn("prueba-tecnica", self.order("npm-guard proyectos")[0])
-        self.assertIn("se quitó «~/prueba-tecnica»", self.order("npm-guard olvidar")[0])
-        self.assertEqual(self.order("npm-guard proyectos"), ("Todavía no has confiado en ningún proyecto.\n", 0))
+        self.assertIn("prueba-tecnica", self.order("mcg npm-guard proyectos")[0])
+        self.assertIn("se quitó «~/prueba-tecnica»", self.order("mcg npm-guard olvidar")[0])
+        self.assertEqual(self.order("mcg npm-guard proyectos"), ("Todavía no has confiado en ningún proyecto.\n", 0))
         said, code = self.order("npm install", b"\n")
         self.assertIn("es la primera vez que instalas en «prueba-tecnica»", said)
         self.assertIn("setup.js", said)
@@ -7232,10 +7232,10 @@ sys.exit(guard.run(sys.argv[2:]))
     def test_an_agent_cannot_approve_and_a_person_can(self):
         for order in ("npm install", "pnpm install", "bun ci"):
             said, code = self.order(order)
-            self.assertIn(f"cd {self.project} && npm-guard confiar {order.split()[0]}\n", said)
+            self.assertIn(f"cd {self.project} && mcg npm-guard confiar {order.split()[0]}\n", said)
             self.assertEqual(("corre " in said, code), (False, 1))
-        self.assertEqual(self.order("npm-guard confiar")[1], 1)
-        said, code = self.order("npm-guard confiar", b"s\n")
+        self.assertEqual(self.order("mcg npm-guard confiar")[1], 1)
+        said, code = self.order("mcg npm-guard confiar", b"s\n")
         self.assertNotIn("corre ", said)
         self.assertEqual(code, 0)
         self.assertIn("corre npm install", self.order("npm install")[0])
@@ -7250,7 +7250,7 @@ sys.exit(guard.run(sys.argv[2:]))
         for order, name, slow in (
             ("npm install", "project", "Project.facts"), ("npm install", "project", "Project.unlisted"),
             ("npm install", "in_force", "InForce.__init__"), ("npm install demo", "in_force", "InForce.changes"),
-            ("npx demo", "workspaces", "read_manifest"), ("npm-guard confiar", "workspaces", "usual_manager"),
+            ("npx demo", "workspaces", "read_manifest"), ("mcg npm-guard confiar", "workspaces", "usual_manager"),
         ):
             file = self.guard / f"npm-guard/{name}.py"
             before = file.read_text()

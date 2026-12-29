@@ -519,7 +519,7 @@ class Steps:
             return
         name = next((one.name for one in skipped if PLAIN_NAME.fullmatch(one.name)), "")
         needs = f"Si necesitas alguno, como {name}" if name and len(skipped) > 1 else "Si lo necesitas"
-        self._tell(f"{listed}. {needs}: npm-guard permitir {name or '<paquete>'}, y después {self._again(name=name)}")
+        self._tell(f"{listed}. {needs}: mcg npm-guard permitir {name or '<paquete>'}, y después {self._again(name=name)}")
 
     def _next(self, unchecked: Sequence[Tuple[str, str]]) -> Iterator[str]:
         """Cómo seguir."""

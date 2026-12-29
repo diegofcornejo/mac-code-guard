@@ -839,7 +839,7 @@ class NpmTest(ConfigCase):
         npm_rewrites(self.npmrc, allow_scripts=",".join(name for name in BASE if name != "bcrypt"))
         with self.nothing_changes():
             self.apply("npm")
-        npm_rewrites(self.npmrc, allow_scripts="")  # npm-guard quitar, con el último
+        npm_rewrites(self.npmrc, allow_scripts="")  # mcg npm-guard quitar, con el último
         for _ in range(2):
             self.apply("npm")
             self.assertNotIn("allow-scripts", self.reads())

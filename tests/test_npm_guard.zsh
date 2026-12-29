@@ -1010,7 +1010,7 @@ test_filter_that_does_not_start() {
   install_noted_yarn
   local filter said
   local no='npm-guard: no se pudo abrir el filtro que esconde las versiones muy nuevas, y sin él yarn no se corre. Repite la '
-  no+='orden. Si vuelve a pasar, `npm-guard ayuda` dice cómo seguir.'
+  no+='orden. Si vuelve a pasar, `mcg npm-guard ayuda` dice cómo seguir.'
   sed -i '' 's/read -r -t 10 /read -r -t 1 /' "$GUARD/npm-guard/npm-guard.zsh"
   for filter said in 'exit 3' $no 'echo; cat' $no 'echo x4873; cat' $no 'echo 0; cat' $no 'echo 70000; cat' $no \
     'sleep 3' $no 'echo Traceback >&2' $no 'echo 4873; cat' $no \
@@ -1183,7 +1183,7 @@ test_file_of_the_project_with_variables_of_corepack() {
   is "$ERR" "${said/p\//p/a\\nb/}"
   # A la revisión tampoco le cuenta, con cualquier orden
   script python 'echo "${COREPACK_ENV_FILE-no}" >> "$LOG"; exit 32'
-  person 'npm-guard confiar yarn; npm-guard proyectos; pnpm i; yarn add a; print ${COREPACK_ENV_FILE-no}'
+  person 'mcg npm-guard confiar yarn; mcg npm-guard proyectos; pnpm i; yarn add a; print ${COREPACK_ENV_FILE-no}'
   is "$OUT|$(checked)" $'pnpm 0\nyarn 0\nno|0\n0\n0\n0'
 }
 
@@ -1445,7 +1445,7 @@ test_asks_for_32_with_an_argument() {
 npx --exec --go-on-32 -- a
 pnpm --project --named --go-on-32 -- a
 bun --project --go-on-32 --'
-  person 'npm-guard revisar a; npm-guard confiar; npm-guard proyectos; npm-guard olvidar; npm-guard estado; yarn add a'
+  person 'mcg npm-guard revisar a; mcg npm-guard confiar; mcg npm-guard proyectos; mcg npm-guard olvidar; mcg npm-guard estado; yarn add a'
   [[ $(checked) == $'npm --report -- a\nauto --project --trust\nnpm --projects\nnpm --forget\n'* ]]
   [[ $(checked) != *--go-on-32* ]]
 }
@@ -1610,7 +1610,7 @@ test_copied_functions_check_and_run() {
     copied "$program a" ANSWER=1
     is "$program|$CODE|$OUT|$(ran)" "$program|1||"
   done
-  copied 'npm run test; print $?; npm i a; npx b; npm-guard revisar c' EXIT=3
+  copied 'npm run test; print $?; npm i a; npx b; mcg npm-guard revisar c' EXIT=3
   is "$ERR" ''
   is "$OUT" $'<run><test>\n3\n<i><a>\n<b>\nnpm-guard: revisión terminada (no se instaló nada).'
   is "$(checked)" $'npm --project --named -- a\nnpx --exec -- b\nnpm --report -- c'
@@ -1618,7 +1618,7 @@ test_copied_functions_check_and_run() {
 
 test_copied_functions_without_the_variables() {
   install_guard
-  LOST=ninguna copied 'npm i a; npm-guard ayuda > /dev/null; npm i b' EXIT=3
+  LOST=ninguna copied 'npm i a; mcg npm-guard ayuda > /dev/null; npm i b' EXIT=3
   is "$CODE|$ERR" '3|'
   is "$OUT|$(checked)" $'<i><a>\n<i><b>|npm --project --named -- a\nnpm --project --named -- b'
 }
@@ -1642,9 +1642,9 @@ test_copied_functions_when_the_guard_is_gone() {
     [[ $ERR == 'npm-guard: '*'así que la orden continúa, sin revisar los paquetes.' && $ERR != *$'\n'* ]]
     install_guard
   done
-  copied "rm -r ${(qq)GUARD}; npm-guard permitir a"
-  is "$CODE|$OUT|$(ran)" '1||'
-  [[ $ERR == 'npm-guard: '* && $ERR != *$'\n'* ]]
+  copied "rm -r ${(qq)GUARD}; mcg npm-guard permitir a"
+  is "$CODE|$OUT|$(ran)" '5||'
+  [[ $ERR == *'npm-guard'*'instalarlo'* && $ERR != *$'\n'* ]]
 }
 
 test_copied_functions_of_a_lazy_nvm() {
@@ -1667,13 +1667,13 @@ now=(${(ok)parameters}); for x in $now; do [[ " $p " == *" $x "* ]] || print -r 
 [[ $o == "$(setopt; trap; alias)" ]] || print cambió'
   clean
   is "$(print -r -- "$OUT" | grep -vE ' _{1,2}npm_guard_')" \
-    $'f bun\nf bunx\nf corepack\nf mac-code-guard\nf npm\nf npm-guard\nf npx\nf pn\nf pnpm\nf pnpx\nf pnx\nf yarn\nf yarnpkg\np MAC_CODE_GUARD'
+    $'f bun\nf bunx\nf corepack\nf mac-code-guard\nf mcg\nf npm\nf npx\nf pn\nf pnpm\nf pnpx\nf pnx\nf yarn\nf yarnpkg\np MAC_CODE_GUARD'
 }
 
 # Lo mismo con cada función y cada clase de línea: ni variables nuevas ni cambios en las de la persona.
 test_using_it_leaves_nothing() {
   install_guard
-  { lines | cut -d '>' -f 1; print -rl 'npm-guard '{'revisar a','permitir a','quitar a',confiar,'confiar x',proyectos,olvidar,'olvidar x',estado,ayuda} } > "$T/lines"
+  { lines | cut -d '>' -f 1; print -rl 'mcg npm-guard '{'revisar a','permitir a','quitar a',confiar,'confiar x',proyectos,olvidar,'olvidar x',estado,ayuda} } > "$T/lines"
   local mine
   for mine in '' 'MATCH MBEGIN MEND REPLY reply match mbegin mend word name list'; do
     person 'zmodload zsh/parameter
@@ -1889,12 +1889,12 @@ test_hint_after_npm_stops_the_scripts() {
   print 'x ESTRICTALLOWSCRIPTS' > "$logs/1-debug-0.log"
   person 'npm i a' EXIT=1
   is "$CODE|$OUT" '1|<i><a>'
-  [[ $ERR == *'npm-guard permitir <paquete>'*'--ignore-scripts'* ]]
+  [[ $ERR == *'mcg npm-guard permitir <paquete>'*'--ignore-scripts'* ]]
   person 'npm i a'
   is "$ERR" ''
   person 'corepack npm@11 i a' EXIT=1
   is "$CODE|$OUT" '1|<npm@11><i><a>'
-  [[ $ERR == *'npm-guard permitir <paquete>'*'--ignore-scripts'* ]]
+  [[ $ERR == *'mcg npm-guard permitir <paquete>'*'--ignore-scripts'* ]]
   person 'pnpm i a; corepack pnpm i a; corepack yarn' EXIT=1
   is "$ERR" ''
   touch -t 202601010000 "$logs/1-debug-0.log"
@@ -1907,7 +1907,7 @@ test_hint_after_npm_stops_the_scripts() {
   is "$ERR" ''  # el último no habla de scripts
 }
 
-# --- La orden npm-guard ---
+# --- La orden mcg npm-guard ---
 
 # fake_npm: un npm que lee y escribe archivos .npmrc como el de verdad. Gana NPM_CONFIG_CLAVE, después el .npmrc del
 # proyecto y al final el de la persona, también con --location=user, que solo cuenta para escribir. Un proyecto puede
@@ -1948,30 +1948,30 @@ npmrc() {
 test_allow_and_take_out() {
   install_guard
   fake_npm
-  person 'npm-guard permitir esbuild sharp esbuild'
+  person 'mcg npm-guard permitir esbuild sharp esbuild'
   clean
   is "$(npmrc)" esbuild,sharp
   [[ $OUT == *'ejecutar los scripts'*'esbuild sharp'* ]]
   npmrc 'allow-scripts=a,esbuild@0.21.5,@x/y@1.0.0,sharp' 'min-release-age=7'
-  person 'npm-guard quitar esbuild @x/y'
+  person 'mcg npm-guard quitar esbuild @x/y'
   is "$(npmrc)" a,sharp
-  person 'npm-guard quitar no-esta'
+  person 'mcg npm-guard quitar no-esta'
   is "$(npmrc)" a,sharp
   [[ $OUT == *'no estaba'* ]]
-  person 'npm-guard permitir otro' BROKEN=1  # sin saber qué había, no se escribe
+  person 'mcg npm-guard permitir otro' BROKEN=1  # sin saber qué había, no se escribe
   is "$CODE|$(npmrc)" '1|a,sharp'
-  person 'npm-guard quitar a' BROKEN=1
+  person 'mcg npm-guard quitar a' BROKEN=1
   is "$CODE|$(npmrc)" '1|a,sharp'
   local order
   for order in permitir quitar revisar 'revisar --x'; do
-    person "npm-guard $order"
+    person "mcg npm-guard $order"
     is "$CODE" 2
-    [[ $OUT$ERR == *"uso: npm-guard ${order%% *} <paquete>"* ]]
+    [[ $OUT$ERR == *"uso: mcg npm-guard ${order%% *} <paquete>"* ]]
   done
   is "$(npmrc)" a,sharp
-  person 'npm-guard quitar a sharp'
+  person 'mcg npm-guard quitar a sharp'
   is "$(<"$T/home/.npmrc")" min-release-age=7
-  person 'npm-guard permitir b'
+  person 'mcg npm-guard permitir b'
   is "$(npmrc)" b
 }
 
@@ -1982,25 +1982,25 @@ test_a_project_does_not_choose_what_is_allowed() {
   local -a in_project=("cd ${(qq)T}/project; ")
   npmrc allow-scripts=a,b
   print -rl -- allow-scripts=canvas "userconfig=$T/project/other" > "$T/project/.npmrc"
-  person "$in_project npm-guard permitir c; print \$PWD"
+  person "$in_project mcg npm-guard permitir c; print \$PWD"
   clean
   is "$(npmrc)|${OUT##*/}" "a,b,c|project"
-  person "$in_project npm-guard quitar a"
+  person "$in_project mcg npm-guard quitar a"
   is "$(npmrc)" b,c
-  person "$in_project npm-guard quitar canvas"
+  person "$in_project mcg npm-guard quitar canvas"
   [[ $OUT == *'no estaba'* ]]
-  person "$in_project npm-guard estado"
+  person "$in_project mcg npm-guard estado"
   [[ $OUT == *'permitidos: b, c'* ]]
   not test -e "$T/project/other"
   is "$(<"$T/project/.npmrc")" "allow-scripts=canvas"$'\n'"userconfig=$T/project/other"
   # Una variable también le gana al archivo
-  person 'npm-guard permitir d' NPM_CONFIG_ALLOW_SCRIPTS=canvas
+  person 'mcg npm-guard permitir d' NPM_CONFIG_ALLOW_SCRIPTS=canvas
   is "$(npmrc)" b,c,d
-  person 'npm-guard quitar b' NPM_CONFIG_ALLOW_SCRIPTS=canvas
+  person 'mcg npm-guard quitar b' NPM_CONFIG_ALLOW_SCRIPTS=canvas
   is "$(npmrc)" c,d
   # Pero la persona puede tener su archivo en otro lugar
   print allow-scripts=x > "$T/mine"
-  person 'npm-guard permitir y' NPM_CONFIG_USERCONFIG="$T/mine"
+  person 'mcg npm-guard permitir y' NPM_CONFIG_USERCONFIG="$T/mine"
   is "$(<"$T/mine")|$(npmrc)" 'allow-scripts=x,y|c,d'
 }
 
@@ -2010,91 +2010,91 @@ test_list_that_is_not_understood_does_not_change() {
   local text
   for text in 'allow-scripts=${LIST}' 'allow-scripts="a' $'allow-scripts=a\\,b' "allow-scripts=a'b"; do
     npmrc $text
-    person 'npm-guard permitir c'
+    person 'mcg npm-guard permitir c'
     is "$text|$CODE|$OUT|$(<"$T/home/.npmrc")" "$text|1||$text"
     [[ $ERR == 'npm-guard: '*'la lista no cambió'* ]]
   done
   rm "$T/home/.npmrc"
   mkdir "$T/home/.npmrc"
-  person 'npm-guard permitir c'
+  person 'mcg npm-guard permitir c'
   is "$CODE" 1
   rmdir "$T/home/.npmrc"
   # Lo que escribe la persona a mano, como lo lee npm
   npmrc '# allow-scripts=no' 'allow-scripts=no' ' allow-scripts = "a, b@1"' 'allow-scripts[]=c' '[x]' 'allow-scripts=no'
-  person 'npm-guard permitir d'
+  person 'mcg npm-guard permitir d'
   clean
   is "$(npmrc | tail -1)" a,b@1,c,d
   # Versiones exactas unidas con ||, y algo que npm no usaría: se conserva
   npmrc 'allow-scripts=p,sharp@1.0.0 || 1.0.1,a b'
-  person 'npm-guard permitir c'
+  person 'mcg npm-guard permitir c'
   clean
   is "$(npmrc)" 'p,sharp@1.0.0 || 1.0.1,a b,c'
-  person 'npm-guard quitar sharp'
+  person 'mcg npm-guard quitar sharp'
   is "$(npmrc)" 'p,a b,c'
   # Sin Python no se sabe qué había
   npmrc allow-scripts=a
   rm "$GUARD/npm-guard/npm-guard.py"
-  person 'npm-guard permitir c'
+  person 'mcg npm-guard permitir c'
   is "$CODE|$(npmrc)" '1|a'
 }
 
 test_review_only() {
   install_guard
-  person 'npm-guard revisar a b' NPM_GUARD=off
+  person 'mcg npm-guard revisar a b' NPM_GUARD=off
   clean
   is "$(checked)" 'npm --report -- a b'
   is "$(ran)" ''
   [[ $OUT == *'no se instaló nada'* ]]
-  person 'npm-guard revisar a' ANSWER=2
+  person 'mcg npm-guard revisar a' ANSWER=2
   is "$CODE" 2
   [[ $OUT == *'no se instaló nada'* ]]
   rm "$GUARD/npm-guard/npm-guard.py"
-  person 'npm-guard revisar a'
+  person 'mcg npm-guard revisar a'
   is "$CODE" 1
   [[ $OUT != *terminada* && $ERR == *'npm-guard: '* ]]
 }
 
 test_trust_a_project() {
   install_guard
-  person 'npm-guard confiar; npm-guard confiar pnpm; npm-guard trust yarn' NPM_GUARD=off
+  person 'mcg npm-guard confiar; mcg npm-guard confiar pnpm; mcg npm-guard trust yarn' NPM_GUARD=off
   clean
   is "$(checked)" $'auto --project --trust\npnpm --project --trust\nyarn --project --trust'
   is "$(ran)" ''
-  person 'npm-guard confiar' ANSWER=1
+  person 'mcg npm-guard confiar' ANSWER=1
   is "$CODE" 1
   local order
   for order in 'confiar deno' 'confiar npm yarn' 'confiar --x'; do
-    person "npm-guard $order"
+    person "mcg npm-guard $order"
     is "$CODE|$(checked)" '2|'
-    is "$ERR" 'uso: npm-guard confiar [npm|pnpm|bun|yarn]'
+    is "$ERR" 'uso: mcg npm-guard confiar [npm|pnpm|bun|yarn]'
   done
   rm "$GUARD/npm-guard/project.py"
-  person 'npm-guard confiar'
+  person 'mcg npm-guard confiar'
   is "$CODE" 1
   [[ $ERR == 'npm-guard: '*'no se revisó nada'* ]]
 }
 
 test_list_and_forget_projects() {
   install_guard
-  person 'npm-guard proyectos; npm-guard projects; npm-guard olvidar; npm-guard forget "mi carpeta"' NPM_GUARD=off
+  person 'mcg npm-guard proyectos; mcg npm-guard projects; mcg npm-guard olvidar; mcg npm-guard forget "mi carpeta"' NPM_GUARD=off
   clean
   is "$(checked)" $'npm --projects\nnpm --projects\nnpm --forget\nnpm --forget mi carpeta'
   is "$(ran)" ''
   local order
   for order in proyectos projects 'olvidar x' forget; do
-    person "npm-guard $order" ANSWER=1
+    person "mcg npm-guard $order" ANSWER=1
     is "$CODE" 1
   done
   for order in 'proyectos x' 'projects --json' 'olvidar a b' 'olvidar ""' 'forget --x'; do
-    person "npm-guard $order"
+    person "mcg npm-guard $order"
     is "$CODE|$(checked)" '2|'
-    [[ $ERR == "uso: npm-guard ${order%% *}"* ]]
+    [[ $ERR == "uso: mcg npm-guard ${order%% *}"* ]]
   done
-  person 'npm-guard olvidar ./--x'
+  person 'mcg npm-guard olvidar ./--x'
   is "$(checked)" 'npm --forget ./--x'
   rm "$GUARD/npm-guard/project.py"
   for order in proyectos olvidar; do
-    person "npm-guard $order"
+    person "mcg npm-guard $order"
     is "$CODE|$OUT" '1|'
     [[ $ERR == 'npm-guard: no se encontró Python o npm-guard.py, así que no se '* ]]
   done
@@ -2120,7 +2120,7 @@ test_state() {
   mkdir -p "$T/home/Library/Preferences/pnpm"
   print 'minimumReleaseAge: 10080' > "$T/home/Library/Preferences/pnpm/config.yaml"
   print -rl -- '[install]' 'minimumReleaseAge = 604800' > "$T/home/.bunfig.toml"
-  person 'npm-guard estado'
+  person 'mcg npm-guard estado'
   clean
   local text
   for text in 'npm 11.19.0' 'mínima de versiones: 7 días' 'permitidos: sí' 'root / none' 'permitidos: a, b' \
@@ -2132,15 +2132,15 @@ test_state() {
   npmrc min-release-age=1 strict-allow-scripts=true
   print 'minimumReleaseAge: 1440' > "$T/home/Library/Preferences/pnpm/config.yaml"
   print -rl -- '[install]' 'minimumReleaseAge = 2592000' > "$T/home/.bunfig.toml"
-  person 'npm-guard estado'
+  person 'mcg npm-guard estado'
   for text in $'mínima de versiones: 1 día\n' 'pnpm 11.0.0: edad mínima: 1 día ' 'bun 1.3.0: edad mínima: 30 días '; do
     [[ $OUT == *"$text"* ]] || { print -r -- "Falta «$text» en: $OUT"; return 1; }
   done
-  person 'npm-guard' && is "$OUT" "$OUT"
-  person 'npm-guard estado' NPM_GUARD=off
+  person 'mcg npm-guard' && is "$OUT" "$OUT"
+  person 'mcg npm-guard estado' NPM_GUARD=off
   [[ $OUT == *'antes de instalar: APAGADA'* ]]
   rm "$GUARD/npm-guard/npm-guard.py"
-  person 'npm-guard estado'
+  person 'mcg npm-guard estado'
   [[ $OUT == *'pnpm 11.0.0: edad mínima: no se pudo ver'*'bun 1.3.0: edad mínima: no se pudo ver'* ]]
   [[ $OUT == *$'\nyarn: no se pudo ver\n'* ]]
   [[ $OUT == *'antes de instalar: NO FUNCIONA'* && $OUT != *activa* ]]
@@ -2151,13 +2151,13 @@ test_state_claims_nothing_false() {
   fake_npm
   script pnpm 'echo "$PNPM"'
   script bun 'echo "$BUN"'
-  person 'npm-guard estado' VERSION=11.18.9 PNPM=10.9.0 BUN=1.2.30
+  person 'mcg npm-guard estado' VERSION=11.18.9 PNPM=10.9.0 BUN=1.2.30
   [[ $OUT == *'npm 11.18.9 no '*'npm install -g npm@11'*'pnpm 10.9.0 no '*'bun 1.2.30 no '* ]]
   [[ $OUT != *'edad mínima'* ]]
-  person 'npm-guard estado' VERSION=11.19.0 PNPM=raro BUN=
+  person 'mcg npm-guard estado' VERSION=11.19.0 PNPM=raro BUN=
   [[ $OUT == *'mínima de versiones: ninguna'*'permitidos: no'*'pnpm: no se pudo ver'*'bun: no se pudo ver'* ]]
   rm "$T/bin/"{npm,npx,pnpm,pnpx,pn,pnx,bun,bunx,yarn,yarnpkg}
-  person 'npm-guard estado'
+  person 'mcg npm-guard estado'
   clean
   [[ $OUT == *'npm: no está instalado'*'pnpm: no está instalado'*'bun: no está instalado'*'yarn: no está instalado'* ]]
   [[ $OUT != *'edad mínima'* ]]
@@ -2185,7 +2185,7 @@ test_state_of_a_project_with_other_values() {
   fake_yarn 4.12.0
   print 'npmMinimalAgeGate: 10080' > "$T/home/.yarnrc.yml"
   print 'npmMinimalAgeGate: 0' > "$T/project/.yarnrc.yml"
-  person "cd ${(qq)T}/project; npm-guard estado"
+  person "cd ${(qq)T}/project; mcg npm-guard estado"
   clean
   # Arriba lo de la persona, y aparte lo que cambia ahí
   local change='cambia la espera antes de instalar una versión nueva: de 7 días a'
@@ -2210,7 +2210,7 @@ test_state_reads_bun_as_bun_does() {
     $'[install.cache]\nminimumReleaseAge = 604800' ninguna $'[install]\n# minimumReleaseAge = 604800' ninguna \
     $'[install]\nminimumReleaseAgeExcludes = 604800' ninguna $'[install]\nminimumReleaseAge = 0' ninguna '' ninguna; do
     print -r -- "$text" > "$T/home/.bunfig.toml"
-    person 'npm-guard estado'
+    person 'mcg npm-guard estado'
     [[ $OUT == *"bun 1.3.0: edad mínima: $wanted ("* ]] || { print -r -- "Mal en: $text. $OUT"; return 1; }
   done
 }
@@ -2219,7 +2219,7 @@ test_order_uses_the_functions_of_the_person() {
   lazy_nvm
   fake_npm
   mv "$T/bin/npm" "$T/nvm"
-  person "$LAZY_SNIPPET LOAD; npm-guard estado; npm-guard permitir a"
+  person "$LAZY_SNIPPET LOAD; mcg npm-guard estado; mcg npm-guard permitir a"
   is "$ERR" ''
   [[ $OUT == *'npm 11.19.0'* ]]
   is "$(npmrc)" a
@@ -2227,7 +2227,7 @@ test_order_uses_the_functions_of_the_person() {
 
 test_help() {
   install_guard
-  person 'npm-guard ayuda'
+  person 'mcg npm-guard ayuda'
   clean
   local text
   for text in NPM_GUARD=off --no-time-gate revisar confiar proyectos olvidar permitir quitar estado \
@@ -2240,7 +2240,7 @@ test_help() {
 test_real_program_reviews() {
   install_guard
   rm "$GUARD/etc/python"
-  person 'npm-guard revisar git+https://x/y'  # no está en el registro: no hace falta la red para decirlo
+  person 'mcg npm-guard revisar git+https://x/y'  # no está en el registro: no hace falta la red para decirlo
   is "$CODE" 0
   [[ $ERR == *'git+https://x/y'*'no se puede revisar'* && $OUT == *'no se instaló nada'* ]]
 }

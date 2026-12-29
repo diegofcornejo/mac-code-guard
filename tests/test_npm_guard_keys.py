@@ -398,10 +398,10 @@ class KeysTest(unittest.TestCase):
 
     def test_question(self):
         """Ninguna tecla congela la pregunta, y sin la respuesta no se instala nada. La de yarn no se detiene con Ctrl-Z."""
-        for line, keys in (*((line, keys) for line in ("yarn add ./x.tgz", "npm i ./x.tgz", "npm-guard confiar")
+        for line, keys in (*((line, keys) for line in ("yarn add ./x.tgz", "npm i ./x.tgz", "mcg npm-guard confiar")
                              for keys in ((CTRL_C,), (CTRL_QUIT,))),
                            ("yarn add ./x.tgz", (CTRL_Z, b"n\n")), ("npm i ./x.tgz", (CTRL_Z, b"fg\n", b"n\n")),
-                           ("npm-guard confiar", (CTRL_Z, b"fg\n", b"n\n"))):
+                           ("mcg npm-guard confiar", (CTRL_Z, b"fg\n", b"n\n"))):
             with self.subTest(line=line, keys=keys):
                 terminal = self.open()
                 self.ask(terminal, line)
@@ -411,8 +411,8 @@ class KeysTest(unittest.TestCase):
 
     def test_orders_of_the_person(self):
         """Lo que lee npm-guard en `permitir` y en `estado` no se detiene con Ctrl-Z."""
-        for line, wanted in (("npm-guard permitir a", "corre npm config set allow-scripts=a --location=user"),
-                             ("npm-guard estado", "corre npm --version")):
+        for line, wanted in (("mcg npm-guard permitir a", "corre npm config set allow-scripts=a --location=user"),
+                             ("mcg npm-guard estado", "corre npm --version")):
             with self.subTest(line=line):
                 terminal = self.open()
                 self.order(terminal, line, "lee")
@@ -443,7 +443,7 @@ class KeysTest(unittest.TestCase):
 
     def test_answer_that_cannot_be_read(self):
         for line in ("npm i ./x.tgz &", "yarn add ./x.tgz &", "npm i ./x.tgz | cat", "yarn add ./x.tgz | cat",
-                     "( yarn add ./x.tgz; true )", "npx x &", "npm-guard confiar &",
+                     "( yarn add ./x.tgz; true )", "npx x &", "mcg npm-guard confiar &",
                      "yarn plugin import https://h.example/x.js &"):
             self.assert_not_read(line)
         self.write("p/package.json", CODE)

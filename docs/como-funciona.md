@@ -118,7 +118,7 @@ Cada fila de «Estado» dice lo que encontró la última revisión:
 |---|---|---|
 | Vigilancia de la Mac | Que la vigilancia haya contestado en los últimos 11 minutos, y que haya podido revisar cada parte que no tiene su propia fila | «Detenida». Mira [abajo](#la-vigilancia-parece-detenida). Si una parte no se pudo revisar, «No se sabe», con lo que faltó. Un solo archivo de los que se pueden aceptar no cuenta |
 | npm-guard | Que tu Terminal lo cargue, y que npm siga bloqueando los scripts de instalación que no aprobaste | «Falta», con el aviso |
-| Espera de 7 días, o de los días que elegiste | Que esté puesta en la configuración de npm, pnpm y bun, y en la de yarn si encuentra yarn, y que nada la anule. La vigilancia mira el archivo de yarn solo si encuentra yarn en Homebrew, `/usr/local`, `~/.yarn`, Volta, nvm o corepack. Si tu único yarn es el de fnm, asdf o mise, no avisa si `~/.yarnrc.yml` pierde sus dos líneas: míralo con `npm-guard estado`. No mira qué versión de cada uno tienes, y las de antes de npm 11.19, pnpm 11, bun 1.3 y yarn 4.10 no le hacen caso. yarn 1 solo espera en una Terminal con npm-guard | «Falta», con el aviso. «No se sabe» si acabas de cambiar el número y falta revisarlo, o si el número no se pudo leer |
+| Espera de 7 días, o de los días que elegiste | Que esté puesta en la configuración de npm, pnpm y bun, y en la de yarn si encuentra yarn, y que nada la anule. La vigilancia mira el archivo de yarn solo si encuentra yarn en Homebrew, `/usr/local`, `~/.yarn`, Volta, nvm o corepack. Si tu único yarn es el de fnm, asdf o mise, no avisa si `~/.yarnrc.yml` pierde sus dos líneas: míralo con `mcg npm-guard estado`. No mira qué versión de cada uno tienes, y las de antes de npm 11.19, pnpm 11, bun 1.3 y yarn 4.10 no le hacen caso. yarn 1 solo espera en una Terminal con npm-guard | «Falta», con el aviso. «No se sabe» si acabas de cambiar el número y falta revisarlo, o si el número no se pudo leer |
 | Dominios bloqueados | Que los de la lista sigan bloqueados en `/etc/hosts` | «Falta», con el aviso |
 | Acceso total al disco | Que la vigilancia tenga el permiso | «Falta», y un botón que abre Ajustes |
 
@@ -504,12 +504,12 @@ paquete de ese scope espera, en ningún proyecto. Agrégala solo si ese scope es
 
 En una Terminal con npm-guard, yarn 1 ya no corre los scripts de instalación de los paquetes, si npm-guard reconoce que
 ese yarn es yarn 1. npm-guard hace que yarn instale sin correr ninguno, y después corre él los de los paquetes que tú
-permitiste. La lista es la misma de npm, la de `npm-guard permitir`.
+permitiste. La lista es la misma de npm, la de `mcg npm-guard permitir`.
 
 - **Los paquetes que la instalación de mac-code-guard deja permitidos siguen funcionando:** `esbuild`, `sharp`, `prisma`,
   `@prisma/client`, `@prisma/engines`, `bcrypt`, `@swc/core` y `fsevents`.
 - **Los demás ya no se construyen solos,** como `electron`. Al terminar, npm-guard dice de cuáles no corrió el script. Se
-  arregla con dos órdenes: `npm-guard permitir electron`, y después `yarn install`.
+  arregla con dos órdenes: `mcg npm-guard permitir electron`, y después `yarn install`.
 - **El script de un paquete permitido no corre sobre lo que hay en `node_modules`.** Antes se compara el paquete, y todo lo
   que usa, con lo que publica el registro público, y corre una copia de eso. Ante cualquier duda no corre, y dice por qué.
 - **Los scripts de tu proyecto corren como con yarn,** y en el mismo orden: `preinstall` antes de yarn y, después, los de
@@ -530,7 +530,7 @@ permitiste. La lista es la misma de npm, la de `npm-guard permitir`.
 paquetes: en un editor, en un script, con `command yarn` o con un agente que usa bash. Ese yarn, además, ve que la
 instalación anterior fue distinta: enlaza todo otra vez, y ahí `yarn check --integrity` falla. Tampoco protege si
 npm-guard no sabe qué yarn corre, como con el de Volta o asdf: dice en amarillo «no se sabe qué yarn va a correr», con
-el motivo, y ese yarn corre los scripts de todos. `npm-guard estado` también lo dice. También corre los de todos el yarn
+el motivo, y ese yarn corre los scripts de todos. `mcg npm-guard estado` también lo dice. También corre los de todos el yarn
 1 que trae un proyecto (`yarnPath`), y se dice. `yarn global remove` sí retiene los scripts de los paquetes que quedan,
 y `yarn workspaces run` no instala nada: corre scripts de tu proyecto.
 
@@ -753,7 +753,7 @@ vuelve a agregar.
 próxima vez se detiene otra vez.
 
 **Sin una Terminal, por ejemplo con un agente,** un proyecto nuevo, o que cambió, no se instala. El agente te va a pedir que lo
-mires tú. Entra a la carpeta del proyecto en tu Terminal, corre `npm-guard confiar` y decide.
+mires tú. Entra a la carpeta del proyecto en tu Terminal, corre `mcg npm-guard confiar` y decide.
 
 
 **Hay límites, y ninguno se pasa en silencio.** Si un proyecto pasa uno, npm-guard lo dice y no hay ✓:
@@ -768,7 +768,7 @@ mires tú. Entra a la carpeta del proyecto en tu Terminal, corre `npm-guard conf
 **También pregunta cuando nombras un paquete,** como en `npm install zod`, porque esa orden instala también lo demás del
 proyecto. En uno nuevo muestra lo mismo que un `npm install` a secas, y así decides una sola vez. Cuenta también lo que cambias en
 la orden misma, menos la espera, como `--registry`, o con una variable. Pregunta aunque hayas permitido ese paquete con
-`npm-guard permitir`: el permiso es para un nombre, y no dice de dónde viene. En un proyecto en el que ya confías pregunta solo si
+`mcg npm-guard permitir`: el permiso es para un nombre, y no dice de dónde viene. En un proyecto en el que ya confías pregunta solo si
 hay algo que no te mostró. Lo que cambia de tus protecciones sale ahí en amarillo, con el paquete.
 
 **En un proyecto que nace ahí no pregunta.** Es una carpeta sin nada en `node_modules`, sin una lista de paquetes ni otro archivo
@@ -779,31 +779,31 @@ recuerda, y los demás paquetes que nombres ahí tampoco preguntan. El primer `n
 
 | Comando | Qué hace |
 |---|---|
-| `npm-guard estado` | Dice qué protecciones están activas y qué paquetes tienen permiso |
-| `npm-guard revisar express` | Revisa ese paquete sin instalarlo |
-| `npm-guard confiar` | Revisa el proyecto de esa carpeta y te pregunta si confías en él, sin instalar |
-| `npm-guard proyectos` | Muestra los proyectos en que confías |
-| `npm-guard olvidar` | Quita de esa lista el proyecto de esa carpeta, o el de la carpeta que le digas: npm-guard te pregunta la próxima vez |
-| `npm-guard permitir sharp` | Deja que npm, y yarn 1 en una Terminal con npm-guard, corran los scripts de instalación de ese paquete |
-| `npm-guard permitir electron@38.1.0` | Lo mismo, solo para esa versión |
-| `npm-guard quitar sharp` | Le quita ese permiso, también a sus versiones |
+| `mcg npm-guard estado` | Dice qué protecciones están activas y qué paquetes tienen permiso |
+| `mcg npm-guard revisar express` | Revisa ese paquete sin instalarlo |
+| `mcg npm-guard confiar` | Revisa el proyecto de esa carpeta y te pregunta si confías en él, sin instalar |
+| `mcg npm-guard proyectos` | Muestra los proyectos en que confías |
+| `mcg npm-guard olvidar` | Quita de esa lista el proyecto de esa carpeta, o el de la carpeta que le digas: npm-guard te pregunta la próxima vez |
+| `mcg npm-guard permitir sharp` | Deja que npm, y yarn 1 en una Terminal con npm-guard, corran los scripts de instalación de ese paquete |
+| `mcg npm-guard permitir electron@38.1.0` | Lo mismo, solo para esa versión |
+| `mcg npm-guard quitar sharp` | Le quita ese permiso, también a sus versiones |
 | `yarn add x --no-time-gate` | Con yarn, instala aunque la versión sea muy nueva. [Los demás gestores tienen la suya](#no-esperar-una-vez) |
 | `NPM_GUARD=off npm install express` | Se salta la revisión, una sola vez. Con yarn 1 tampoco hay filtro, así que no espera, y corre los scripts de todos los paquetes |
 
-Las órdenes también se entienden en inglés: `status`, `check`, `trust`, `projects`, `forget`, `allow` y `remove`.
+Estas órdenes se escriben después de `mcg npm-guard`, que es un subcomando de `mcg` (o de `mac-code-guard`, su nombre completo). También se entienden en inglés: `status`, `check`, `trust`, `projects`, `forget`, `allow` y `remove`.
 
-**Permitir un paquete es confiar también en lo que usa.** Si lo permites sin versión, como en `npm-guard permitir electron`,
+**Permitir un paquete es confiar también en lo que usa.** Si lo permites sin versión, como en `mcg npm-guard permitir electron`,
 el proyecto elige cuál se instala, y puede elegir una vieja. Con la versión, como en
-`npm-guard permitir electron@38.1.0`, queda fijo ese paquete, pero no los que él pide: si pide otro con un rango amplio, como
+`mcg npm-guard permitir electron@38.1.0`, queda fijo ese paquete, pero no los que él pide: si pide otro con un rango amplio, como
 `*` o `>=0.1`, el proyecto todavía elige qué versión de ese otro.
 
 ### Los proyectos en que confías
 
 Se ven en la ventana, en «Qué vigila», «Proyectos»: nombre, carpeta, cuándo confiaste por última vez y un botón «Quitar». En
-la Terminal, con `npm-guard proyectos`.
+la Terminal, con `mcg npm-guard proyectos`.
 
 - **Quitar uno no pide la contraseña** y no borra nada del proyecto: solo hace que npm-guard pregunte otra vez. En la
-  Terminal es `npm-guard olvidar`.
+  Terminal es `mcg npm-guard olvidar`.
 - **Nadie agrega uno desde la ventana.** Se confía al instalar, después de ver lo que trae.
 - **Los proyectos que nacieron vacíos no salen:** en esos no confiaste, y npm-guard solo recuerda que eran nuevos.
 - **Si la lista está dañada, lo dice,** y npm-guard pregunta en todos tus proyectos. Nunca se muestra como vacía.
@@ -941,7 +941,7 @@ repositorio abre ni nombra se muestra como «Sin revisar» y tampoco cambia la c
 
 ## Comandos
 
-Funcionan en una Terminal nueva, con zsh. `mac-code-guard --help` los muestra todos. También puedes escribir `mcg` en lugar de `mac-code-guard`: es el mismo comando, más corto.
+Funcionan en una Terminal nueva, con zsh. `mac-code-guard --help` los muestra todos. `mcg` es el mismo comando y más corto; todo lo de npm, pnpm, bun y yarn va después de `mcg npm-guard` (por ejemplo, `mcg npm-guard estado`).
 
 | Comando | Qué hace | Código de salida |
 |---|---|---|

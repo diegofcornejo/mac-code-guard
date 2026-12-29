@@ -318,7 +318,7 @@ class NamedTest(YarnCase):
         said = self.yarn("add demo")
         self.assertIn(f'{runs} yarn no lo va a correr. Para permitirlo, agrega esto al package.json de la raíz del proyecto: '
                       '"dependenciesMeta": {"demo": {"built": true}}\n', said)
-        self.assertNotIn("npm-guard permitir", said)
+        self.assertNotIn("mcg npm-guard permitir", said)
         self.assertIn(f"{runs} yarn no lo va a correr.\n", self.yarn("dlx demo"))  # ahí no hay un proyecto
         self.write(self.home / ".npmrc", "allow-scripts=demo\n")
         self.assertNotIn("lista de permitidos", self.yarn("add demo"))
@@ -426,7 +426,7 @@ class ProjectTest(YarnCase):
                     self.assertIn("es la primera vez que instalas en «proyecto»", said)
                     self.assertIn("postinstall → node x.js", said)
                     self.assertIn(f"{STOPPED}pídele a la persona que lo mire y corra esto en su Terminal: cd {self.project} && "
-                                  "npm-guard confiar yarn\n", said)
+                                  "mcg npm-guard confiar yarn\n", said)
         self.assertIn("npm-guard: listo, ya puedes instalar en «proyecto»", self.trust())
         self.yarn("")
         self.assertEqual(self.asked, [])
@@ -484,7 +484,7 @@ class ProjectTest(YarnCase):
         always = f"en este proyecto npm-guard pregunta cada vez, porque de una parte nunca se sabe qué corre: {why}\n"
         for _ in range(2):
             said = self.yarn("", code=1)
-            self.assertIn(f"{STOPPED}pídele a la persona que lo mire y corra la orden en su Terminal. Con «npm-guard confiar "
+            self.assertIn(f"{STOPPED}pídele a la persona que lo mire y corra la orden en su Terminal. Con «mcg npm-guard confiar "
                           f"yarn» no basta: {always}", said)
             self.assertNotIn(f"cd {self.project}", said)
             said = self.trust()
@@ -505,7 +505,7 @@ class ProjectTest(YarnCase):
         place = self.project / "packages/w"
         for line in ("workspace w add demo", "workspace w dev"):
             with self.subTest(line=line):
-                self.assertIn(f"cd {place} && npm-guard confiar yarn", self.yarn(line, code=1))
+                self.assertIn(f"cd {place} && mcg npm-guard confiar yarn", self.yarn(line, code=1))
         os.chdir(place)
         self.trust()
         os.chdir(self.project)
@@ -575,7 +575,7 @@ class FolderTest(YarnCase):
                     said = self.yarn(line, code=1)
                     self.assertIn("es la primera vez que instalas en «otro»", said)
                     self.assertIn("node otro.js", said)
-                    self.assertIn(f"cd {self.project / 'otro'} && npm-guard confiar yarn", said)
+                    self.assertIn(f"cd {self.project / 'otro'} && mcg npm-guard confiar yarn", said)
 
     def test_folders_that_do_not_choose_the_same(self):
         self.bring_yarn("4.12.0", "otro")
@@ -610,9 +610,9 @@ class FolderTest(YarnCase):
     def test_other_orders_look_at_both(self):
         self.bring_yarn("4.12.0", "otro")
         said = self.yarn("--cwd otro dev", code=1)
-        self.assertIn(f"cd {self.project / 'otro'} && npm-guard confiar yarn", said)
+        self.assertIn(f"cd {self.project / 'otro'} && mcg npm-guard confiar yarn", said)
         os.chdir(self.project / "otro")
-        self.assertIn(f"cd {self.project / 'otro'} && npm-guard confiar yarn", self.yarn("--cwd .. dev", code=1))
+        self.assertIn(f"cd {self.project / 'otro'} && mcg npm-guard confiar yarn", self.yarn("--cwd .. dev", code=1))
         self.trust()
         self.assertEqual(self.yarn("--cwd .. dev"), "")
         os.chdir(self.project)
@@ -639,7 +639,7 @@ class FolderTest(YarnCase):
                     self.assertIn("node x.js", said)
         self.bring_yarn("4.12.0", "x")
         self.assertEqual(yarn_own.run("yarn --cwd enlace/../x dev".split()), 3)
-        self.assertIn(f"cd {self.project / 'x'} && npm-guard confiar yarn", self.yarn("--cwd enlace/../x dev", code=1))
+        self.assertIn(f"cd {self.project / 'x'} && mcg npm-guard confiar yarn", self.yarn("--cwd enlace/../x dev", code=1))
         self.assertEqual(yarn_own.run("yarn --cwd enlace/../otro/x dev".split()), PASSES)
 
     def test_folder_that_a_file_chooses(self):
@@ -694,7 +694,7 @@ class OtherOrderTest(YarnCase):
                 self.assertEqual(self.quick(line), 3)
                 said = self.yarn(line, code=1)
                 self.assertIn("el proyecto trae su propio yarn: ese programa corre con cada orden", said)
-                self.assertIn(f"cd {self.project} && npm-guard confiar yarn", said)
+                self.assertIn(f"cd {self.project} && mcg npm-guard confiar yarn", said)
         self.answer = "s"
         said = self.yarn("dev")
         self.assertIn("  [s] Confío, seguir\n", said)
@@ -718,7 +718,7 @@ class OtherOrderTest(YarnCase):
                     self.assertIn("npm-guard: es la primera vez que usas yarn en «proyecto»\n", said)
                     self.assertIn("npm-guard: no se corrió nada: falta que una persona lo apruebe. Si eres un agente, no lo "
                                   "apruebes tú: pídele a la persona que lo mire y corra esto en su Terminal: "
-                                  f"cd {self.project} && npm-guard confiar yarn\nnpm-guard: orden cancelada.\n", said)
+                                  f"cd {self.project} && mcg npm-guard confiar yarn\nnpm-guard: orden cancelada.\n", said)
                     for text in ("instalas", "no se instaló nada", "instalación cancelada"):
                         self.assertNotIn(text, said)
             self.answer = "n"
@@ -752,7 +752,7 @@ class OtherOrderTest(YarnCase):
         (self.project / "package.json").unlink()
         self.bring_yarn()
         self.assertEqual(self.quick("dev"), 3)
-        self.assertIn(f"cd {self.project} && npm-guard confiar yarn", self.yarn("dev", code=1))
+        self.assertIn(f"cd {self.project} && mcg npm-guard confiar yarn", self.yarn("dev", code=1))
         self.trust()
         self.assertEqual((self.quick("dev"), self.yarn("dev")), (PASSES, ""))
 
@@ -814,7 +814,7 @@ class OtherOrderTest(YarnCase):
         for line in ("workspace w dev", "workspaces run dev"):
             with self.subTest(line=line):
                 self.assertEqual(self.quick(line), 3)
-                self.assertIn(f"cd {self.project / 'packages/w'} && npm-guard confiar yarn", self.yarn(line, code=1))
+                self.assertIn(f"cd {self.project / 'packages/w'} && mcg npm-guard confiar yarn", self.yarn(line, code=1))
         self.assertEqual(self.quick("dev"), PASSES)
 
     def test_yarn_1_that_makes_a_project_with_the_newest(self):
@@ -872,7 +872,7 @@ class OtherOrderTest(YarnCase):
 
 
 class StateTest(YarnCase):
-    """Lo que usa «npm-guard estado»."""
+    """Lo que usa «mcg npm-guard estado»."""
 
     def state(self):
         said = io.StringIO()
@@ -915,7 +915,7 @@ class StateTest(YarnCase):
     def test_manager_of_the_folder(self):
         self.put("package.json", {"name": "a", "scripts": {"postinstall": "node x.js"}})
         self.put("yarn.lock")
-        self.assertIn("npm-guard confiar yarn", self.guard("auto", "--project", "--trust", code=1))
+        self.assertIn("mcg npm-guard confiar yarn", self.guard("auto", "--project", "--trust", code=1))
 
 
 class WholeYarnTest(unittest.TestCase):
@@ -967,7 +967,7 @@ class WholeYarnTest(unittest.TestCase):
         scripts = {name: f"node {name}.js" for name in ("preinstall", "postinstall", "prepare")}
         self.write(self.project / "package.json", json.dumps({"scripts": {**scripts, "install": "sh x.sh"}}))
         self.write(self.project / "x.sh", "echo corre x\nexit ${FALLA:-0}\n")
-        self.order("npm-guard confiar yarn", b"s\n")
+        self.order("mcg npm-guard confiar yarn", b"s\n")
         end = " sin scripts"
         ran = {name: f"npm-guard: corre el script «{name}» del proyecto: node {name}.js\ncorre node {name}.js\n"
                for name in scripts}
@@ -1005,9 +1005,9 @@ class WholeYarnTest(unittest.TestCase):
         self.write(self.project / ".yarn/releases/yarn-4.9.0.cjs", "")
         for order in ("yarn", "yarn dev", "yarn --version", "yarnpkg run dev"):
             said, code = self.order(order)
-            self.assertIn(f"cd {self.project} && npm-guard confiar yarn\n", said)
+            self.assertIn(f"cd {self.project} && mcg npm-guard confiar yarn\n", said)
             self.assertEqual(("corre yarn" in said, code), (False, 1))
-        said, code = self.order("npm-guard confiar", b"s\n")
+        said, code = self.order("mcg npm-guard confiar", b"s\n")
         self.assertIn("npm-guard: listo, ya puedes instalar en «prueba-tecnica»", said)
         self.assertEqual(self.order("yarn; EXIT=5 yarn dev --cwd x"), (
             "  ✓ no pide paquetes\ncorre yarn \ncorre yarn dev --cwd x\n", 5))
@@ -1018,7 +1018,7 @@ class WholeYarnTest(unittest.TestCase):
         (self.home / "bin/node").unlink()
         self.write(self.project / "package.json", "{}")
         self.write(self.home / "ca.pem", "esto no es un certificado")
-        self.order("npm-guard confiar yarn", b"s\n")
+        self.order("mcg npm-guard confiar yarn", b"s\n")
         asks = "/usr/bin/curl -s --noproxy '' $YARN_REGISTRY/-/ping; echo; echo ${YARN_REGISTRY##*:} > ~/puerto"
         for line, wanted in (("yarn", "corre yarn  sin scripts con el filtro, sin preguntar\n"),
                              ("NO_PROXY=x yarnpkg install", "corre yarn install sin scripts con el filtro, sin preguntar\n")):
@@ -1045,7 +1045,7 @@ class WholeYarnTest(unittest.TestCase):
         self.assertFalse((self.home / "pedidos").exists())
 
     def test_way_out_of_the_wait(self):
-        self.order("npm-guard confiar yarn", b"s\n")
+        self.order("mcg npm-guard confiar yarn", b"s\n")
         for version, wanted in (("4.12.0", "corre yarn remove x sin espera\n"), ("4.9.0", "corre yarn remove x\n")):
             self.install(version)
             self.assertTrue(self.order("yarn remove x --no-time-gate")[0].endswith(wanted))
@@ -1246,7 +1246,7 @@ class ScriptsOfYarn1Test(YarnCase):
 
     def test_package_with_scripts(self):
         self.registry["demo"] = package(scripts={"postinstall": "node x.js"})
-        hint = " yarn no lo va a correr. Para permitirlo: npm-guard permitir demo"
+        hint = " yarn no lo va a correr. Para permitirlo: mcg npm-guard permitir demo"
         for line in ("add demo", "global add demo"):
             self.assertIn(f"ejecuta código al instalarse: postinstall: node x.js.{hint}\n", self.yarn(line))
         self.assertIn("node x.js. yarn no lo va a correr.\n", self.yarn("add demo --ignore-scripts", WAITS + SILENT))
@@ -1326,7 +1326,7 @@ class CorepackTest(YarnCase):
                 self.assertEqual(text in self.yarn("add demo --no-time-gate", code, f"corepack@{by}"), is_told)
 
     def test_project(self):
-        """El consejo de `npm-guard confiar yarn` no serviría: miraría el yarn de la Mac."""
+        """El consejo de `mcg npm-guard confiar yarn` no serviría: miraría el yarn de la Mac."""
         self.put("package.json", {"name": "a", "scripts": {"postinstall": "node x.js"}})
         for by, line in (("corepack@4.12.0", "install"), ("corepack@4.12.0", "install --"), ("corepack", "add demo")):
             with self.subTest(by=by, line=line):
@@ -1334,7 +1334,7 @@ class CorepackTest(YarnCase):
                 self.assertIn("es la primera vez que instalas en «proyecto»", said)
                 self.assertIn("node x.js", said)
                 self.assertIn(STOPPED + "pídele a la persona que lo mire y corra la orden en su Terminal.\n", said)
-                self.assertNotIn("npm-guard confiar", said)
+                self.assertNotIn("mcg npm-guard confiar", said)
         self.answer = "c"
         self.assertIn("[c]", self.yarn("install", WAITS + SKIPS, "corepack@4.12.0"))
         self.answer = "s"

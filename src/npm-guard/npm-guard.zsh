@@ -1,7 +1,7 @@
 # npm-guard: antes de que npm, npx, pnpm, pnpx (o pn y pnx), bun, bunx o yarn descarguen un paquete que tú nombraste, también
 # con corepack, lo revisa npm-guard.py (malware conocido, antigüedad, descargas, scripts de instalación, nombres parecidos a
 # los de paquetes populares…). También revisa el proyecto que se va a instalar: qué código corre, qué protecciones cambia y si
-# trae malware conocido. Lo carga shell.zsh desde ~/.zshrc. Cómo se usa: `npm-guard ayuda`.
+# trae malware conocido. Lo carga shell.zsh desde ~/.zshrc. Cómo se usa: `mcg npm-guard ayuda`.
 #
 # Las dependencias de un paquete que nombras no pasan por aquí: las cubren ~/.npmrc (versiones con más días que los que
 # elegiste, scripts solo de paquetes permitidos), la configuración global de pnpm, ~/.bunfig.toml y ~/.yarnrc.yml. yarn 1 no
@@ -865,7 +865,7 @@ function _npm_guard_open {
       print -ru2 -- 'npm-guard: sin ese filtro no hay espera, así que yarn no se corre.'
     else
       print -ru2 -- 'npm-guard: no se pudo abrir el filtro que esconde las versiones muy nuevas, y sin él yarn no se corre. '\
-'Repite la orden. Si vuelve a pasar, `npm-guard ayuda` dice cómo seguir.'
+'Repite la orden. Si vuelve a pasar, `mcg npm-guard ayuda` dice cómo seguir.'
     fi
     return 1
   fi
@@ -962,7 +962,7 @@ function _npm_guard_explain {
   if (( $#logs )) && /usr/bin/grep -q ESTRICTALLOWSCRIPTS -- $logs 2>/dev/null; then
     print -ru2 -- '
 npm-guard: npm frenó la instalación porque esos paquetes quieren ejecutar código al instalarse.
-  · Si confías en ellos y lo necesitan (compilan o descargan un binario): npm-guard permitir <paquete>
+  · Si confías en ellos y lo necesitan (compilan o descargan un binario): mcg npm-guard permitir <paquete>
   · Para instalar sin ejecutar ningún script de instalación: repite el comando con --ignore-scripts'
   fi
   return $2
@@ -1093,19 +1093,19 @@ function _npm_guard_order {
   local -a list kept
   (( $# == 0 )) || shift
   if [[ $order == (revisar|check|permitir|allow|quitar|remove) && -z ${(M)@:#[^-]*} ]]; then
-    print -ru2 -- "uso: npm-guard $order <paquete>…"
+    print -ru2 -- "uso: mcg npm-guard $order <paquete>…"
     return 2
   fi
   if [[ $order == (confiar|trust) && ( $# -gt 1 || ${1-npm} != (npm|pnpm|bun|yarn) ) ]]; then
-    print -ru2 -- "uso: npm-guard $order [npm|pnpm|bun|yarn]"
+    print -ru2 -- "uso: mcg npm-guard $order [npm|pnpm|bun|yarn]"
     return 2
   fi
   if [[ $order == (proyectos|projects) && $# -gt 0 ]]; then
-    print -ru2 -- "uso: npm-guard $order"
+    print -ru2 -- "uso: mcg npm-guard $order"
     return 2
   fi
   if [[ $order == (olvidar|forget) && ( $# -gt 1 || $# -eq 1 && $1 == (|-*) ) ]]; then
-    print -ru2 -- "uso: npm-guard $order [carpeta]"
+    print -ru2 -- "uso: mcg npm-guard $order [carpeta]"
     return 2
   fi
   if [[ $order == (permitir|allow|quitar|remove) ]]; then
@@ -1160,16 +1160,17 @@ function _npm_guard_order {
     estado|status|'') _npm_guard_state ;;
     *) print -r -- 'npm-guard revisa los paquetes que nombras antes de que npm, npx, pnpm, pnpx, pn, pnx, bun, bunx, yarn,
 yarnpkg o corepack los descarguen, y te pregunta la primera vez que instalas un proyecto.
+Es un subcomando de mac-code-guard: mcg hace lo mismo y es más corto.
 
-  npm-guard revisar <paquete>…   solo revisa, sin instalar
-  npm-guard confiar              revisa el proyecto de esta carpeta y te pregunta si confías en él, sin instalar
-  npm-guard proyectos            muestra los proyectos en que confías
-  npm-guard olvidar [carpeta]    quita ese proyecto de la lista, o el de esta carpeta
-  npm-guard permitir <paquete>…  deja que npm y yarn 1 ejecuten sus scripts de instalación
-  npm-guard quitar <paquete>…    lo saca de esa lista
-  npm-guard estado               protecciones activas y paquetes permitidos
-  yarn add x --no-time-gate      con yarn, instala aunque la versión sea muy nueva
-  NPM_GUARD=off npm install x    salta la revisión una vez (o: command npm install x)' ;;
+  mcg npm-guard revisar <paquete>…   solo revisa, sin instalar
+  mcg npm-guard confiar              revisa el proyecto de esta carpeta y te pregunta si confías en él, sin instalar
+  mcg npm-guard proyectos            muestra los proyectos en que confías
+  mcg npm-guard olvidar [carpeta]    quita ese proyecto de la lista, o el de esta carpeta
+  mcg npm-guard permitir <paquete>…  deja que npm y yarn 1 ejecuten sus scripts de instalación
+  mcg npm-guard quitar <paquete>…    lo saca de esa lista
+  mcg npm-guard estado               protecciones activas y paquetes permitidos
+  yarn add x --no-time-gate          con yarn, instala aunque la versión sea muy nueva
+  NPM_GUARD=off npm install x        salta la revisión una vez (o: command npm install x)' ;;
   esac
 }
 
@@ -1177,7 +1178,6 @@ yarnpkg o corepack los descarguen, y te pregunta la primera vez que instalas un 
 
 _npm_guard_settle
 _npm_guard_wrap_siblings
-_npm_guard_define npm-guard _npm_guard_order "print -ru2 -- 'npm-guard: falta npm-guard.zsh. Vuelve a instalar mac-code-guard.'; return 1"
 
 if (( ${#_npm_guard_options[@]} )); then 'builtin' 'setopt' "${_npm_guard_options[@]}"; fi
 unset _npm_guard_options _npm_guard_name
