@@ -279,8 +279,8 @@ class MainTest(ToolCase):
         self.assertEqual([group.partition("\n")[0] for group in groups],
                          ["Proyectos populares: 3", "Paquetes populares de npm: 1", "Proyectos de seguridad: 1"])
         for group, counts in zip(groups, ((0, 2, 1), (0, 0, 1), (1, 0, 0))):
-            for title, count in zip(("No lo clones", "Revisa antes", "No se encontró nada sospechoso"), counts):
-                self.assertRegex(group, rf"(?m)^ *{count}  {title}")
+            for title, count in zip(("No lo clones (recomendación)", "Revisa antes", "No se encontró nada sospechoso"), counts):
+                self.assertRegex(group, rf"(?m)^ *{count}  {re.escape(title)}")
         for group, count in zip(groups, (2, 0, 0)):
             self.assertRegex(group, rf"(?m)^ *{count}  «Revisa antes» por algo más que compiled, not_text, too_big, "
                                     r"submodule, limit$")
@@ -296,7 +296,7 @@ class MainTest(ToolCase):
                 self.add(group, "a/b", files) if group == "proyecto" else self.add_package("a", project(files))
                 code, said = self.run_tool()
                 self.assertEqual(code, 1)
-                self.assertIn("«No lo clones» para algo popular: ", said)
+                self.assertIn("«No lo clones (recomendación)» para algo popular: ", said)
 
     def test_too_many_with_something_unusual(self):
         """Solo cuentan los proyectos, y no lo que no se pudo revisar."""

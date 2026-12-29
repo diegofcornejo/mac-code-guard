@@ -4432,7 +4432,7 @@ func testRepositories() {
   ]
   guard let one = parseRepoReport(report) else { preconditionFailure("no se leyó el informe") }
   same(one.id, "r1")
-  same(one.conclusion.title, "No lo clones")
+  same(one.conclusion.title, "No lo clones (recomendación)")
   same(one.shortCommit, "aaaaaaa")
   same(one.findings.count, 1)
   same(one.findings[0].level, .alerta)

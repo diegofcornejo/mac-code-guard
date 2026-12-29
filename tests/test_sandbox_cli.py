@@ -63,7 +63,7 @@ class CliMatrix(unittest.TestCase):
     def test_do_not_clone(self):
         code, out, _ = run_main(["github.com/a/b"], services(session=fake.FakeSession(raws=(ALERT,))))
         self.assertEqual(code, 2)
-        self.assertIn("NO LO CLONES", out)
+        self.assertIn("NO LO CLONES (RECOMENDACIÓN)", out)
 
     def test_invalid_address(self):
         code, out, err = run_main(["esto-no-es-una-dirección"], services())

@@ -95,7 +95,8 @@ class ConcludeTest(unittest.TestCase):
     def test_how_they_are_said(self):
         said = {code: (one.title, one.sign, one.advice) for code, one in findings.CONCLUSIONS.items()}
         self.assertEqual(said, {
-            "no": ("No lo clones", "✗", RUN_AWAY.replace("\n", " ")), "review": ("Revisa antes", "!", LOOK.replace("\n", " ")),
+            "no": ("No lo clones (recomendación)", "✗", RUN_AWAY.replace("\n", " ")),
+            "review": ("Revisa antes", "!", LOOK.replace("\n", " ")),
             "nothing": ("No se encontró nada sospechoso", "✓", LAST)})
 
 
@@ -744,7 +745,7 @@ class ReportTest(unittest.TestCase):
             raw("compiled", "bin/a", 0), raw("compiled", "bin/b", 0),
             raw("foreign_dependency", "package.json", 9, '"x": "github:a/x"', "x")]
         self.assertEqual(report(explain(raws, []), installed=False), f"""\
-✗ NO LO CLONES   2 alertas, 1 aviso y 1 sin revisar
+✗ NO LO CLONES (RECOMENDACIÓN)   2 alertas, 1 aviso y 1 sin revisar
 │ {ADDRESS}
 │ versión {COMMIT}
 
@@ -912,7 +913,7 @@ INFORMACIÓN
         found = [finding(level, title=level, what="nada\x1b[0m") for level in findings.LEVELS]
         text = report(found, ["OSV no respondió."], unchecked=["Sin fecha.", "Sin la de a[.]com."], has_colors=True)
         text = text.replace("\033", "~")
-        self.assertTrue(text.startswith("~[31;1m✗ NO LO CLONES   ~[0m1 alerta, 1 aviso"))
+        self.assertTrue(text.startswith("~[31;1m✗ NO LO CLONES (RECOMENDACIÓN)   ~[0m1 alerta, 1 aviso"))
         for wanted in (
             f"\n~[2m│ ~[0m~[2m{ADDRESS}~[0m\n",
             "\n~[1mNo lo clones ni lo abras en el editor. Si te lo mandaron como prueba de~[0m\n",
@@ -976,7 +977,8 @@ INFORMACIÓN
         found = [finding("info", title="I")] * 3 + [finding("no_revisado", title="N")] * 90 + [
             finding("aviso", title="V")] * 150 + [finding("alerta", title="A")]
         text = report(found)
-        self.assertTrue(text.startswith("✗ NO LO CLONES   1 alerta, 150 avisos, 90 sin revisar y 3 de información\n"))
+        self.assertTrue(text.startswith(
+            "✗ NO LO CLONES (RECOMENDACIÓN)   1 alerta, 150 avisos, 90 sin revisar y 3 de\ninformación\n"))
         shown = re.findall(r"^  [✗!?·] (\w)$", text, re.M)
         self.assertEqual("".join(shown), "A" + "V" * 150 + "N" * 49)
         self.assertEqual(re.findall("^[A-Z ]+$", text, re.M), ["ALERTAS", "AVISOS", "SIN REVISAR"])

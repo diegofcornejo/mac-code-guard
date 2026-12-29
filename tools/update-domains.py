@@ -5,7 +5,7 @@ para quien publica una versión de mac-code-guard: no se instala, y nada lo corr
     /usr/bin/python3 -I -B tools/update-domains.py --osv
 
 Con --osv además baja los reportes de malware de npm de OSV, unos 230 MB, y muestra los dominios que nadie revisó todavía.
-No los agrega a known.txt: un dominio ahí hace que mac-code-guard diga «No lo clones», y los reportes también nombran sitios
+No los agrega a known.txt: un dominio ahí hace que mac-code-guard diga «No lo clones (recomendación)», y los reportes también nombran sitios
 que usa cualquiera. Quien los revisa pone cada uno en known.txt o en tools/osv-left-out.txt.
 """
 import io

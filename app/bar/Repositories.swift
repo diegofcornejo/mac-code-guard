@@ -106,7 +106,7 @@ enum RepoConclusion: String, Equatable {
     switch self {
     case .nothing: return "No se encontró nada sospechoso"
     case .review: return "Revisa antes"
-    case .no: return "No lo clones"
+    case .no: return "No lo clones (recomendación)"
     }
   }
 

@@ -345,7 +345,7 @@ def main(file=LIST, kept=None):
     print("No se preguntó la fecha de ningún dominio, ni se miró la lista pública de sitios peligrosos.")
     wrong = [one.name for one, reading in readings.items() if one.group in POPULAR and reading.end == "no"]
     if wrong:
-        print(f"«No lo clones» para algo popular: {', '.join(wrong)}")
+        print(f"«{CONCLUSIONS['no'].title}» para algo popular: {', '.join(wrong)}")
     odd = [one.name for one, reading in readings.items() if one.group == "proyecto" and reading.is_odd]
     if len(odd) > MAX_ODD:
         print(f"«Revisa antes» por algo más en {len(odd)} proyectos, y el máximo es {MAX_ODD}: {', '.join(odd)}")

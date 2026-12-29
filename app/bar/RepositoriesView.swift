@@ -305,7 +305,7 @@ struct RepositoriesView: View {
     guard let window = appWindow() else { return }
     if report.conclusion == .no {
       let alert = NSAlert()
-      alert.messageText = "No lo clones"
+      alert.messageText = "No lo clones (recomendación)"
       alert.informativeText = "El análisis encontró alertas. ¿Clonarlo de todos modos?"
       alert.addButton(withTitle: "Cancelar")
       alert.addButton(withTitle: "Clonar de todos modos")

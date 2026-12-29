@@ -94,7 +94,7 @@ RANKS = {level: rank for rank, level in enumerate(LEVELS)}
 RUN_AWAY = "No lo clones ni lo abras en el editor. Si te lo mandaron como prueba de trabajo, corta el contacto."
 LAST = "Un análisis sin hallazgos no garantiza que un repositorio sea seguro."
 CONCLUSIONS = {
-    "no": Conclusion("No lo clones", "✗", RED, RUN_AWAY),
+    "no": Conclusion("No lo clones (recomendación)", "✗", RED, RUN_AWAY),
     "review": Conclusion("Revisa antes", "!", YELLOW,
                          "Mira lo que sigue antes de clonarlo. Si no entiendes algo, pídele ayuda a alguien que sí."),
     "nothing": Conclusion("No se encontró nada sospechoso", "✓", GREEN, LAST),

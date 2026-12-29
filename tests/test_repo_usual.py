@@ -197,7 +197,7 @@ class UsualTest(ReaderCase):
         for given, title in (
             ([install, Raw("autorun_malicious", ".vscode/tasks.json", 7, PIPE, ""),
               Raw("compiled", "bin/tool", 0, "", ""), Raw("runs_download", "src/config.js", 1, "eval(x)", "")],
-             "✗ NO LO CLONES   2 alertas y 1 sin revisar"),
+             "✗ NO LO CLONES (RECOMENDACIÓN)   2 alertas y 1 sin revisar"),
             ([install, commit, Raw("autorun", "package.json", 9, "node scripts/prepara.js", ""),
               Raw("autorun", ".vscode/tasks.json", 5, "x", ""), Raw("script_download", "setup.sh", 1, PIPE, ""),
               Raw("foreign_dependency", "package.json", 12, "github:a/b", "colores")], "! REVISA ANTES   3 avisos"),

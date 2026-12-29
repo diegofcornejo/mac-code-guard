@@ -18,7 +18,7 @@ En «Ajustes › Sandbox» también puedes hacer que la Terminal y tus agentes d
 - Ventana: sección «Repositorios», ajustes del sandbox, motores, preparación de la imagen, pregunta antes de clonar, dueños en los que confías y avisos para Claude Code, Codex, OpenCode, Copilot, Gemini y Pi.
 - `git clone` y `gh repo clone` preguntan en la Terminal antes de bajar un dueño desconocido; los dueños de confianza se guardan en la carpeta de datos. Los avisos de los agentes se agregan a su configuración con copia previa en `respaldos/` y se quitan al desinstalar.
 - Instalador de Apple container 1.8.0 descargado desde GitHub, comprobado por SHA-256 y por la firma de Apple; se abre con `open -W` y luego se prepara la imagen.
-- Textos y documentos del sandbox, la pregunta al clonar y los avisos de los agentes.
+- Textos y documentos del sandbox, la pregunta al clonar y los avisos de los agentes. La conclusión con alertas se muestra como «No lo clones (recomendación)».
 
 ## 1.0.0 — 2026-12-28
 

@@ -899,7 +899,7 @@ mac-code-guard --analyze-repo https://github.com/alguien/prueba-tecnica --instal
 ```
 
 Con `--install` también instala las dependencias de JavaScript dentro de esa máquina, para ver qué harían. El informe
-dice «No lo clones», «Revisa antes» o «No se encontró nada sospechoso», con sus motivos. Nunca cambia el color del
+dice «No lo clones (recomendación)», «Revisa antes» o «No se encontró nada sospechoso», con sus motivos. Nunca cambia el color del
 ícono: el repositorio no se descarga en tu Mac.
 
 Hace falta un motor de máquinas virtuales: Apple container (es gratis; necesita un chip de Apple y macOS 26 o posterior) o,

@@ -1,4 +1,4 @@
-# Dominios de quien publicó malware en npm. Uno aquí hace que mac-code-guard diga «No lo clones».
+# Dominios de quien publicó malware en npm. Uno aquí hace que mac-code-guard diga «No lo clones (recomendación)».
 # Salen de los reportes de OSV (OpenSSF Malicious Packages, Apache 2.0) hasta el 2026-12-29, elegidos uno por uno. No están
 # los servicios que usa cualquiera, los de investigadores, los que alguien volvió a registrar ni los dudosos: esos están
 # en tools/osv-left-out.txt.

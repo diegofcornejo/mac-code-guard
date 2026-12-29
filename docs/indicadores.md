@@ -137,7 +137,7 @@ internet.
 | `shared_hosting.txt` | Alojamientos que dan un nombre a cualquiera, como `vercel.app` | La parte privada de la misma lista | MPL 2.0 |
 | `rdap.txt` | A quién se le pregunta desde cuándo existe un dominio, según su terminación | La [lista de IANA](https://data.iana.org/rdap/dns.json), sin los servidores que solo responden sin cifrar | CC0 1.0 |
 
-**No todo lo que nombra un reporte es de un atacante.** Un dominio en `known.txt` hace que mac-code-guard diga «No lo clones».
+**No todo lo que nombra un reporte es de un atacante.** Un dominio en `known.txt` hace que mac-code-guard diga «No lo clones (recomendación)».
 Por eso, cuando hubo duda, quedó fuera. No están:
 
 - los servicios que usa cualquiera, y los alojamientos compartidos;
