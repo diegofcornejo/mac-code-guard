@@ -1037,3 +1037,120 @@ class VMSources(VMTools):
                     except (ValueError, TypeError):
                         complete = False
             yield Reply(entry, tuple(reports), complete)
+
+    def official_date(self, entry, run):
+        from datetime import date
+        from advisories import Publication
+        payload = base64.b64encode(json.dumps([entry.ecosystem, entry.name, entry.version]).encode())
+        left = max(1.0, min(run.deadline - time.monotonic(), 45.0))
+        code, out, _ = self._run(["python3", "-I", "-B", "-c", DATE_QUERY], timeout=left, input=payload)
+        if code != 0:
+            return None
+        try:
+            answer = json.loads(out)
+        except ValueError:
+            return None
+        if not isinstance(answer, dict) or not isinstance(answer.get("date"), str):
+            return None
+        try:
+            day = date.fromisoformat(answer["date"])
+        except ValueError:
+            return None
+        return Publication(entry, day)
+
+
+# --- Las fechas de publicación, de cada registro oficial, dentro de la VM ---
+
+DATE_QUERY = r"""
+import base64, email.utils, gzip, json, sys, urllib.parse, urllib.request
+from datetime import datetime
+
+query = json.loads(base64.b64decode(sys.stdin.buffer.read()).decode())
+ecosystem, name, version = query
+AGENT = {"User-Agent": "mac-code-guard sandbox"}
+LIMIT = 64_000_000
+
+
+def get(url):
+    request = urllib.request.Request(url, headers=AGENT)
+    with urllib.request.urlopen(request, timeout=20) as response:
+        data = response.read(LIMIT + 1)
+        if len(data) > LIMIT:
+            raise ValueError
+        if response.headers.get("Content-Encoding", "") == "gzip":
+            data = gzip.decompress(data)
+        return data, response.headers
+
+
+def day_of(value):
+    if not isinstance(value, str) or len(value) < 10:
+        return None
+    try:
+        datetime.fromisoformat(value[:10])
+    except ValueError:
+        return None
+    return value[:10]
+
+
+quote = urllib.parse.quote
+day = None
+try:
+    if ecosystem == "npm":
+        doc = json.loads(get("https://registry.npmjs.org/" + quote(name, safe=""))[0])
+        times = doc.get("time") if isinstance(doc, dict) else None
+        day = day_of(times.get(version)) if isinstance(times, dict) else None
+    elif ecosystem == "PyPI":
+        url = "https://pypi.org/pypi/" + quote(name, safe="") + "/" + quote(version, safe="") + "/json"
+        doc = json.loads(get(url)[0])
+        rows = doc.get("urls") if isinstance(doc, dict) else None
+        if isinstance(rows, list) and rows and isinstance(rows[0], dict):
+            day = day_of(rows[0].get("upload_time_iso_8601") or rows[0].get("upload_time"))
+    elif ecosystem == "Go":
+        escape = lambda text: "".join(("!" + c.lower()) if "A" <= c <= "Z" else c for c in text)
+        tagged = version if version.startswith("v") else "v" + version
+        url = "https://proxy.golang.org/" + escape(name) + "/@v/" + escape(tagged) + ".info"
+        doc = json.loads(get(url)[0])
+        day = day_of(doc.get("Time")) if isinstance(doc, dict) else None
+    elif ecosystem == "crates.io":
+        url = "https://crates.io/api/v1/crates/" + quote(name, safe="") + "/" + quote(version, safe="")
+        doc = json.loads(get(url)[0])
+        one = doc.get("version") if isinstance(doc, dict) else None
+        day = day_of(one.get("created_at")) if isinstance(one, dict) else None
+    elif ecosystem == "Packagist":
+        url = "https://repo.packagist.org/p2/" + quote(name.lower(), safe="/") + ".json"
+        doc = json.loads(get(url)[0])
+        groups = doc.get("packages") if isinstance(doc, dict) else None
+        rows = groups.get(name.lower()) if isinstance(groups, dict) else None
+        for row in rows if isinstance(rows, list) else ():
+            if isinstance(row, dict) and row.get("version") in (version, "v" + version):
+                day = day_of(row.get("time"))
+                break
+    elif ecosystem == "RubyGems":
+        url = ("https://rubygems.org/api/v2/rubygems/" + quote(name, safe="")
+               + "/versions/" + quote(version, safe="") + ".json")
+        doc = json.loads(get(url)[0])
+        if isinstance(doc, dict):
+            day = day_of(doc.get("version_created_at") or doc.get("created_at"))
+    elif ecosystem == "NuGet":
+        url = ("https://api.nuget.org/v3/registration5-semver1/" + quote(name.lower(), safe="")
+               + "/" + quote(version.lower(), safe="") + ".json")
+        doc = json.loads(get(url)[0])
+        if isinstance(doc, dict):
+            day = day_of(doc.get("published"))
+            one = doc.get("catalogEntry")
+            if day is None and isinstance(one, dict):
+                day = day_of(one.get("published"))
+    elif ecosystem == "Maven" and ":" in name:
+        group, _, artifact = name.partition(":")
+        url = ("https://repo1.maven.org/maven2/" + group.replace(".", "/") + "/" + quote(artifact, safe="")
+               + "/" + quote(version, safe="") + "/" + quote(artifact + "-" + version, safe="") + ".pom")
+        request = urllib.request.Request(url, method="HEAD", headers=AGENT)
+        with urllib.request.urlopen(request, timeout=20) as response:
+            stamp = response.headers.get("Last-Modified")
+        if stamp:
+            day = email.utils.parsedate_to_datetime(stamp).date().isoformat()
+except Exception:
+    day = None
+sys.stdout.write(json.dumps({"date": day}))
+"""
+
