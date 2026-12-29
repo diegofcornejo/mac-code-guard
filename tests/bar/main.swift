@@ -4381,12 +4381,13 @@ func testRepositories() {
     ["id": "podman", "installed": false, "version": "", "usable": false, "imageReady": false],
   ]
   let good = parseSandboxState(json(["v": 1, "engines": engines, "chosen": "appleContainer", "imageReady": false,
-                                     "clonePrompt": true]))
+                                     "clonePrompt": true, "owners": ["GitHub.com/Alguien", "  "]]))
   same(good?.engine, .appleContainer)
   same(good?.installs, true)
   same(good?.imageReady, false)
   same(good?.needsImage, true)
   same(good?.clonePrompt, true)
+  same(good?.owners, ["github.com/alguien"])
   same(good?.engines.map(\.engine), [.appleContainer, .colima, .podman])
   same(good?.engines[1].installed, true)
   same(good?.engines[1].usable, false)
@@ -4473,6 +4474,12 @@ func testRepositories() {
   ])
   same(place.words(for: .setClonePrompt(false)), [
     python, "-I", "-B", place.code + "/repos/clone_guard.py", "disable",
+  ])
+  same(place.words(for: .addOwner("github.com", "alguien")), [
+    python, "-I", "-B", place.code + "/repos/clone_guard.py", "trust", "github.com", "alguien",
+  ])
+  same(place.words(for: .removeOwner("github.com", "alguien")), [
+    python, "-I", "-B", place.code + "/repos/clone_guard.py", "untrust", "github.com", "alguien",
   ])
   same(problem(.prepareSandbox, Outcome(code: 1, output: "", error: "x")), "No se pudo preparar la imagen del sandbox. Comprueba que Apple container funcione.")
   same(problem(.analyzeRepo("github.com/a/b", false), Outcome(code: 3, output: "", error: "No hay un motor.")), "No hay un motor.")

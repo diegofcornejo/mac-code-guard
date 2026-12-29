@@ -83,6 +83,8 @@ enum Order: Equatable {
   case cloneRepo(address: String, branch: String, commit: String, parent: String)
   case removeReport(String)
   case setClonePrompt(Bool)
+  case addOwner(String, String)
+  case removeOwner(String, String)
 
   /// Lo que se dice si no se pudo.
   var failure: String {
@@ -104,6 +106,8 @@ enum Order: Equatable {
     case .cloneRepo: return "No se pudo clonar el repositorio"
     case .removeReport: return "No se pudo quitar el análisis"
     case .setClonePrompt: return "No se pudo cambiar la pregunta al clonar"
+    case .addOwner: return "No se agregó el dueño"
+    case .removeOwner: return "No se quitó el dueño"
     }
   }
 }
@@ -138,6 +142,10 @@ extension Place {
       return [python, "-I", "-B", code + "/repos/repo_history.py", "remove", id]
     case .setClonePrompt(let on):
       return [python, "-I", "-B", code + "/repos/clone_guard.py", on ? "enable" : "disable"]
+    case .addOwner(let server, let owner):
+      return [python, "-I", "-B", code + "/repos/clone_guard.py", "trust", server, owner]
+    case .removeOwner(let server, let owner):
+      return [python, "-I", "-B", code + "/repos/clone_guard.py", "untrust", server, owner]
     }
   }
 }
@@ -268,6 +276,8 @@ func problem(_ order: Order, _ outcome: Outcome) -> String? {
   case (.cloneRepo, _): return "No se pudo clonar el repositorio."
   case (.removeReport, _): return "No se pudo quitar el análisis."
   case (.setClonePrompt, _): return "No se pudo cambiar la pregunta al clonar."
+  case (.addOwner, _): return "No se agregó el dueño."
+  case (.removeOwner, _): return "No se quitó el dueño."
   default: return said.isEmpty ? reinstall : said
   }
 }

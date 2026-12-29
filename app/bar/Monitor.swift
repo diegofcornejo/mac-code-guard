@@ -282,6 +282,13 @@ final class Monitor: ObservableObject {
     ask(.setClonePrompt(on)) { [self] _ in loadSandbox() }
   }
 
+  /// Agrega o quita un dueño en los que se confía, con la forma «servidor/dueño».
+  func setOwner(_ value: String, on: Bool) {
+    let parts = value.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+    guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty else { return }
+    ask(on ? .addOwner(parts[0], parts[1]) : .removeOwner(parts[0], parts[1])) { [self] _ in loadSandbox() }
+  }
+
   /// Quita un informe del historial de «Repositorios».
   func removeReport(_ id: String, then: @escaping (Outcome) -> Void) {
     ask(.removeReport(id)) { outcome in then(outcome) }

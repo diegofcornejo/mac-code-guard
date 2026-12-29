@@ -180,8 +180,37 @@ struct SettingsView: View {
         RowText(name: "No se pudo preparar la imagen", detail: sandboxProblem)
       }
     }
+    SwiftUI.Section("Dueños en los que confías") {
+      if monitor.sandbox.owners.isEmpty {
+        Text(verbatim: "Todavía no confías en ningún dueño.").foregroundStyle(.secondary)
+      } else {
+        ForEach(monitor.sandbox.owners, id: \.self) { owner in
+          HStack(spacing: 12) {
+            Text(verbatim: owner).font(.callout.monospaced()).lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: 0)
+            Button("Quitar") { monitor.setOwner(owner, on: false) }
+              .accessibilityLabel(Text(verbatim: "Quitar \(owner) de los dueños en los que confías"))
+          }
+        }
+      }
+      Button("Agregar dueño…") { addOwner() }
+    }
     SwiftUI.Section {
       Button("Buscar otra vez") { monitor.loadSandbox() }
+    }
+  }
+
+  private func addOwner() {
+    let alert = NSAlert()
+    alert.messageText = "Agregar dueño"
+    alert.informativeText = "Escribe el servidor y el dueño exactos, como «github.com/alguien»."
+    let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
+    field.placeholderString = "github.com/alguien"
+    alert.accessoryView = field
+    alert.addButton(withTitle: "Agregar")
+    alert.addButton(withTitle: "Cancelar")
+    if alert.runModal() == .alertFirstButtonReturn {
+      monitor.setOwner(field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines), on: true)
     }
   }
 

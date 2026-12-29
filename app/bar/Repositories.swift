@@ -44,10 +44,12 @@ struct SandboxState: Equatable {
   var chosen: SandboxEngine?
   var imageReady: Bool
   var clonePrompt: Bool
+  var owners: [String]
 
   init(engines: [SandboxEngineStatus] = [], chosen: SandboxEngine? = nil, imageReady: Bool = false,
-       clonePrompt: Bool = false) {
-    (self.engines, self.chosen, self.imageReady, self.clonePrompt) = (engines, chosen, imageReady, clonePrompt)
+       clonePrompt: Bool = false, owners: [String] = []) {
+    (self.engines, self.chosen, self.imageReady, self.clonePrompt, self.owners) =
+      (engines, chosen, imageReady, clonePrompt, owners)
   }
 
   var engine: SandboxEngine? { chosen }
@@ -77,11 +79,13 @@ func parseSandboxState(_ data: Data) -> SandboxState? {
   }
   let chosen = (root["chosen"] as? String).flatMap { SandboxEngine(rawValue: $0) }
   let clonePrompt = root["clonePrompt"] as? Bool == true
+  let owners = (root["owners"] as? [String] ?? []).prefix(1000)
+    .map { cleanRepoText($0, limit: 300).lowercased() }.filter { !$0.isEmpty }
   guard chosen == nil || engines.contains(where: { $0.engine == chosen && $0.usable }) else {
-    return SandboxState(engines: engines, chosen: nil, imageReady: false, clonePrompt: clonePrompt)
+    return SandboxState(engines: engines, chosen: nil, imageReady: false, clonePrompt: clonePrompt, owners: owners)
   }
   return SandboxState(engines: engines, chosen: chosen, imageReady: root["imageReady"] as? Bool == true && chosen != nil,
-                      clonePrompt: clonePrompt)
+                      clonePrompt: clonePrompt, owners: owners)
 }
 
 /// La conclusión de un análisis, como `findings.py` la calcula: «no», «review» o «nothing».

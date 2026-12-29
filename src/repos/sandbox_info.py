@@ -45,7 +45,7 @@ def state():
                for name in ORDER}
     if os.environ.get("MACGUARD_TEST_ROOT"):
         return {"v": 1, "engines": [engines[name] for name in ORDER], "chosen": "",
-                "imageReady": False, "clonePrompt": False}
+                "imageReady": False, "clonePrompt": False, "owners": []}
     apple = _apple()
     engines["appleContainer"].update(apple)
     engines["colima"].update({"installed": bool(_find(["colima"])), "usable": False})
@@ -59,7 +59,7 @@ def state():
         chosen = "appleContainer"
     return {"v": 1, "engines": [engines[name] for name in ORDER], "chosen": chosen,
             "imageReady": bool(apple["usable"] and apple["imageReady"]),
-            "clonePrompt": bool(clone_guard.enabled())}
+            "clonePrompt": bool(clone_guard.enabled()), "owners": clone_guard.owners()}
 
 
 def prepare():

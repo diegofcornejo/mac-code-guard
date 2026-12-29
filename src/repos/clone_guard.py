@@ -69,6 +69,17 @@ def set_flag(on):
         return False
 
 
+def _write_owners(current):
+    try:
+        if current:
+            store().write(OWNERS, "\n".join(sorted(set(current))[:1000]) + "\n")
+        else:
+            store().remove(OWNERS)
+        return True
+    except Exception:
+        return False
+
+
 def trust(server, owner):
     if not HOST.fullmatch(server.lower()) or not OWNER.fullmatch(owner):
         return False
@@ -76,11 +87,14 @@ def trust(server, owner):
     current = owners()
     if key not in current:
         current.append(key)
-        try:
-            store().write(OWNERS, "\n".join(sorted(set(current))[:1000]) + "\n")
-        except Exception:
-            return False
-    return True
+    return _write_owners(current)
+
+
+def untrust(server, owner):
+    if not HOST.fullmatch(server.lower()) or not OWNER.fullmatch(owner):
+        return False
+    key = server.lower() + "/" + owner.lower()
+    return _write_owners([one for one in owners() if one != key])
 
 
 def _clean(text):
@@ -258,6 +272,10 @@ def main(argv):
         return 0
     if command == "trust" and len(argv) == 3:
         ok = trust(argv[1], argv[2])
+        sys.stdout.write(json.dumps({"ok": ok}) + "\n")
+        return 0 if ok else 1
+    if command == "untrust" and len(argv) == 3:
+        ok = untrust(argv[1], argv[2])
         sys.stdout.write(json.dumps({"ok": ok}) + "\n")
         return 0 if ok else 1
     if command == "decide" and len(argv) >= 2:
