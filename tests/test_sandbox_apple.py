@@ -12,6 +12,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/repos"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -22,6 +23,7 @@ from guest.isolation import Probes, Result, verify_isolation
 from image import Image
 from protocol import Run
 
+import apple_container
 from apple_container import (
     AppleContainer, CREATE_FLAGS, INSTALL_MEMORY_GB, READ_MEMORY_GB, Resources, Unusable, network_name,
     run_command)
@@ -195,6 +197,24 @@ class CreateCommand(AppleCase):
     def test_install_allows_two_gigabytes_free(self):
         backend = FakeBackend(resources=Resources(3072, 50, 16384))
         self.adapter(backend).create(a_run(install=True), TIP_IMAGE)
+
+    def test_insufficient_resources_says_the_numbers(self):
+        backend = FakeBackend(resources=Resources(256, 50, 16384))
+        with self.assertRaises(Unusable) as caught:
+            self.adapter(backend).create(a_run(install=True), TIP_IMAGE)
+        self.assertIn("256 MB", str(caught.exception))
+        self.assertIn("512 MB", str(caught.exception))
+
+    def test_host_commands_do_not_depend_on_path(self):
+        with mock.patch.object(apple_container, "_run") as run:
+            run.side_effect = [
+                (0, "17179869184\n", ""),
+                (0, "Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free: 1.\n", ""),
+            ]
+            free, total = apple_container._memory_mb()
+        self.assertEqual([call.args[0][0] for call in run.call_args_list], ["/usr/sbin/sysctl", "/usr/bin/vm_stat"])
+        self.assertEqual(total, 16384)
+        self.assertEqual(free, 0)
 
 
 class Isolation(AppleCase):
