@@ -330,20 +330,26 @@ def _select_engine(port: int, pins):
         return None  # las pruebas de la Terminal no arrancan motores
     reference = os.environ.get("MACGUARD_SANDBOX_IMAGE") or apple_container.IMAGE
     root = os.path.join(tempfile.gettempdir(), RESERVE_DIR)
-    cli = apple_container.CLI(reference, proxy_port=port, pins=pins)
-    engine = apple_container.AppleContainer(cli, os.path.join(root, "machines"))
     try:
-        engine.probe()
-        return engine
-    except Unusable:
-        pass
-    colima_cli = colima.CLI(reference, proxy_port=port, pins=pins)
-    fallback = colima.Colima(colima_cli, os.path.join(root, "colima-machines"))
-    try:
-        fallback.probe()
-    except Unusable:
-        return None
-    return fallback
+        import sandbox_info
+        preference = sandbox_info.preference()
+    except Exception:
+        preference = ""
+    order = ([preference] if preference in ("appleContainer", "colima") else []) + [
+        name for name in ("appleContainer", "colima") if name != preference]
+    for name in order:
+        if name == "appleContainer":
+            engine = apple_container.AppleContainer(
+                apple_container.CLI(reference, proxy_port=port, pins=pins), os.path.join(root, "machines"))
+        else:
+            engine = colima.Colima(
+                colima.CLI(reference, proxy_port=port, pins=pins), os.path.join(root, "colima-machines"))
+        try:
+            engine.probe()
+            return engine
+        except Unusable:
+            pass
+    return None
 
 
 def build_services() -> Services:

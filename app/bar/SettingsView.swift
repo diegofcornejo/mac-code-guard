@@ -291,13 +291,18 @@ struct SettingsView: View {
             Text(verbatim: "✓ En uso").foregroundStyle(Tone.green.text).fontWeight(.semibold).fixedSize()
           } else if status.engine == .podman {
             Text(verbatim: "Muy pronto").foregroundStyle(.secondary).fixedSize()
+          } else if status.installed && status.usable {
+            Button("Usar este") { monitor.setSandboxEngine(status.engine) }
+              .accessibilityLabel(Text(verbatim: "Usar \(status.engine.name) para el sandbox"))
           } else if status.installed {
-            Text(verbatim: status.usable ? "Disponible" : "Todavía no se conecta")
-              .foregroundStyle(.secondary).fixedSize()
+            Text(verbatim: "Todavía no se conecta").foregroundStyle(.secondary).fixedSize()
           } else {
             Text(verbatim: "No está instalado").foregroundStyle(.secondary).fixedSize()
           }
         }
+      }
+      if let problem = monitor.sandboxEngineProblem {
+        RowText(name: "No se pudo cambiar el motor", detail: problem)
       }
     }
     SwiftUI.Section("Imagen del sandbox") {

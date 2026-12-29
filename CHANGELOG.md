@@ -1,5 +1,15 @@
 # Registro de cambios
 
+## 1.2.5 — 2026-12-29
+
+### Qué cambia para ti
+
+Ahora en «Ajustes › Sandbox» podés cambiar de motor con el botón «Usar este»: Apple container o Colima. La elección se guarda y se usa en los próximos análisis y al preparar la imagen. Antes Colima aparecía como «Disponible» pero no había forma de elegirlo.
+
+### Detalles técnicos
+
+- `sandbox_info.py engine appleContainer|colima` guarda la preferencia en `sandbox-engine`; `state` y `prepare` la respetan, y `analyze.py` también elige ese motor primero.
+- La fila de cada motor usable que no está en uso tiene el botón «Usar este».
 ## 1.2.4 — 2026-12-29
 
 ### Qué cambia para ti

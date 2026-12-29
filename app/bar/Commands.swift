@@ -78,7 +78,7 @@ enum Order: Equatable {
   case list, validate(ListChange)
   case projects, forget(String)  // en los que confía la persona. Con la ruta, como está en la lista
   case updateWait(was: Int)  // lleva el número nuevo a los archivos de la persona. `was`: los días de antes
-  case sandbox, prepareSandbox, installSandbox
+  case sandbox, prepareSandbox, installSandbox, setSandboxEngine(String)
   case analyzeRepo(String, Bool)  // la dirección y si instala también las dependencias, dentro del sandbox
   case cloneRepo(address: String, branch: String, commit: String, parent: String)
   case removeReport(String)
@@ -106,6 +106,7 @@ enum Order: Equatable {
     case .sandbox: return "No se pudo revisar el sandbox"
     case .prepareSandbox: return "No se preparó la imagen del sandbox"
     case .installSandbox: return "No se instaló Apple container"
+    case .setSandboxEngine: return "No se pudo cambiar el motor del sandbox"
     case .analyzeRepo: return "No se pudo analizar el repositorio"
     case .cloneRepo: return "No se pudo clonar el repositorio"
     case .removeReport: return "No se pudo quitar el análisis"
@@ -142,6 +143,8 @@ extension Place {
     case .sandbox: return [python, "-I", "-B", code + "/repos/sandbox_info.py", "state"]
     case .prepareSandbox: return [python, "-I", "-B", code + "/repos/sandbox_info.py", "prepare"]
     case .installSandbox: return [python, "-I", "-B", code + "/repos/apple_installer.py", "install"]
+    case .setSandboxEngine(let engine):
+      return [python, "-I", "-B", code + "/repos/sandbox_info.py", "engine", engine]
     case .analyzeRepo(let address, let install):
       return [python, "-I", "-B", code + "/repos/analyze.py", address] + (install ? ["--install"] : []) + ["--json"]
     case .cloneRepo(let address, let branch, let commit, let parent):
@@ -287,6 +290,7 @@ func problem(_ order: Order, _ outcome: Outcome) -> String? {
   case (.prepareSandbox, _): return "No se pudo preparar la imagen del sandbox. Comprueba que el motor funcione."
   case (.updatePrepare, _), (.updateFinish, _):
     return nil  // el programa ya dijo si se pudo y por qué
+  case (.setSandboxEngine, _): return "No se pudo cambiar el motor del sandbox."
   case (.installSandbox, _):
     return "No se pudo instalar Apple container. Comprueba la conexión y vuelve a intentarlo."
   case (.sandbox, _): return "No se pudo revisar el sandbox. Vuelve a intentarlo."

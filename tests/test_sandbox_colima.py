@@ -558,6 +558,7 @@ class Selection(unittest.TestCase):
         unavailable = {"installed": False, "version": "", "usable": False, "imageReady": False}
         ready = {"installed": True, "version": "0.10.3", "usable": True, "imageReady": True}
         with mock.patch.dict(os.environ, {"MACGUARD_TEST_ROOT": ""}), \
+             mock.patch.object(sandbox_info, "preference", return_value=""), \
              mock.patch.object(sandbox_info, "_apple", return_value=unavailable), \
              mock.patch.object(sandbox_info, "_colima", return_value=ready), \
              mock.patch.object(sandbox_info, "_find", return_value=""), \
@@ -569,6 +570,33 @@ class Selection(unittest.TestCase):
         self.assertTrue(state["imageReady"])
         row = next(one for one in state["engines"] if one["id"] == "colima")
         self.assertEqual((row["installed"], row["usable"], row["imageReady"]), (True, True, True))
+
+    def test_window_state_respects_the_chosen_engine(self):
+        import sandbox_info
+        apple = {"installed": True, "version": "1.8.0", "usable": True, "imageReady": False}
+        colima = {"installed": True, "version": "0.10.3", "usable": True, "imageReady": True}
+        with mock.patch.dict(os.environ, {"MACGUARD_TEST_ROOT": ""}), \
+             mock.patch.object(sandbox_info, "preference", return_value="colima"), \
+             mock.patch.object(sandbox_info, "_apple", return_value=apple), \
+             mock.patch.object(sandbox_info, "_colima", return_value=colima), \
+             mock.patch.object(sandbox_info, "_find", return_value=""), \
+             mock.patch.object(sandbox_info.clone_guard, "enabled", return_value=False), \
+             mock.patch.object(sandbox_info.clone_guard, "owners", return_value=[]), \
+             mock.patch.object(sandbox_info.agent_hooks, "status", return_value=[]):
+            state = sandbox_info.state()
+        self.assertEqual(state["chosen"], "colima")
+        self.assertTrue(state["imageReady"])
+
+    def test_engine_preference_is_saved_only_for_known_engines(self):
+        import tempfile
+        import sandbox_info
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, {"HOME": folder}):
+            self.assertTrue(sandbox_info.set_preference("colima"))
+            self.assertEqual(sandbox_info.preference(), "colima")
+            self.assertTrue(sandbox_info.set_preference("appleContainer"))
+            self.assertEqual(sandbox_info.preference(), "appleContainer")
+            self.assertFalse(sandbox_info.set_preference("podman"))
+            self.assertEqual(sandbox_info.preference(), "appleContainer")
 
 
 if __name__ == "__main__":

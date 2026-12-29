@@ -1,9 +1,10 @@
 """El estado del sandbox para la ventana: qué motores hay y si la imagen está lista.
 
-Uso: sandbox_info.py state|prepare
+Uso: sandbox_info.py state|prepare|engine ID
 - state: un JSON con los motores, en el orden del diseño, y el elegido.
 - prepare: arma la imagen del sandbox si falta y devuelve el estado nuevo. Lo que avanza va por la
   salida de errores, para que la ventana lo pueda mostrar.
+- engine: elige appleContainer o colima para los próximos análisis y preparaciones.
 """
 import json
 import os
@@ -20,7 +21,33 @@ import colima  # noqa: E402
 from engine import Unusable  # noqa: E402
 
 ORDER = ("appleContainer", "colima", "podman")
+CHOOSABLE = ("appleContainer", "colima")
+ENGINE = "sandbox-engine"
 RESERVE_DIR = "mac-code-guard-sandbox"
+
+
+def preference():
+    """El motor que eligió la persona, si es uno de los que se pueden usar."""
+    try:
+        value = (clone_guard.store().read(ENGINE, 64) or "").strip()
+    except Exception:
+        return ""
+    return value if value in CHOOSABLE else ""
+
+
+def set_preference(name):
+    if name not in CHOOSABLE:
+        return False
+    try:
+        clone_guard.store().write(ENGINE, name + "\n")
+        return True
+    except Exception:
+        return False
+
+
+def _order():
+    pref = preference()
+    return ([pref] if pref else []) + [name for name in CHOOSABLE if name != pref]
 
 
 def _find(names):
@@ -68,12 +95,13 @@ def state():
     engines["podman"].update({"installed": bool(_find(["podman"]))})
     chosen = ""
     image_ready = False
-    if apple["usable"]:
-        chosen = "appleContainer"
-        image_ready = bool(apple["imageReady"])
-    elif colima_engine["usable"]:
-        chosen = "colima"
-        image_ready = bool(colima_engine["imageReady"])
+    usable = {"appleContainer": apple["usable"], "colima": colima_engine["usable"]}
+    ready = {"appleContainer": bool(apple["imageReady"]), "colima": bool(colima_engine["imageReady"])}
+    for name in _order():
+        if usable.get(name):
+            chosen = name
+            image_ready = ready[name]
+            break
     return {"v": 1, "engines": [engines[name] for name in ORDER], "chosen": chosen,
             "imageReady": image_ready,
             "clonePrompt": bool(clone_guard.enabled()), "owners": clone_guard.owners(),
@@ -83,20 +111,20 @@ def state():
 def _select():
     """El adaptador real del motor que se usaría, o None si no hay ninguno instalado y utilizable."""
     root = os.path.join(os.environ.get("TMPDIR", "/tmp"), RESERVE_DIR)
-    apple_cli = apple_container.CLI(apple_container.IMAGE)
-    apple = apple_container.AppleContainer(apple_cli, os.path.join(root, "machines"))
-    try:
-        apple.probe()
-        return apple
-    except Unusable:
-        pass
-    colima_cli = colima.CLI(apple_container.IMAGE)
-    fallback = colima.Colima(colima_cli, os.path.join(root, "colima-machines"))
-    try:
-        fallback.probe()
-        return fallback
-    except Unusable:
-        return None
+    def apple():
+        return apple_container.AppleContainer(
+            apple_container.CLI(apple_container.IMAGE), os.path.join(root, "machines"))
+    def colima_adapter():
+        return colima.Colima(colima.CLI(apple_container.IMAGE), os.path.join(root, "colima-machines"))
+    adapters = {"appleContainer": apple, "colima": colima_adapter}
+    for name in _order():
+        engine = adapters[name]()
+        try:
+            engine.probe()
+            return engine
+        except Unusable:
+            pass
+    return None
 
 
 def prepare():
@@ -126,7 +154,13 @@ def main(argv):
         result = prepare()
         sys.stdout.write(json.dumps(result) + "\n")
         return 0 if result["ok"] else 1
-    sys.stderr.write("Uso: sandbox_info.py state|prepare\n")
+    if mode == "engine" and len(argv) == 2:
+        if not set_preference(argv[1]):
+            sys.stderr.write("Uso: sandbox_info.py engine appleContainer|colima\n")
+            return 2
+        sys.stdout.write(json.dumps(state()) + "\n")
+        return 0
+    sys.stderr.write("Uso: sandbox_info.py state|prepare|engine ID\n")
     return 2
 
 

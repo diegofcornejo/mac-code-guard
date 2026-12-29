@@ -4477,6 +4477,9 @@ func testRepositories() {
   same(place.words(for: .sandbox), [python, "-I", "-B", place.code + "/repos/sandbox_info.py", "state"])
   same(place.words(for: .prepareSandbox), [python, "-I", "-B", place.code + "/repos/sandbox_info.py", "prepare"])
   same(place.words(for: .installSandbox), [python, "-I", "-B", place.code + "/repos/apple_installer.py", "install"])
+  same(place.words(for: .setSandboxEngine("colima")), [
+    python, "-I", "-B", place.code + "/repos/sandbox_info.py", "engine", "colima",
+  ])
   same(place.words(for: .analyzeRepo("github.com/a/b", true)), [
     python, "-I", "-B", place.code + "/repos/analyze.py", "github.com/a/b", "--install", "--json",
   ])
@@ -4521,6 +4524,7 @@ func testRepositories() {
   same(problem(.removeReport("r1"), Outcome(code: 1, output: "", error: "")), "No se pudo quitar el análisis.")
   same(problem(.updatePrepare("1.2.0"), Outcome(code: 1, output: "{\"ok\":false}", error: "")), nil)
   same(problem(.updateFinish("1.2.0"), Outcome(code: 1, output: "{\"ok\":false}", error: "")), nil)
+  same(problem(.setSandboxEngine("colima"), Outcome(code: 2, output: "", error: "")), "No se pudo cambiar el motor del sandbox.")
 }
 
 func testUpdateInstall() {

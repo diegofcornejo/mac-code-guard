@@ -116,6 +116,7 @@ final class Monitor: ObservableObject {
   @Published private(set) var sandboxProblem: String?
   @Published private(set) var sandboxInstalling = false
   @Published private(set) var sandboxInstallProblem: String?
+  @Published private(set) var sandboxEngineProblem: String?
   @Published private(set) var sandboxOffersClonePrompt = false
   @Published private(set) var agentProblem: String?
   /// Lo que dice «Recomendaciones» de cada navegador, y lo que va en lugar de las filas. Vacío hasta la primera lectura.
@@ -281,6 +282,15 @@ final class Monitor: ObservableObject {
       let outcome = run(place.words(for: .cloneRepo(address: address, branch: branch, commit: commit, parent: parent)),
                         environment: place.environment, limit: 900)
       DispatchQueue.main.async { then(outcome) }
+    }
+  }
+
+  /// El motor del sandbox para los próximos análisis y preparaciones.
+  func setSandboxEngine(_ engine: SandboxEngine) {
+    sandboxEngineProblem = nil
+    ask(.setSandboxEngine(engine.rawValue)) { [self] outcome in
+      if outcome.code != 0 { sandboxEngineProblem = problem(.setSandboxEngine(engine.rawValue), outcome) }
+      loadSandbox()
     }
   }
 
