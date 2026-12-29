@@ -1,10 +1,19 @@
 # Registro de cambios
 
+## 1.3.1 — 2026-12-29
+
+### Qué cambia para ti
+
+Corrige el aviso de la versión anterior, que mostraba marcas de código en el nombre del comando. mcg hace lo mismo que mac-code-guard y es más corto.
+
+### Detalles técnicos
+
+- Se quitaron los backticks de la sección «Qué cambia para ti» de 1.3.0.
 ## 1.3.0 — 2026-12-29
 
 ### Qué cambia para ti
 
-Ahora `mcg` hace lo mismo que `mac-code-guard` y es más corto de escribir. En cualquier Terminal nueva funciona igual que el comando completo.
+Ahora mcg hace lo mismo que mac-code-guard y es más corto de escribir. En cualquier Terminal nueva funciona igual que el comando completo.
 
 ### Detalles técnicos
 
