@@ -5,13 +5,14 @@ import Combine
 import Foundation
 
 enum Section: CaseIterable {
-  case overview, log, watch, recommendations, settings
+  case overview, log, watch, repositories, recommendations, settings
 
   var name: String {
     switch self {
     case .overview: return "Estado"
     case .log: return "Registro"
     case .watch: return "Qué vigila"
+    case .repositories: return "Repositorios"
     case .recommendations: return "Recomendaciones"
     case .settings: return "Ajustes"
     }
@@ -23,6 +24,7 @@ enum Section: CaseIterable {
     case .overview: return "shield"
     case .log: return "list.bullet"
     case .watch: return "eye"
+    case .repositories: return "shippingbox"
     case .recommendations: return "star"
     case .settings: return "slider.horizontal.3"
     }
@@ -45,7 +47,7 @@ func mark(of section: Section, _ open: OpenList, _ browsers: [BrowserState]) -> 
     return open.waiting.first.map { SectionMark(text: "\(count)", level: $0.event.level, spoken: "\(count) sin revisar") }
   case .recommendations:
     return hasBrowserWaiting(browsers, open) ? SectionMark(text: "!", level: .aviso, spoken: "hay algo por revisar") : nil
-  case .overview, .watch, .settings: return nil
+  case .overview, .watch, .repositories, .settings: return nil
   }
 }
 
@@ -59,6 +61,18 @@ enum WatchPart: CaseIterable {
     case .domains: return "Dominios"
     case .files: return "Archivos de inicio"
     case .projects: return "Proyectos"
+    }
+  }
+}
+
+/// Las partes de «Ajustes», cuando el sandbox está disponible.
+enum SettingsPart: CaseIterable {
+  case general, sandbox
+
+  var name: String {
+    switch self {
+    case .general: return "General"
+    case .sandbox: return "Sandbox"
     }
   }
 }
@@ -101,6 +115,7 @@ final class WindowChoice: ObservableObject {
     didSet { if section == .log && oldValue != .log { (log.filter, log.query) = (.all, "") } }
   }
   @Published var part = WatchPart.areas
+  @Published var settingsPart = SettingsPart.general
   @Published var showsTraces = false  // el detalle de «Rastros de malware»
   let log = LogChoice()
 

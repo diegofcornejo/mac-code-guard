@@ -57,9 +57,15 @@ struct MainView: View {
       }
     case .log: LogView(monitor: monitor, choice: choice.log, actions: log)
     case .watch: WatchView(monitor: monitor, choice: choice, actions: watch, projects: projects)
+    case .repositories:
+      RepositoriesView(
+        sandbox: monitor.sandbox,
+        openSandboxSettings: { (choice.settingsPart, choice.section) = (.sandbox, .settings) },
+        download: { downloadSandbox() },
+        find: { findSandbox() })
     case .recommendations: RecommendationsView(monitor: monitor, reminder: reminder)
     case .settings:
-      SettingsView(monitor: monitor, notifier: notifier, icon: icon, wait: wait, showIcon: showIcon, open: open)
+      SettingsView(monitor: monitor, choice: choice, notifier: notifier, icon: icon, wait: wait, showIcon: showIcon, open: open)
     }
   }
 }

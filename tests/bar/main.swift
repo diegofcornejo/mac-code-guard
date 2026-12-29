@@ -1921,7 +1921,8 @@ func testNewVersion() {
 // --- Las secciones ---
 
 func testClicks() {
-  same(Section.allCases.map(\.name), ["Estado", "Registro", "Qué vigila", "Recomendaciones", "Ajustes"])
+  same(Section.allCases.map(\.name), ["Estado", "Registro", "Qué vigila", "Repositorios", "Recomendaciones", "Ajustes"])
+  same(SettingsPart.allCases.map(\.name), ["General", "Sandbox"])
   same(WatchPart.allCases.map(\.name), ["Qué revisa", "Dominios", "Archivos de inicio", "Proyectos"])
   for symbol in Section.allCases.map(\.symbol) {
     same(NSImage(systemSymbolName: symbol, accessibilityDescription: nil) == nil, false, symbol)
@@ -2642,21 +2643,21 @@ func testSectionMarks() {
     return Section.allCases.map { mark(of: $0, open, browsers) }
   }
   let pill = SectionMark(text: "!", level: .aviso, spoken: "hay algo por revisar")
-  same(marks(openList(), [.good, .review(1)]), [nil, nil, nil, pill, nil])
-  same(marks(openList(), [.review(9), .review(3)]), [nil, nil, nil, pill, nil], "sin número")
-  same(marks(openList(), [.good, .accepted, .unknown, .uncovered]), [nil, nil, nil, nil, nil])
-  same(marks(openList(), []), [nil, nil, nil, nil, nil])
+  same(marks(openList(), [.good, .review(1)]), [nil, nil, nil, nil, pill, nil])
+  same(marks(openList(), [.review(9), .review(3)]), [nil, nil, nil, nil, pill, nil], "sin número")
+  same(marks(openList(), [.good, .accepted, .unknown, .uncovered]), [nil, nil, nil, nil, nil, nil])
+  same(marks(openList(), []), [nil, nil, nil, nil, nil, nil])
   // Algo sin revisar que no se sabe de qué navegador es, aunque ninguna fila lo diga.
   let lost = mode(1, "", ["detail": "Otra cosa."]), badge = SectionMark(text: "1", level: .aviso, spoken: "1 sin revisar")
-  same(marks(openList(lost), [.unknown]), [nil, badge, nil, pill, nil])
-  same(marks(openList(lost), []), [nil, badge, nil, pill, nil])
-  same(marks(openList((lost.0, lost.1.merging(isReviewed) { $1 })), [.unknown]), [nil, nil, nil, nil, nil])
+  same(marks(openList(lost), [.unknown]), [nil, badge, nil, nil, pill, nil])
+  same(marks(openList(lost), []), [nil, badge, nil, nil, pill, nil])
+  same(marks(openList((lost.0, lost.1.merging(isReviewed) { $1 })), [.unknown]), [nil, nil, nil, nil, nil, nil])
   for changes in [["section": 2], ["code": "blocked"]] as [[String: Any]] {
-    same(marks(openList((lost.0, lost.1.merging(changes) { $1 })), [.unknown]), [nil, badge, nil, nil, nil], "\(changes)")
+    same(marks(openList((lost.0, lost.1.merging(changes) { $1 })), [.unknown]), [nil, badge, nil, nil, nil, nil], "\(changes)")
   }
   // «Registro», como siempre: cuántos hay, con el color del más grave.
   same(marks(openList(mode(1), loose(2), mode(3, "Chrome", isReviewed)), []),
-    [nil, SectionMark(text: "2", level: .alerta, spoken: "2 sin revisar"), nil, nil, nil])
+    [nil, SectionMark(text: "2", level: .alerta, spoken: "2 sin revisar"), nil, nil, nil, nil])
 }
 
 /// Con la revisión y events.py de verdad, y un navegador inventado: los nombres, las claves y los textos son los mismos.

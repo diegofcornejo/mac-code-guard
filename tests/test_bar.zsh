@@ -17,7 +17,7 @@ WINDOW=$BUILT/window-tests
 
 ID=dev.maccodeguard.bar
 INSTALLED='/Library/Application Support/MacCodeGuard'
-PURE=("$REPO/app/bar/"{Model,LogRows,Overview,Sections,Recommendations,Browsers,Notices,Commands,WatchList,Monitor}.swift)
+PURE=("$REPO/app/bar/"{Model,LogRows,Overview,Sections,Recommendations,Browsers,Notices,Commands,WatchList,Monitor,Repositories}.swift)
 
 compile_for_real() {
   mkdir -p "$HOUSE" &&

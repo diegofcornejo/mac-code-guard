@@ -101,6 +101,8 @@ final class Monitor: ObservableObject {
   @Published private(set) var projects: [TrustedProject]?
   @Published private(set) var projectsProblem: String?
   @Published private(set) var firewall = Firewall.unknown
+  /// El estado del sandbox. Sin el motor conectado todavía, siempre es `.none`.
+  @Published private(set) var sandbox = SandboxState.none
   /// Lo que dice «Recomendaciones» de cada navegador, y lo que va en lugar de las filas. Vacío hasta la primera lectura.
   @Published private(set) var browsers: [BrowserState] = []
   @Published private(set) var browsersNote: String?

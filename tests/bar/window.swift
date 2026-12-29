@@ -742,7 +742,7 @@ func testBrowsers() {
   let times = spoken(stage.window.contentView).components(separatedBy: "Revisa 1 cosa").count - 1
   check(times == 1, "el estado de Chrome se lee \(times) veces")
   stage.pick(.settings)
-  check(wait { list() == "Estado; Registro, 1 sin revisar; Qué vigila; \(mark); Ajustes" }, "la lista dice: \(list())")
+  check(wait { list() == "Estado; Registro, 1 sin revisar; Qué vigila; Repositorios; \(mark); Ajustes" }, "la lista dice: \(list())")
   stage.pick(.recommendations)
   stage.keepOpen(1, reviewed: true, ["code": "developer_mode", "section": 12, "detail": "Chrome «Perfil 1» permite."])
   stage.read()
@@ -803,7 +803,8 @@ final class WaitStage {
       follow = then
     }
     window.contentView = NSHostingView(rootView: SettingsView(
-      monitor: monitor, notifier: Notifier(), icon: IconSwitch(isOn: true), wait: actions, showIcon: { _ in }, open: { _ in }))
+      monitor: monitor, choice: WindowChoice(), notifier: Notifier(), icon: IconSwitch(isOn: true), wait: actions,
+      showIcon: { _ in }, open: { _ in }))
     monitor.start()
   }
 

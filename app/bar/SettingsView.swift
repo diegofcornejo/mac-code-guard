@@ -51,6 +51,7 @@ final class WaitActions: ObservableObject {
 
 struct SettingsView: View {
   @ObservedObject var monitor: Monitor
+  @ObservedObject var choice: WindowChoice
   @ObservedObject var notifier: Notifier
   @ObservedObject var icon: IconSwitch
   @ObservedObject var wait: WaitActions
@@ -59,28 +60,85 @@ struct SettingsView: View {
 
   var body: some View {
     SectionPage {
-      SectionTitle(
-        title: "Ajustes", text: "Las protecciones no se apagan desde aquí: un malware podría usar el mismo botón.")
-    } rows: {
-      SwiftUI.Section {
-        Toggle(isOn: Binding(get: { icon.isOn }, set: showIcon)) {
-          RowText(
-            name: "Mostrar el ícono en la barra de menú",
-            detail: "Escondido, vuelve solo si hay una alerta o si la vigilancia se detiene.")
+      VStack(alignment: .leading, spacing: 14) {
+        SectionTitle(
+          title: "Ajustes",
+          text: choice.settingsPart == .general
+            ? "Las protecciones no se apagan desde aquí: un malware podría usar el mismo botón."
+            : "Una máquina virtual sin carpetas de tu Mac, que se borra al terminar.")
+        Picker("Partes de «Ajustes»", selection: $choice.settingsPart) {
+          ForEach(SettingsPart.allCases, id: \.self) { Text(verbatim: $0.name).tag($0) }
         }
-        .accessibilityLabel("Mostrar el ícono en la barra de menú")
+        .pickerStyle(.segmented).labelsHidden().fixedSize()
       }
-      SwiftUI.Section("Versiones nuevas de los paquetes") { waitRow }
-      SwiftUI.Section("Permisos de macOS") {
-        if let row = permissionRow(monitor.report.rows) { permission(row, .privacy) }
-        permission(notificationsRow(isAllowed: notifier.isAllowed), .notifications)
+    } rows: {
+      if choice.settingsPart == .general { general } else { sandbox }
+    }
+  }
+
+  // --- General ---
+
+  @ViewBuilder private var general: some View {
+    SwiftUI.Section {
+      Toggle(isOn: Binding(get: { icon.isOn }, set: showIcon)) {
+        RowText(
+          name: "Mostrar el ícono en la barra de menú",
+          detail: "Escondido, vuelve solo si hay una alerta o si la vigilancia se detiene.")
       }
-      SwiftUI.Section("Versión") { version }
-      SwiftUI.Section("Desinstalar") {
-        Text("Abre tu agente en la carpeta del repositorio y dile: «Desinstala mac-code-guard».")
-          .textSelection(.enabled)
+      .accessibilityLabel("Mostrar el ícono en la barra de menú")
+    }
+    SwiftUI.Section("Versiones nuevas de los paquetes") { waitRow }
+    SwiftUI.Section("Permisos de macOS") {
+      if let row = permissionRow(monitor.report.rows) { permission(row, .privacy) }
+      permission(notificationsRow(isAllowed: notifier.isAllowed), .notifications)
+    }
+    SwiftUI.Section("Versión") { version }
+    SwiftUI.Section("Desinstalar") {
+      Text("Abre tu agente en la carpeta del repositorio y dile: «Desinstala mac-code-guard».")
+        .textSelection(.enabled)
+    }
+  }
+
+  // --- Sandbox ---
+
+  @ViewBuilder private var sandbox: some View {
+    if monitor.sandbox.engine == nil { missingSandbox } else { installedSandbox }
+    SwiftUI.Section("Al clonar") { cloneRow }
+  }
+
+  private var missingSandbox: some View {
+    SwiftUI.Section {
+      HStack(spacing: 12) {
+        RowText(
+          name: "No hay ninguno instalado",
+          detail: "Apple container es gratis. macOS te pedirá la contraseña para instalarlo.")
+        Button("Descargar…", action: downloadSandbox).buttonStyle(.borderedProminent)
+      }
+      HStack(spacing: 12) {
+        RowText(
+          name: "¿Ya usas otro?",
+          detail: "También sirven Colima y Docker Sandboxes. Con Docker Desktop u OrbStack solo se lee el "
+            + "repositorio.")
+        Button("Buscar otra vez", action: findSandbox)
       }
     }
+  }
+
+  @ViewBuilder private var installedSandbox: some View {
+    // TODO: la lista de motores con el elegido, y cómo descargar o elegir otro (5.2), cuando el motor esté conectado.
+    EmptyView()
+  }
+
+  private var cloneRow: some View {
+    Toggle(isOn: .constant(false)) {
+      RowText(
+        name: "Preguntar antes de cada «git clone»",
+        detail: monitor.sandbox.engine == nil
+          ? "Necesita un sandbox. Se descarga en «Repositorios»."
+          : "En tu Terminal. Te deja analizarlo primero en el sandbox, clonarlo, confiar siempre en su dueño o cancelar.")
+    }
+    .disabled(monitor.sandbox.engine == nil)
+    .accessibilityLabel("Preguntar antes de cada git clone")
   }
 
   private var waitRow: some View {
