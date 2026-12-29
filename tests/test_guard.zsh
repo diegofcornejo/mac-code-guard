@@ -1102,6 +1102,7 @@ test_shell_file() {
   print -r -- 'print -r -- "$FOO|$HOME|$1|$2"' > "$folder/mac-code-guard.zsh"
   # Sin npm-guard no falla, y el comando corre sin las variables de la Terminal.
   [[ $(FOO=x /bin/zsh -fc 'source "$1" && mac-code-guard --check "a b"' - "$folder/shell.zsh" 2>&1) == "|$HOME|--check|a b" ]]
+  [[ $(FOO=x /bin/zsh -fc 'source "$1" && mcg --check "a b"' - "$folder/shell.zsh" 2>&1) == "|$HOME|--check|a b" ]]
   mkdir "$folder/npm-guard"
   print -r -- 'print cargado' > "$folder/npm-guard/npm-guard.zsh"
   [[ $(/bin/zsh -fc 'source "$1"' - "$folder/shell.zsh" 2>&1) == cargado ]]

@@ -1,5 +1,14 @@
 # Registro de cambios
 
+## 1.3.0 — 2026-12-29
+
+### Qué cambia para ti
+
+Ahora `mcg` hace lo mismo que `mac-code-guard` y es más corto de escribir. En cualquier Terminal nueva funciona igual que el comando completo.
+
+### Detalles técnicos
+
+- `shell.zsh` define también la función `mcg`, con el mismo entorno limpio y la misma ruta a `mac-code-guard.zsh`.
 ## 1.2.6 — 2026-12-29
 
 ### Qué cambia para ti

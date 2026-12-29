@@ -941,7 +941,7 @@ repositorio abre ni nombra se muestra como «Sin revisar» y tampoco cambia la c
 
 ## Comandos
 
-Funcionan en una Terminal nueva, con zsh. `mac-code-guard --help` los muestra todos.
+Funcionan en una Terminal nueva, con zsh. `mac-code-guard --help` los muestra todos. También puedes escribir `mcg` en lugar de `mac-code-guard`: es el mismo comando, más corto.
 
 | Comando | Qué hace | Código de salida |
 |---|---|---|

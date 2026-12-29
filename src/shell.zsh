@@ -8,10 +8,13 @@ MAC_CODE_GUARD=${${(%):-%x}:A:h}  # la carpeta de este archivo
 function {
   'emulate' -L zsh  # entre comillas: la persona puede tener un alias
   'setopt' no_aliases
-  functions[mac-code-guard]="if [[ -r $1 ]]; then "\
+  local name
+  for name in mac-code-guard mcg; do
+    functions[$name]="if [[ -r $1 ]]; then "\
 "/usr/bin/env -i HOME=\"\$HOME\" USER=\"\${USER-}\" TMPDIR=\"\${TMPDIR:-/tmp}\" LANG=es_ES.UTF-8 /bin/zsh -f $1 \"\$@\"; "\
 "else print -ru2 -- 'No se encontró mac-code-guard: se desinstaló o le falta una parte. Si lo quieres, vuelve a "\
 "instalarlo.'; return 5; fi"
+  done
 } "${(qq)MAC_CODE_GUARD}/mac-code-guard.zsh"
 
 if [[ -r $MAC_CODE_GUARD/npm-guard/npm-guard.zsh ]]; then
