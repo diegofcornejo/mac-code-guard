@@ -110,7 +110,10 @@ final class MainWindow: NSObject, NSWindowDelegate {
     ask(title, text, button: buttons.first, other: buttons.last ?? "Cancelar", in: front(choice.section), then: then)
   } restart: {
     DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-      if testRoot.isEmpty { NSApp.terminate(nil) }
+      guard testRoot.isEmpty else { return }
+      _ = run(["/bin/launchctl", "kickstart", "-k", "gui/\(getuid())/dev.maccodeguard.bar"],
+              environment: Place(testRoot: testRoot).environment, limit: 10)
+      NSApp.terminate(nil)
     }
   }
   private lazy var repositories = RepoActions(monitor)
