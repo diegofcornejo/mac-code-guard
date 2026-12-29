@@ -783,11 +783,12 @@ class VMTools:
         self._cli = cli
         self._machine = machine
         gateway = cli._gateway(machine)
-        self._env = []
+        self._env = ["-e", "HOME=/tmp", "-e", "npm_config_cache=/tmp/.npm",
+                     "-e", "XDG_CACHE_HOME=/tmp/.cache", "-e", "YARN_CACHE_FOLDER=/tmp/.yarn"]
         if gateway and cli._proxy_port:
             proxy = f"http://{gateway}:{cli._proxy_port}"
-            self._env = ["-e", f"http_proxy={proxy}", "-e", f"https_proxy={proxy}",
-                         "-e", f"HTTP_PROXY={proxy}", "-e", f"HTTPS_PROXY={proxy}"]
+            self._env += ["-e", f"http_proxy={proxy}", "-e", f"https_proxy={proxy}",
+                          "-e", f"HTTP_PROXY={proxy}", "-e", f"HTTPS_PROXY={proxy}"]
 
     def _run(self, args, timeout=180.0):
         return self._cli._cli("exec", "--user", "1000:1000", *self._env, self._machine, *args, timeout=timeout)
@@ -881,5 +882,34 @@ class VMTools:
         return Scan(path, scan_entries, expected, True)
 
     def resolve_copy(self, manager, data, run):
-        raise NotImplementedError("falta resolver package.json sin lista")
+        """Resuelve las dependencias de un package.json sin lista, en una carpeta nueva y sin scripts."""
+        from guest.packages import Scan
+        folder = "/tmp/mcg-resolve-" + os.urandom(8).hex()
+        payload = base64.b64encode(json.dumps(data).encode()).decode()
+        script = ("import base64, os, sys\n"
+                  "os.makedirs(sys.argv[2], exist_ok=True)\n"
+                  "open(sys.argv[2] + '/package.json', 'wb').write(base64.b64decode(sys.argv[1]))\n")
+        code, _, _ = self._run(["python3", "-I", "-B", "-c", script, payload, folder])
+        if code != 0:
+            raise ValueError("sin copia")
+        commands = {
+            "npm": "npm install --package-lock-only --ignore-scripts --no-audit --no-fund",
+            "pnpm": "pnpm install --lockfile-only --ignore-scripts",
+            "yarn": "yarn install --mode update-lockfile",
+            "bun": "bun install --lockfile-only --ignore-scripts",
+        }
+        command = commands.get(manager)
+        if command is None:
+            raise ValueError("sin gestor")
+        code, _, _ = self._run(["sh", "-c", f"cd '{folder}' && {command}"], timeout=300)
+        if code != 0:
+            raise ValueError("sin lista")
+        lockfile = {"npm": "package-lock.json", "pnpm": "pnpm-lock.yaml", "yarn": "yarn.lock",
+                    "bun": "bun.lock"}[manager]
+        code, _, _ = self._run(["sh", "-c", f"test -s '{folder}/{lockfile}'"])
+        if code != 0:
+            raise ValueError("sin lista")
+        scan = self.scan(folder, lockfile, run)
+        entries = tuple(one._replace(manifest="package.json") for one in scan.entries)
+        return Scan("package.json", entries, scan.expected, scan.complete)
 
