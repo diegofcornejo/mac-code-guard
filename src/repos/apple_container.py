@@ -790,8 +790,10 @@ class VMTools:
             self._env += ["-e", f"http_proxy={proxy}", "-e", f"https_proxy={proxy}",
                           "-e", f"HTTP_PROXY={proxy}", "-e", f"HTTPS_PROXY={proxy}"]
 
-    def _run(self, args, timeout=180.0):
-        return self._cli._cli("exec", "--user", "1000:1000", *self._env, self._machine, *args, timeout=timeout)
+    def _run(self, args, timeout=180.0, input=None):
+        extra = ["-i"] if input is not None else []
+        return self._cli._cli("exec", "--user", "1000:1000", *self._env, *extra, self._machine, *args,
+                              timeout=timeout, input=input)
 
     def paths(self, root, run):
         script = (
@@ -844,9 +846,11 @@ class VMTools:
 
     def scan(self, root, path, run):
         from guest.packages import Entry, GROUPS, JS, LISTS, Scan
+        # --offline: la extracción no consulta OSV (eso es collect). Sin la base local, osv-scanner
+        # sale con 127 igual que cuando encuentra vulnerabilidades (1): la salida JSON manda.
         code, out, _ = self._run([
-            "osv-scanner", "scan", "--format", "json", "--all-packages", "-L", root + "/" + path])
-        if code not in (0, 1):
+            "osv-scanner", "scan", "--offline", "--format", "json", "--all-packages", "-L", root + "/" + path])
+        if code not in (0, 1, 127):
             raise ValueError("sin escaneo")
         found = json.loads(out)
         results = found.get("results") if isinstance(found, dict) else None
@@ -913,3 +917,123 @@ class VMTools:
         entries = tuple(one._replace(manifest="package.json") for one in scan.entries)
         return Scan("package.json", entries, scan.expected, scan.complete)
 
+
+
+# --- Las respuestas de OSV, dentro de la VM ---
+
+OSV_QUERY = r"""
+import base64, json, os, re, subprocess, sys, tempfile
+from urllib.parse import quote
+
+request = json.loads(base64.b64decode(sys.stdin.buffer.read()).decode())
+TYPES = {"npm": "npm", "PyPI": "pypi", "Go": "golang", "crates.io": "cargo",
+         "Packagist": "composer", "RubyGems": "gem", "Maven": "maven", "NuGet": "nuget"}
+DAY = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}")
+
+components, keys = [], []
+for index, (ecosystem, name, version) in enumerate(request):
+    kind = TYPES.get(ecosystem)
+    if not kind or not isinstance(name, str) or not name or not isinstance(version, str) or not version:
+        keys.append("")
+        continue
+    if ecosystem == "Maven" and ":" in name:
+        group, _, artifact = name.partition(":")
+        path = quote(group, safe="") + "/" + quote(artifact, safe="")
+    elif ecosystem == "npm" and name.startswith("@"):
+        path = "%40" + quote(name[1:], safe="/")
+    else:
+        path = quote(name, safe="")
+    components.append({"bom-ref": "c" + str(index), "type": "library", "name": name, "version": version,
+                       "purl": "pkg:" + kind + "/" + path + "@" + quote(version, safe="")})
+    keys.append(json.dumps([ecosystem, name, version]))
+
+answers = {}
+if components:
+    folder = tempfile.mkdtemp(prefix="mcg-osv-")
+    sbom = os.path.join(folder, "sbom.cdx.json")
+    with open(sbom, "w") as stream:
+        json.dump({"bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1,
+                   "components": components}, stream)
+    done = subprocess.run(["osv-scanner", "scan", "--format", "json", "--all-packages", "--sbom", sbom],
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180)
+    found = None
+    if done.returncode in (0, 1):
+        try:
+            found = json.loads(done.stdout.decode("utf-8", "replace"))
+        except ValueError:
+            found = None
+    results = found.get("results") if isinstance(found, dict) else None
+    for result in results if isinstance(results, list) else ():
+        packages = result.get("packages") if isinstance(result, dict) else None
+        for one in packages if isinstance(packages, list) else ():
+            pkg = one.get("package") if isinstance(one, dict) else None
+            if not isinstance(pkg, dict):
+                continue
+            key = json.dumps([pkg.get("ecosystem"), pkg.get("name"), pkg.get("version")])
+            reports = []
+            for item in one.get("vulnerabilities") or ():
+                if not isinstance(item, dict) or not isinstance(item.get("id"), str):
+                    continue
+                identifier = item["id"]
+                aliases = item.get("aliases") or ()
+                malware = identifier.startswith("MAL-") or any(
+                    isinstance(alias, str) and alias.startswith("MAL-") for alias in aliases)
+                detail = item.get("database_specific")
+                severity = detail.get("severity") if isinstance(detail, dict) else None
+                severity = str(severity).upper() if severity is not None else ""
+                severity = {"MODERATE": "medium"}.get(severity, severity.lower())
+                if severity not in ("critical", "high", "medium", "low"):
+                    severity = "unknown"
+                published = item.get("published")
+                published = published[:10] if isinstance(published, str) and DAY.match(published) else ""
+                summary = item.get("summary")
+                reports.append([identifier, published, summary if isinstance(summary, str) else "",
+                                malware, severity])
+            answers[key] = {"complete": True, "reports": reports}
+
+output = []
+for key in keys:
+    one = answers.get(key) if key else None
+    output.append(one if one else {"complete": False, "reports": []})
+sys.stdout.write(json.dumps(output))
+"""
+
+
+class VMSources(VMTools):
+    """El `Sources` de advisories.py, dentro de la VM: osv-scanner por el proxy fijado."""
+
+    def osv(self, entries, run):
+        from datetime import date
+        from advisories import Advisory, Reply
+        request = [[entry.ecosystem, entry.name, entry.version] for entry in entries]
+        payload = base64.b64encode(json.dumps(request).encode())
+        left = max(1.0, min(run.deadline - time.monotonic(), 300.0))
+        code, out, _ = self._run(["python3", "-I", "-B", "-c", OSV_QUERY], timeout=left, input=payload)
+        if code != 0:
+            raise ValueError("sin respuestas de OSV")
+        try:
+            answers = json.loads(out)
+        except ValueError:
+            raise ValueError("sin respuestas de OSV") from None
+        if not isinstance(answers, list) or len(answers) != len(entries):
+            raise ValueError("sin respuestas de OSV")
+        for entry, answer in zip(entries, answers):
+            complete = False
+            reports = []
+            if isinstance(answer, dict) and answer.get("complete") is True:
+                complete = True
+                rows = answer.get("reports")
+                if not isinstance(rows, list):
+                    complete = False
+                    rows = []
+                for one in rows:
+                    try:
+                        identifier, published, summary, malware, severity = one
+                        if (type(identifier) is not str or type(summary) is not str
+                                or type(malware) is not bool or type(severity) is not str):
+                            raise ValueError
+                        reports.append(Advisory(identifier, date.fromisoformat(published), summary,
+                                                malware, severity))
+                    except (ValueError, TypeError):
+                        complete = False
+            yield Reply(entry, tuple(reports), complete)
