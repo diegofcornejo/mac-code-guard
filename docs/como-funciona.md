@@ -89,7 +89,7 @@ La ventana de una alerta sale sola y queda encima de todo hasta que la cierras. 
 
 ### La ventana
 
-Tiene cinco secciones, en la lista de la izquierda. Con el teclado, ⌘1 abre la primera y ⌘5 la última, y ⌘W cierra la ventana.
+Tiene seis secciones, en la lista de la izquierda. Con el teclado, ⌘1 abre la primera y ⌘6 la última, y ⌘W cierra la ventana.
 Al cerrarla, la vigilancia y el ícono siguen.
 
 | Sección | Qué tiene |
@@ -97,15 +97,18 @@ Al cerrarla, la vigilancia y el ícono siguen.
 | **Estado** | Cómo está la Mac, qué hacer primero si hace falta algo, lo que está sin revisar y [lo que te está cuidando](#lo-que-te-está-cuidando) |
 | **Registro** | Una fila por cada alerta o aviso, con lo más nuevo arriba. Debajo del título dice si ya no se ve, desde cuándo y cuánto duró, y el detalle cuenta su historia. Si vuelve a salir después de terminar, es otra fila. Puedes filtrar, buscar, exportar y borrar. Elige una fila para ver el detalle y «Qué hacer», y para marcarla como revisada. El número de al lado es cuánto hay sin revisar |
 | **Qué vigila** | Qué se revisa y cada cuánto, los dominios bloqueados, los archivos de inicio y [los proyectos en que confías](#los-proyectos-en-que-confías). Aquí cambias [tu lista](#tu-lista) |
+| **Repositorios** | [Analizar un repositorio antes de clonarlo](#analizar-un-repositorio-antes-de-clonarlo), ver el resultado y los análisis anteriores |
 | **Recomendaciones** | Lo que conviene hacer además de tener mac-code-guard: [LuLu](#la-recomendación-de-lulu) y [cómo está cada navegador](#tus-navegadores) |
-| **Ajustes** | Mostrar u ocultar el ícono, [cuántos días esperar](#elegir-cuántos-días-esperar) antes de instalar una versión nueva, los permisos de macOS, la versión y el commit que tienes instalados, y cómo desinstalar |
+| **Ajustes** | Mostrar u ocultar el ícono, [cuántos días esperar](#elegir-cuántos-días-esperar) antes de instalar una versión nueva, los permisos de macOS, el sandbox y la pregunta al clonar, la versión y el commit que tienes instalados, y cómo desinstalar |
 
 **Ningún botón apaga una protección,** porque un malware podría usar el mismo botón. Con
 [tu contraseña](#cuándo-te-pide-la-contraseña) puedes quitar lo que tú agregaste a tu lista y elegir cuántos días esperar,
 que nunca son cero. Quitar un proyecto de los que confías no la pide: solo hace que npm-guard pregunte otra vez.
 
-**La app no se conecta a internet.** «Ver en GitHub», «Abrir en GitHub» y «Qué cambió» abren tu navegador, y solo en la página
-del proyecto. Si hay una versión nueva, «Qué cambió» la muestra en «Registro». «Abrir la página oficial» abre la de LuLu.
+**La ventana no abre páginas web por su cuenta.** «Ver en GitHub», «Abrir en GitHub» y «Qué cambió» abren tu navegador, y
+solo en la página del proyecto. Si hay una versión nueva, «Qué cambió» la muestra en «Registro». «Abrir la página oficial»
+abre la de LuLu. Para analizar un repositorio o descargar Apple container, la ventana pide a los programas del sandbox que
+salgan a internet; [ahí está lo que se envía](#analizar-un-repositorio-antes-de-clonarlo).
 
 ### Lo que te está cuidando
 
@@ -1083,6 +1086,10 @@ Se arregla repitiendo la instalación desde el clon, sin desinstalar: pasos 1 a 
 | Lo que cuenta cada reporte de malware que encontró, hasta 8 | OSV | Solo cuando encuentra malware. Va el número del reporte, no el nombre del paquete |
 | Cada paquete que yarn 1 necesita, también las dependencias | El registro público de npm, a través del filtro | Mientras corre yarn 1 en una Terminal con npm-guard. Son los mismos que yarn pediría sin el filtro |
 | Los nombres y versiones de los paquetes de un repositorio que analizas, y el dominio principal | OSV y el registro de ese dominio | Cuando analizas un repositorio |
+| El repositorio que analizas, y las dependencias si pides instalarlas | Su servidor y el de cada paquete, por tu conexión; el servidor ve tu dirección | Cuando analizas un repositorio |
+| Lo que trae la receta del sandbox y su imagen base | Debian, python.org, nodejs.org, registry.npmjs.org, github.com y docker.io | La primera vez que se prepara la imagen del sandbox |
+| El instalador de Apple container, cuando lo pides desde Ajustes | github.com | Al pulsar «Descargar…» |
+| La imagen de la máquina virtual de Colima, si no está en caché | Su origen público | La primera vez que Colima crea una máquina |
 | Qué piden los paquetes que tú permitiste, como `esbuild` | El registro de npm | Cuando instalas un proyecto, si no lo sabe ya |
 | Lo que publican los paquetes permitidos que tienen scripts, y lo que usan, para compararlos y correr esa copia | El registro público de npm | Con yarn 1, después de instalar en una Terminal con npm-guard |
 
