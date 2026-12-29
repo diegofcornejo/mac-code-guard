@@ -1,5 +1,14 @@
 # Registro de cambios
 
+## 1.2.6 — 2026-12-29
+
+### Qué cambia para ti
+
+Corrige el reinicio de la ventana después de una actualización: ahora el ícono se reinicia con launchd para mostrar enseguida la versión nueva.
+
+### Detalles técnicos
+
+- `MainWindow` usa `launchctl kickstart -k` sobre `dev.maccodeguard.bar` en vez de depender solo de `NSApp.terminate`.
 ## 1.2.5 — 2026-12-29
 
 ### Qué cambia para ti
