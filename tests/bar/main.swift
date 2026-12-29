@@ -4507,7 +4507,7 @@ func testRepositories() {
   same(place.words(for: .setAgent("claude", false)), [
     python, "-I", "-B", place.code + "/repos/clone_guard.py", "agent-disable", "claude",
   ])
-  same(problem(.prepareSandbox, Outcome(code: 1, output: "", error: "x")), "No se pudo preparar la imagen del sandbox. Comprueba que Apple container funcione.")
+  same(problem(.prepareSandbox, Outcome(code: 1, output: "", error: "x")), "No se pudo preparar la imagen del sandbox. Comprueba que el motor funcione.")
   same(problem(.analyzeRepo("github.com/a/b", false), Outcome(code: 3, output: "", error: "No hay un motor.")), "No hay un motor.")
   same(problem(.analyzeRepo("github.com/a/b", false), Outcome(code: 2, output: "{}", error: "")), nil)
   same(problem(.cloneRepo(address: "https://github.com/a/b", branch: "main", commit: "abc", parent: "/tmp"),

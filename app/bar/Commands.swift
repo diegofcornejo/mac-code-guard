@@ -276,7 +276,7 @@ func problem(_ order: Order, _ outcome: Outcome) -> String? {
   case (.updateWait, 1) where !said.isEmpty:  // una línea por archivo, con lo que hay que poner a mano
     return said.split(separator: "\n").map { oneLine(String($0), 600) }.filter { !$0.isEmpty }.prefix(8)
       .joined(separator: "\n")
-  case (.prepareSandbox, _): return "No se pudo preparar la imagen del sandbox. Comprueba que Apple container funcione."
+  case (.prepareSandbox, _): return "No se pudo preparar la imagen del sandbox. Comprueba que el motor funcione."
   case (.installSandbox, _):
     return "No se pudo instalar Apple container. Comprueba la conexión y vuelve a intentarlo."
   case (.sandbox, _): return "No se pudo revisar el sandbox. Vuelve a intentarlo."

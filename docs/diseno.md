@@ -252,20 +252,27 @@ borra al terminar, sin que nada del repositorio corra nunca en la Mac. Esa máqu
 persona: el guard lo comprueba desde dentro, con un contenedor vacío, antes de descargar nada, y si no lo demuestra, no
 descarga.
 
+El primer motor es Apple `container`: cada contenedor es su propia microVM, con una red interna propia y el cortafuegos
+dentro de la VM. Si no está o no se puede usar, sigue **Colima**: el guard crea su propio perfil privado con el runtime
+**containerd** (`--runtime containerd`, sin activar el contexto de Docker, sin tocar `~/.ssh/config`, sin carpetas de la
+Mac, sin agente de ssh y sin reenviar puertos). El perfil y el runtime de la persona —aunque su Colima use el runtime
+`docker`— no se tocan: el guard nunca usa su perfil `default` y no necesita soportar otros runtimes de Colima.
+
 Con Colima la red se cierra con un **cortafuegos dentro de la máquina virtual**, fuera del contenedor, que niega todo por
 defecto y solo deja pasar al proxy del guard (una sola salida a internet, por los puertos 80 y 443, con la dirección que
 el guard ya comprobó). El código del repositorio corre con un usuario sin privilegios, sin capacidades y sin poder
-elevarlos, así que no puede quitar ese cortafuegos. La comprobación se repite entera en cada análisis: si la configuración
-del motor cambia, se vuelve a verificar antes de exponer ningún dato.
+elevarlos, así que no puede quitar ese cortafuegos. La imagen del sandbox se arma una vez desde la receta del guard; con
+Colima se guarda una copia privada en la Mac y se carga en el containerd de cada perfil nuevo. La comprobación se repite
+entera en cada análisis: si la configuración del motor cambia, se vuelve a verificar antes de exponer ningún dato.
 
 ## Límites conocidos
 
-- **Controlar la máquina virtual permitiría quitar el cortafuegos del sandbox.** La red se cierra desde dentro de la VM,
-  porque con Colima no hay una salida cerrada desde fuera como pide el diseño; es más débil. Si un programa se escapa del
-  contenedor y toma el control de la VM, puede quitar la regla y llegar a los servicios locales de la Mac. Escapar de la VM
-  es mucho más difícil que lo que hace esta campaña, pero es un límite conocido, no una garantía: el análisis nunca dice
-  que un repositorio «es seguro». El resto de la lectura de código y la instalación vigilada protegen lo que este límite
-  no alcanza a cubrir.
+- **Controlar la máquina virtual permitiría quitar el cortafuegos del sandbox.** La red se cierra desde dentro de la VM
+  (en Apple container, la microVM de cada contenedor; en Colima, la VM del perfil), porque ninguna de las dos ofrece una
+  salida cerrada desde fuera como pide el diseño; es más débil. Si un programa se escapa del contenedor y toma el control
+  de la VM, puede quitar la regla y llegar a los servicios locales de la Mac. Escapar de la VM es mucho más difícil que lo
+  que hace esta campaña, pero es un límite conocido, no una garantía: el análisis nunca dice que un repositorio «es
+  seguro». El resto de la lectura de código y la instalación vigilada protegen lo que este límite no alcanza a cubrir.
 - **Los datos y la vigilancia que corre son de la persona.** Un malware hecho contra mac-code-guard podría, sin la contraseña,
   marcar su propia alerta como revisada, o detener la vigilancia y el ícono. Si solo se detiene la vigilancia, el ícono lo
   dice. La línea base es distinta: con ella se puede esconder que algo es nuevo, pero no una señal conocida del malware.

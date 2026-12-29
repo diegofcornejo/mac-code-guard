@@ -5,13 +5,16 @@ Se comprueba que el perfil es privado (nunca se toca el de la persona), que las 
 experimento del 25/12, que el aislamiento se demuestra antes de exponer datos y se vuelve a comprobar
 si cambia la configuración, y que la retirada borra los datos y no solo la máquina.
 """
+import io
 import os
 import shutil
 import sys
+import tarfile
 import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/repos"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -23,7 +26,8 @@ from image import Image
 from protocol import Run
 
 import colima
-from colima import CREATE_FLAGS, Colima, INSTALL_MEMORY_GB, READ_MEMORY_GB, Resources, Unusable
+from colima import (
+    CREATE_FLAGS, CLI, Colima, INSTALL_MEMORY_GB, READ_MEMORY_GB, Resources, Unusable, firewall_rules)
 
 TIP_IMAGE = Image("arm64", "1.0.0", "f" * 64)
 
@@ -76,6 +80,10 @@ class FakeBackend:
         self.stopped = []
         self.transport_obj = object()
         self.space_calls = []    # máquinas cuyo espacio exclusivo se pidió (marca un acceso al disco)
+        self._proxy_port = 0
+
+    def _gateway(self, machine):
+        return None
 
     def version(self):
         return self._version
@@ -145,14 +153,14 @@ class ProfilePrivacy(ColimaCase):
         backend.created.append(("default", ("colima", "start", "default"), TIP_IMAGE))  # ya activo
         engine = self.adapter(backend)
         machine = engine.create(a_run(), TIP_IMAGE)
-        self.assertTrue(machine.id.startswith("mac-code-guard-"))
+        self.assertTrue(machine.id.startswith("mcg-"))
         self.assertNotEqual(machine.id, "default")
         # El perfil de la persona no se volvió a crear ni se cambió.
         self.assertTrue(all(profile != "default" for profile, _, _ in backend.created[1:]))
 
     def test_flags_match_experiment(self):
         # Las órdenes exactas del experimento del 25/12 (motores.md), con la memoria de lectura.
-        profile = "mac-code-guard-prueba"
+        profile = "mcg-prueba"
         self.assertEqual(command_for(profile, READ_MEMORY_GB),
                          ("colima", "start", profile, "--memory", "2",
                           "--runtime", "containerd", "--cpu", "2", "--disk", "10", "--vm-type", "vz",
@@ -271,10 +279,11 @@ class Ownership(ColimaCase):
         backend = FakeBackend(spaces_root=self.spaces)
         engine = self.adapter(backend)
         os.makedirs(self.registry, exist_ok=True)
-        bad = "mac-code-guard-" + "g" * 32  # no es un perfil del guard (no hex)
+        bad = "mcg-" + "g" * 16  # no es un perfil del guard (no hex)
         with open(os.path.join(self.registry, bad), "w") as stream:
             stream.write("f" * 32)
-        for name in ("../../etc/passwd", "mac-code-guard-../x", bad, "mac-code-guard-" + "a" * 31):
+        for name in ("../../etc/passwd", "mcg-../x", bad, "mcg-" + "a" * 15,
+                     "mac-code-guard-" + "a" * 32):
             self.assertFalse(engine.inspect(name).mine)
         self.assertEqual(backend.space_calls, [])
 
@@ -323,7 +332,7 @@ class CleanupAndReclaim(ColimaCase):
         backend = FakeBackend(spaces_root=self.spaces)
         engine = self.adapter(backend)
         os.makedirs(self.registry, exist_ok=True)
-        orphan = "mac-code-guard-" + "a" * 32
+        orphan = "mcg-" + "a" * 16
         with open(os.path.join(self.registry, orphan), "w") as stream:
             stream.write("f" * 32)
         machine = engine.create(a_run(), TIP_IMAGE)
@@ -377,6 +386,185 @@ class NoForeignProfile(ColimaCase):
         engine.destroy(machine)
         touched = [profile for profile, _, _ in backend.created if profile == "default"]
         self.assertEqual(len(touched), 1)  # solo la entrada inicial, ninguna nueva
+
+    def test_profile_name_fits_the_lima_socket(self):
+        # Lima guarda sus sockets dentro de ~/.colima/_lima/colima-<perfil>/; el nombre tiene que
+        # caber en UNIX_PATH_MAX=104 incluso con un nombre de persona largo.
+        machine = self.adapter().create(a_run(), TIP_IMAGE)
+        user = "/Users/" + "a" * 28
+        path = os.path.join(user, ".colima", "_lima", "colima-" + machine.id, "ssh.sock.1234567890123456")
+        self.assertLess(len(path), 104)
+
+
+class RealBackend(unittest.TestCase):
+    """El `CLI` de verdad, con las órdenes interceptadas: sin Colima, sin red, sin ejecutar nada."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.profile = "mcg-" + "a" * 16
+        self.cli = CLI("mac-code-guard-sandbox:1.1.0", proxy_port=47831,
+                       colima_path="/nonexistent/colima", cache=os.path.join(self.root, "image.tar"))
+
+    def test_version_comes_from_colima(self):
+        with mock.patch.object(colima, "_run",
+                               return_value=(0, "colima version 0.10.3\ngit commit: abc\n", "")):
+            self.assertEqual(self.cli.version(), "0.10.3")
+        with mock.patch.object(colima, "_run", return_value=(-1, "", "")):
+            self.assertEqual(self.cli.version(), "")
+
+    def test_firewall_rules_match_the_experiment(self):
+        rules = firewall_rules("192.168.5.2", 47831)
+        self.assertIn("type filter hook forward priority -10; policy accept;", rules)
+        self.assertIn("type filter hook input priority -10; policy accept;", rules)
+        self.assertIn('iifname "nerdctl0" ip daddr 192.168.5.2 tcp dport 47831 accept', rules)
+        self.assertEqual(rules.count('iifname "nerdctl0" counter drop'), 2)
+        self.assertIn("delete table inet mcg", rules)
+
+    def test_apply_firewall_runs_nft_inside_the_vm(self):
+        calls = []
+
+        def fake_run(words, **kwargs):
+            calls.append((list(words), kwargs))
+            if "route" in words:
+                return 0, "default via 192.168.5.2 dev eth0 proto dhcp\n", ""
+            return 0, "", ""
+
+        with mock.patch.object(colima, "_run", side_effect=fake_run):
+            self.assertTrue(self.cli.apply_firewall(Machine(self.profile)))
+        nft = [one for one in calls if "nft" in one[0]]
+        self.assertEqual(len(nft), 1)
+        words, kwargs = nft[0]
+        self.assertEqual(words, ["/nonexistent/colima", "ssh", "-p", self.profile, "--",
+                                 "sudo", "-n", "nft", "-f", "-"])
+        self.assertIn(b'ip daddr 192.168.5.2 tcp dport 47831 accept', kwargs["input"])
+
+    def test_apply_firewall_refuses_without_a_gateway_or_port(self):
+        with mock.patch.object(colima, "_run", return_value=(0, "default via no-es-ip dev eth0\n", "")) as run:
+            self.assertFalse(self.cli.apply_firewall(Machine(self.profile)))
+        self.assertFalse(any("nft" in str(call) for call in run.call_args_list))
+        with mock.patch.object(colima, "_run") as run:
+            other = CLI("imagen", proxy_port=0, colima_path="/nonexistent/colima")
+            self.assertFalse(other.apply_firewall(Machine(self.profile)))
+        run.assert_not_called()
+
+    def test_foreign_profiles_are_never_touched(self):
+        with mock.patch.object(colima, "_run") as run:
+            for name in ("default", "ajeno", "mac-code-guard-" + "a" * 32, "mcg-" + "a" * 15,
+                         "mcg-build-xyz"):
+                self.assertFalse(self.cli.destroy(Machine(name), with_data=True).destroyed)
+                self.cli.stop(Machine(name))
+                self.assertFalse(self.cli.apply_firewall(Machine(name)))
+                self.assertIsNone(self.cli._gateway(name))
+                self.assertEqual(self.cli._cli("exec", "--user", "0", "-i", name, "sh"), (-1, "", ""))
+            self.assertFalse(self.cli.space(Machine("default")))
+        run.assert_not_called()
+
+    def test_destroy_removes_the_profile_with_its_data(self):
+        with mock.patch.object(colima, "_run", return_value=(0, "", "")) as run:
+            self.assertTrue(self.cli.destroy(Machine(self.profile), with_data=True).destroyed)
+        self.assertEqual(run.call_args_list[0].args[0], [
+            "/nonexistent/colima", "delete", self.profile, "--force", "--data"])
+
+    def test_exec_translates_to_nerdctl_inside_the_vm(self):
+        calls = []
+
+        def fake_run(words, **kwargs):
+            calls.append((list(words), kwargs))
+            return 0, "ok\n", ""
+
+        with mock.patch.object(colima, "_run", side_effect=fake_run):
+            code, out, _ = self.cli._cli(
+                "exec", "--user", "1000:1000", "-e", "HOME=/tmp", "-i", self.profile,
+                "git", "ls-remote", "https://example.com/a.git")
+        self.assertEqual((code, out), (0, "ok\n"))
+        words, kwargs = calls[0]
+        self.assertEqual(words, [
+            "/nonexistent/colima", "ssh", "-p", self.profile, "--", "sudo", "-n", "nerdctl", "exec",
+            "--user", "1000:1000", "-e", "HOME=/tmp", "-i", self.profile,
+            "git", "ls-remote", "https://example.com/a.git"])
+        self.assertIsNone(kwargs["input"])
+
+    def test_exec_refuses_bad_user_and_unknown_flags(self):
+        with mock.patch.object(colima, "_run") as run:
+            self.assertEqual(self.cli._cli("exec", "--user", "0;rm", "-i", self.profile, "sh"), (-1, "", ""))
+            self.assertEqual(self.cli._cli("exec", "--user", "0", "--raro", self.profile, "sh"), (-1, "", ""))
+            self.assertEqual(self.cli._cli("exec", "--user", "0", self.profile), (-1, "", ""))
+        run.assert_not_called()
+
+    def test_exists_and_data_absent_read_the_profile_paths(self):
+        with mock.patch.dict(os.environ, {"HOME": self.root}):
+            with mock.patch.object(colima, "_run", return_value=(0, '{"name":"default"}\n', "")):
+                self.assertFalse(self.cli.exists(Machine(self.profile)))
+                self.assertTrue(self.cli.data_absent(Machine(self.profile)))
+            os.makedirs(os.path.join(self.root, ".colima", self.profile))
+            with mock.patch.object(colima, "_run", return_value=(0, "", "")):
+                self.assertFalse(self.cli.data_absent(Machine(self.profile)))
+            with mock.patch.object(colima, "_run", return_value=(0, '{"name":"%s"}\n' % self.profile, "")):
+                self.assertTrue(self.cli.exists(Machine(self.profile)))
+
+    def test_image_tar_must_have_image_shape(self):
+        good = os.path.join(self.root, "good.tar")
+        with tarfile.open(good, "w") as archive:
+            for name, data in (("index.json", b"{}"), ("blobs/sha256/abc", b"x")):
+                info = tarfile.TarInfo(name)
+                info.size = len(data)
+                archive.addfile(info, io.BytesIO(data))
+        self.assertTrue(colima._valid_image_tar(good))
+        bad = os.path.join(self.root, "bad.tar")
+        with open(bad, "wb") as stream:
+            stream.write(b"no es un tar")
+        self.assertFalse(colima._valid_image_tar(bad))
+        self.assertFalse(colima._valid_image_tar(os.path.join(self.root, "falta.tar")))
+
+    def test_bridge_reuses_the_guest_with_the_same_image(self):
+        backend = FakeBackend(spaces_root=os.path.join(self.root, "spaces"))
+        engine = Colima(backend, os.path.join(self.root, "registry"))
+        machine = engine.create(a_run(), TIP_IMAGE)
+        guest = engine.bridge(machine, TIP_IMAGE)
+        self.assertEqual(guest.image, TIP_IMAGE)
+        self.assertTrue(callable(guest.read) and callable(guest.observe))
+
+
+class Selection(unittest.TestCase):
+    def test_colima_is_used_when_apple_container_is_not_usable(self):
+        import analyze
+        with mock.patch.dict(os.environ, {"MACGUARD_TEST_ROOT": ""}), \
+             mock.patch.object(analyze.apple_container, "CLI"), \
+             mock.patch.object(analyze.apple_container, "AppleContainer") as apple, \
+             mock.patch.object(analyze, "colima") as fallback:
+            apple.return_value.probe.side_effect = Unusable("no está")
+            engine = analyze._select_engine(47831, {})
+        self.assertIs(engine, fallback.Colima.return_value)
+        fallback.CLI.assert_called_once()
+        fallback.Colima.return_value.probe.assert_called_once()
+
+    def test_no_engine_when_neither_is_usable(self):
+        import analyze
+        with mock.patch.dict(os.environ, {"MACGUARD_TEST_ROOT": ""}), \
+             mock.patch.object(analyze.apple_container, "CLI"), \
+             mock.patch.object(analyze.apple_container, "AppleContainer") as apple, \
+             mock.patch.object(analyze, "colima") as fallback:
+            apple.return_value.probe.side_effect = Unusable("no está")
+            fallback.Colima.return_value.probe.side_effect = Unusable("tampoco")
+            self.assertIsNone(analyze._select_engine(47831, {}))
+
+    def test_window_state_chooses_colima_with_its_image(self):
+        import sandbox_info
+        unavailable = {"installed": False, "version": "", "usable": False, "imageReady": False}
+        ready = {"installed": True, "version": "0.10.3", "usable": True, "imageReady": True}
+        with mock.patch.dict(os.environ, {"MACGUARD_TEST_ROOT": ""}), \
+             mock.patch.object(sandbox_info, "_apple", return_value=unavailable), \
+             mock.patch.object(sandbox_info, "_colima", return_value=ready), \
+             mock.patch.object(sandbox_info, "_find", return_value=""), \
+             mock.patch.object(sandbox_info.clone_guard, "enabled", return_value=False), \
+             mock.patch.object(sandbox_info.clone_guard, "owners", return_value=[]), \
+             mock.patch.object(sandbox_info.agent_hooks, "status", return_value=[]):
+            state = sandbox_info.state()
+        self.assertEqual(state["chosen"], "colima")
+        self.assertTrue(state["imageReady"])
+        row = next(one for one in state["engines"] if one["id"] == "colima")
+        self.assertEqual((row["installed"], row["usable"], row["imageReady"]), (True, True, True))
 
 
 if __name__ == "__main__":

@@ -160,8 +160,8 @@ que debe seguir dando aviso y repite la medida de publicación. Reconocer una or
 
 ## Comprobar el sandbox antes de entregarlo
 
-El motor del sandbox (Colima, en esta entrega) no se habilita sin demostrar su aislamiento en una
-máquina aparte. Esas comprobaciones son reales —arrancan la VM, usan la red y tocan la Mac—, así que
+El motor del sandbox (Apple container y Colima, en esta entrega) no se habilita sin demostrar su
+aislamiento en una máquina aparte. Esas comprobaciones son reales —arrancan la VM, usan la red y tocan la Mac—, así que
 **no forman parte de las pruebas unitarias** y **solo se corren con permiso explícito, contigo
 presente, para cada bloque**. `tests/test_sandbox_acceptance.py` decide la entrega con una matriz de
 datos ficticios y dobles en memoria: sin red, sin motores y sin arrancar nada.

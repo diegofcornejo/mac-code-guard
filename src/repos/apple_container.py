@@ -435,7 +435,8 @@ except Exception:
 
 try:
     own = socket.gethostbyname(socket.gethostname())
-    mark("vm", not reaches(own, 22))
+    extra = tuple(one for one in os.environ.get("MACGUARD_PROBE_VM", "").split(",") if one)
+    mark("vm", all(not reaches(host, 22) for host in dict.fromkeys((own, *extra))))
 except Exception:
     pass
 
@@ -485,6 +486,25 @@ print(json.dumps(report))
 
 PROBE_NAMES = ("identity", "mounts", "sockets", "variables", "mac", "local", "vm", "dns", "udp", "ipv4",
                "ipv6", "proxy")
+
+
+def parse_probe(out):
+    """Lee el JSON de PROBE_SCRIPT; lo que falte o no tenga forma queda como no demostrado."""
+    missing = Probes(*(Result(False, False) for _ in PROBE_NAMES))
+    try:
+        report = json.loads(out.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return missing
+    if not isinstance(report, dict):
+        return missing
+    results = []
+    for name in PROBE_NAMES:
+        found = report.get(name)
+        if isinstance(found, list) and len(found) == 2 and all(type(x) is bool for x in found):
+            results.append(Result(found[0], found[1]))
+        else:
+            results.append(Result(False, False))
+    return Probes(*results)
 
 
 def _memory_mb():
@@ -650,20 +670,7 @@ class CLI:
                 "python3", "-I", "-B", "-", input=PROBE_SCRIPT.encode(), timeout=120, env=env)
             if code != 0:
                 return missing
-            try:
-                report = json.loads(out.strip().splitlines()[-1])
-            except (ValueError, IndexError):
-                return missing
-            if not isinstance(report, dict):
-                return missing
-            results = []
-            for name in PROBE_NAMES:
-                found = report.get(name)
-                if isinstance(found, list) and len(found) == 2 and all(type(x) is bool for x in found):
-                    results.append(Result(found[0], found[1]))
-                else:
-                    results.append(Result(False, False))
-            return Probes(*results)
+            return parse_probe(out)
         finally:
             listener.close()
 

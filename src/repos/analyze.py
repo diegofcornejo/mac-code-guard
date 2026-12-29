@@ -31,6 +31,7 @@ SRC = os.path.dirname(HERE)
 sys.path[:0] = [HERE, os.path.join(SRC, "lib"), os.path.join(SRC, "npm-guard")]
 
 import apple_container
+import colima
 import proxy
 import proxy_server
 from address import Address, Refused, SITES, understand
@@ -108,7 +109,7 @@ def _main(argv: Sequence[str], services: Services) -> int:
     prepare = getattr(services.engine, "prepare", None)
     if callable(prepare):
         if prepare(_err) is not True:
-            return _refuse("No se pudo preparar la imagen del sandbox. Comprueba que Apple container funcione.")
+            return _refuse("No se pudo preparar la imagen del sandbox. Comprueba que el motor funcione.")
     report = analyze(Request(address, install), services._replace(consent=consent))
     if services.session.cancelled():
         return EXIT_CANCELLED
@@ -319,18 +320,26 @@ class _Listener:
 
 
 def _select_engine(port: int, pins):
-    """Apple container, si está instalado. La imagen se prepara después, cuando ya se sabe que hay algo que analizar."""
+    """Apple container y, si no está o no sirve, Colima. La imagen se prepara después, cuando ya se
+    sabe que hay algo que analizar."""
     if os.environ.get("MACGUARD_TEST_ROOT"):
         return None  # las pruebas de la Terminal no arrancan motores
     reference = os.environ.get("MACGUARD_SANDBOX_IMAGE") or apple_container.IMAGE
-    registry = os.path.join(tempfile.gettempdir(), RESERVE_DIR, "machines")
+    root = os.path.join(tempfile.gettempdir(), RESERVE_DIR)
     cli = apple_container.CLI(reference, proxy_port=port, pins=pins)
-    engine = apple_container.AppleContainer(cli, registry)
+    engine = apple_container.AppleContainer(cli, os.path.join(root, "machines"))
     try:
         engine.probe()
+        return engine
+    except Unusable:
+        pass
+    colima_cli = colima.CLI(reference, proxy_port=port, pins=pins)
+    fallback = colima.Colima(colima_cli, os.path.join(root, "colima-machines"))
+    try:
+        fallback.probe()
     except Unusable:
         return None
-    return engine
+    return fallback
 
 
 def build_services() -> Services:

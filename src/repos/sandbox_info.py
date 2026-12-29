@@ -16,8 +16,11 @@ sys.path[:0] = [HERE]
 import apple_container  # noqa: E402
 import agent_hooks  # noqa: E402
 import clone_guard  # noqa: E402
+import colima  # noqa: E402
+from engine import Unusable  # noqa: E402
 
 ORDER = ("appleContainer", "colima", "podman", "dockerSandboxes", "dockerDesktop", "orbStack")
+RESERVE_DIR = "mac-code-guard-sandbox"
 
 
 def _find(names):
@@ -41,6 +44,16 @@ def _apple():
     return {"installed": bool(version), "version": version, "usable": bool(usable), "imageReady": image_ready}
 
 
+def _colima():
+    path = _find(["colima"])
+    cli = colima.CLI(apple_container.IMAGE)
+    version = cli.version() if path else ""
+    comparable = colima._comparable(version)
+    usable = comparable is not None and comparable >= colima._comparable(colima.MIN_VERSION)
+    image_ready = bool(usable and cli.image_ready(apple_container.IMAGE))
+    return {"installed": bool(path), "version": version, "usable": bool(usable), "imageReady": image_ready}
+
+
 def state():
     engines = {name: {"id": name, "installed": False, "version": "", "usable": False, "imageReady": False}
                for name in ORDER}
@@ -49,30 +62,59 @@ def state():
                 "imageReady": False, "clonePrompt": False, "owners": [], "agents": []}
     apple = _apple()
     engines["appleContainer"].update(apple)
-    engines["colima"].update({"installed": bool(_find(["colima"])), "usable": False})
+    colima_engine = _colima()
+    engines["colima"].update(colima_engine)
     # Podman todavía no se conecta: en la ventana se muestra «Muy pronto».
     engines["podman"].update({"installed": bool(_find(["podman"]))})
     engines["dockerSandboxes"].update({"installed": bool(_find(["sbx"]))})
     engines["dockerDesktop"].update({"installed": bool(os.path.isdir("/Applications/Docker.app"))})
     engines["orbStack"].update({"installed": bool(os.path.isdir("/Applications/OrbStack.app"))})
     chosen = ""
+    image_ready = False
     if apple["usable"]:
         chosen = "appleContainer"
+        image_ready = bool(apple["imageReady"])
+    elif colima_engine["usable"]:
+        chosen = "colima"
+        image_ready = bool(colima_engine["imageReady"])
     return {"v": 1, "engines": [engines[name] for name in ORDER], "chosen": chosen,
-            "imageReady": bool(apple["usable"] and apple["imageReady"]),
+            "imageReady": image_ready,
             "clonePrompt": bool(clone_guard.enabled()), "owners": clone_guard.owners(),
             "agents": agent_hooks.status()}
 
 
-def prepare():
-    cli = apple_container.CLI(apple_container.IMAGE)
-    registry = os.path.join(os.environ.get("TMPDIR", "/tmp"), "mac-code-guard-sandbox", "machines")
-    engine = apple_container.AppleContainer(cli, registry)
-    said = lambda text: print(text, file=sys.stderr, flush=True)
+def _select():
+    """El adaptador real del motor que se usaría, o None si no hay ninguno instalado y utilizable."""
+    root = os.path.join(os.environ.get("TMPDIR", "/tmp"), RESERVE_DIR)
+    apple_cli = apple_container.CLI(apple_container.IMAGE)
+    apple = apple_container.AppleContainer(apple_cli, os.path.join(root, "machines"))
     try:
-        ok = engine.prepare(said) is True
-    except Exception:
-        ok = False
+        apple.probe()
+        return apple
+    except Unusable:
+        pass
+    colima_cli = colima.CLI(apple_container.IMAGE)
+    fallback = colima.Colima(colima_cli, os.path.join(root, "colima-machines"))
+    try:
+        fallback.probe()
+        return fallback
+    except Unusable:
+        return None
+
+
+def prepare():
+    if os.environ.get("MACGUARD_TEST_ROOT"):
+        current = state()
+        current["ok"] = False
+        return current
+    engine = _select()
+    said = lambda text: print(text, file=sys.stderr, flush=True)
+    ok = False
+    if engine is not None:
+        try:
+            ok = engine.prepare(said) is True
+        except Exception:
+            ok = False
     current = state()
     current["ok"] = bool(ok and current["imageReady"])
     return current
