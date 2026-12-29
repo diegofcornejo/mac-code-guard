@@ -8,6 +8,9 @@ import SwiftUI
 final class RepoActions: ObservableObject {
   @Published private(set) var isRunning = false
   @Published private(set) var failure: String?
+  @Published private(set) var isCloning = false
+  @Published private(set) var cloneMessage: String?
+  @Published private(set) var cloneProblem: String?
   @Published var shown: RepoReport?
   @Published var address = ""
   /// Recuerda la última elección; la primera vez, marcada.
@@ -50,7 +53,42 @@ final class RepoActions: ObservableObject {
     analyze(install: install)
   }
 
-  func show(_ report: RepoReport?) { shown = report }
+  func show(_ report: RepoReport?) {
+    shown = report
+    cloneMessage = nil
+    cloneProblem = nil
+  }
+
+  func clone(_ report: RepoReport, into parent: String) {
+    guard !isCloning else { return }
+    isCloning = true
+    cloneMessage = nil
+    cloneProblem = nil
+    monitor.cloneRepo(report.address, branch: report.branch, commit: report.commit, parent: parent) { [self] outcome in
+      isCloning = false
+      let object = try? JSONSerialization.jsonObject(with: Data(outcome.output.utf8)) as? [String: Any]
+      let message = object?["message"] as? String
+      if outcome.code == 0, object?["ok"] as? Bool == true {
+        cloneMessage = oneLine(visible(message ?? "Se clonó el repositorio."), 600)
+      } else {
+        cloneProblem = oneLine(visible(message ?? problem(.cloneRepo(address: report.address, branch: report.branch,
+                                                                   commit: report.commit, parent: parent), outcome)
+                                        ?? "No se pudo clonar el repositorio."), 600)
+      }
+    }
+  }
+
+  func forget(_ report: RepoReport) {
+    monitor.removeReport(report.id) { [self] outcome in
+      if outcome.code == 0, let object = try? JSONSerialization.jsonObject(with: Data(outcome.output.utf8)) as? [String: Any],
+         object["ok"] as? Bool == true {
+        if shown?.id == report.id { show(nil) }
+        monitor.refresh()
+      } else {
+        failure = problem(.removeReport(report.id), outcome)
+      }
+    }
+  }
 }
 
 /// Un informe solo sale si el programa terminó con 0, 1 o 2 y su salida es un JSON con la forma esperada.
@@ -144,6 +182,18 @@ struct RepositoriesView: View {
       HStack(spacing: 12) {
         Button("Copiar informe") { copyToClipboard(report.text) }
         Button("Analizar otra vez") { rerun(report) }.disabled(actions.isRunning)
+        Button(report.conclusion == .no ? "Clonar de todos modos…" : "Clonar…") { startClone(report) }
+          .disabled(actions.isCloning)
+        if actions.isCloning {
+          ProgressView().controlSize(.small)
+          Text(verbatim: "Clonando…").foregroundStyle(.secondary)
+        }
+      }
+      if let message = actions.cloneMessage {
+        Text(verbatim: message).font(.callout).textSelection(.enabled)
+      }
+      if let problem = actions.cloneProblem {
+        RowText(name: "No se pudo clonar", detail: problem)
       }
     }
 
@@ -199,6 +249,12 @@ struct RepositoriesView: View {
       if let url = finding.safeLink {
         Button("Ver el reporte en OSV") { NSWorkspace.shared.open(url) }
       }
+      if let url = finding.urlvoidLink {
+        HStack(spacing: 8) {
+          Button("Ver en URLVoid") { NSWorkspace.shared.open(url) }
+          Text(verbatim: "Un resultado limpio ahí no garantiza nada.").font(.callout).foregroundStyle(.secondary)
+        }
+      }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(.vertical, 2)
@@ -232,9 +288,40 @@ struct RepositoriesView: View {
           }
           .buttonStyle(.plain)
           .accessibilityLabel(Text(verbatim: "\(report.address), \(report.conclusion.title), \(repoSummary(report))"))
+          Button("Quitar") { confirmForget(report) }
+            .accessibilityLabel(Text(verbatim: "Quitar \(report.address) del historial"))
         }
       }
     }
+  }
+
+  private func startClone(_ report: RepoReport) {
+    if report.conclusion == .no {
+      let alert = NSAlert()
+      alert.messageText = "No lo clones"
+      alert.informativeText = "El análisis encontró alertas. ¿Clonarlo de todos modos?"
+      alert.addButton(withTitle: "Cancelar")
+      alert.addButton(withTitle: "Clonar de todos modos")
+      guard alert.runModal() == .alertSecondButtonReturn else { return }
+    }
+    let panel = NSOpenPanel()
+    panel.canChooseDirectories = true
+    panel.canChooseFiles = false
+    panel.canCreateDirectories = true
+    panel.allowsMultipleSelection = false
+    panel.prompt = "Clonar aquí"
+    panel.message = "Elige la carpeta donde clonar el repositorio analizado."
+    guard panel.runModal() == .OK, let url = panel.url else { return }
+    actions.clone(report, into: url.path)
+  }
+
+  private func confirmForget(_ report: RepoReport) {
+    let alert = NSAlert()
+    alert.messageText = "Quitar el análisis"
+    alert.informativeText = "Se borra del historial «\(report.address)». El repositorio no se toca."
+    alert.addButton(withTitle: "Cancelar")
+    alert.addButton(withTitle: "Quitar")
+    if alert.runModal() == .alertSecondButtonReturn { actions.forget(report) }
   }
 
   // --- Sin sandbox ---

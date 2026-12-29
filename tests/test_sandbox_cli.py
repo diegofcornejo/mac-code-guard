@@ -224,6 +224,15 @@ class JsonOutput(unittest.TestCase):
                 self.assertNotEqual(history["reports"][0]["id"], history["reports"][1]["id"])
                 self.assertIn("checked", history["reports"][0])
 
+    def test_urlvoid_domain_only_for_public_domains(self):
+        from findings import Finding
+        domain = Finding("aviso", "domain_known", "t", "d", "a", "malo[.]example", "x.js", "")
+        self.assertEqual(analyze._public_domain(domain), "malo.example")
+        self.assertEqual(analyze._public_domain(domain._replace(what="1.2.3.4")), "")
+        self.assertEqual(analyze._public_domain(domain._replace(code="autorun")), "")
+        self.assertEqual(analyze._public_domain(domain._replace(what="no es dominio")), "")
+        self.assertEqual(analyze._public_domain(domain._replace(what="MALO[.]EXAMPLE")), "malo.example")
+
     def test_json_flag_alone_is_usage(self):
         code, out, err = run_main(["--json"], services())
         self.assertEqual(code, 3)

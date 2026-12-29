@@ -19,6 +19,7 @@ entregó un informe parcial, manda la conclusión, no un código genérico.
 import contextlib
 import json
 import os
+import re
 import socket
 import sys
 import tempfile
@@ -124,6 +125,19 @@ def _main(argv: Sequence[str], services: Services) -> int:
     return CONCLUSION_CODES[conclusion]
 
 
+DOMAIN = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+")
+
+
+def _public_domain(one) -> str:
+    """El dominio público de un hallazgo de dominio, para URLVoid. Vacío si no es un dominio o es una IP."""
+    if not one.code.startswith("domain"):
+        return ""
+    text = one.what.replace("[.]", ".").lower()
+    if re.fullmatch(r"[0-9.]+", text) or len(text) > 253:
+        return ""
+    return text if DOMAIN.fullmatch(text) else ""
+
+
 def _report_json(report, conclusion: str, text: str) -> dict:
     """El informe tal como lo lee la ventana: solo datos acotados, ya validados en la Mac."""
     now = datetime.now().astimezone()
@@ -132,7 +146,7 @@ def _report_json(report, conclusion: str, text: str) -> dict:
         findings.append({
             "level": one.level, "code": one.code, "title": one.title, "detail": one.detail,
             "action": one.action, "what": one.what, "place": one.place, "also": one.also,
-            "fragment": one.fragment, "link": one.link,
+            "fragment": one.fragment, "link": one.link, "domain": _public_domain(one),
         })
     return {
         "v": 1,

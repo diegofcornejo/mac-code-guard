@@ -151,12 +151,21 @@ struct RepoFinding: Equatable {
   var also: String
   var fragment: String
   var link: String
+  var domain: String = ""
 
   /// Solo se abre una dirección de OSV, armada por el guard; otra cosa no.
   var safeLink: URL? {
     guard link.hasPrefix("https://osv.dev/vulnerability/"),
           !link.contains(where: { $0.isWhitespace }),
           let url = URL(string: link) else { return nil }
+    return url
+  }
+
+  /// URLVoid solo se abre para un dominio público con forma de dominio, nunca para una IP ni para texto raro.
+  var urlvoidLink: URL? {
+    guard !domain.isEmpty, domain.count <= 253, !domain.contains(where: { $0.isWhitespace || $0 == "/" }),
+          domain.allSatisfy({ $0.isLetter && $0.isASCII || $0.isNumber && $0.isASCII || $0 == "." || $0 == "-" }),
+          let url = URL(string: "https://www.urlvoid.com/scan/\(domain)/") else { return nil }
     return url
   }
 }
@@ -222,7 +231,7 @@ func parseRepoReport(_ value: Any) -> RepoReport? {
       detail: cleanRepoText(raw["detail"], limit: maxText), action: cleanRepoText(raw["action"], limit: maxText),
       what: cleanRepoText(raw["what"], limit: 500), place: cleanRepoText(raw["place"], limit: 500),
       also: cleanRepoText(raw["also"], limit: 500), fragment: cleanRepoText(raw["fragment"], limit: maxText),
-      link: cleanRepoText(raw["link"], limit: 300)))
+      link: cleanRepoText(raw["link"], limit: 300), domain: cleanRepoText(raw["domain"], limit: 253)))
   }
   var phases: [String: Bool] = [:]
   if let raw = row["phases"] as? [String: Any] {

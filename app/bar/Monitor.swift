@@ -267,6 +267,21 @@ final class Monitor: ObservableObject {
     }
   }
 
+  /// Clona la versión analizada en una carpeta nueva de la Mac. El programa no ejecuta nada del repositorio.
+  func cloneRepo(_ address: String, branch: String, commit: String, parent: String,
+                 then: @escaping (Outcome) -> Void) {
+    repository.async { [self] in
+      let outcome = run(place.words(for: .cloneRepo(address: address, branch: branch, commit: commit, parent: parent)),
+                        environment: place.environment, limit: 900)
+      DispatchQueue.main.async { then(outcome) }
+    }
+  }
+
+  /// Quita un informe del historial de «Repositorios».
+  func removeReport(_ id: String, then: @escaping (Outcome) -> Void) {
+    ask(.removeReport(id)) { outcome in then(outcome) }
+  }
+
   /// Prepara la imagen del sandbox; la primera vez tarda varios minutos. No se pide dos veces a la vez.
   func prepareSandbox() {
     guard !sandboxPreparing else { return }

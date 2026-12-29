@@ -80,6 +80,8 @@ enum Order: Equatable {
   case updateWait(was: Int)  // lleva el número nuevo a los archivos de la persona. `was`: los días de antes
   case sandbox, prepareSandbox
   case analyzeRepo(String, Bool)  // la dirección y si instala también las dependencias, dentro del sandbox
+  case cloneRepo(address: String, branch: String, commit: String, parent: String)
+  case removeReport(String)
 
   /// Lo que se dice si no se pudo.
   var failure: String {
@@ -98,6 +100,8 @@ enum Order: Equatable {
     case .sandbox: return "No se pudo revisar el sandbox"
     case .prepareSandbox: return "No se preparó la imagen del sandbox"
     case .analyzeRepo: return "No se pudo analizar el repositorio"
+    case .cloneRepo: return "No se pudo clonar el repositorio"
+    case .removeReport: return "No se pudo quitar el análisis"
     }
   }
 }
@@ -126,6 +130,10 @@ extension Place {
     case .prepareSandbox: return [python, "-I", "-B", code + "/repos/sandbox_info.py", "prepare"]
     case .analyzeRepo(let address, let install):
       return [python, "-I", "-B", code + "/repos/analyze.py", address] + (install ? ["--install"] : []) + ["--json"]
+    case .cloneRepo(let address, let branch, let commit, let parent):
+      return [python, "-I", "-B", code + "/repos/clone_repo.py", address, branch, commit, parent]
+    case .removeReport(let id):
+      return [python, "-I", "-B", code + "/repos/repo_history.py", "remove", id]
     }
   }
 }
@@ -253,6 +261,8 @@ func problem(_ order: Order, _ outcome: Outcome) -> String? {
   case (.prepareSandbox, _): return "No se pudo preparar la imagen del sandbox. Comprueba que Apple container funcione."
   case (.sandbox, _): return "No se pudo revisar el sandbox. Vuelve a intentarlo."
   case (.analyzeRepo, _): return said.isEmpty ? reinstall : said
+  case (.cloneRepo, _): return "No se pudo clonar el repositorio."
+  case (.removeReport, _): return "No se pudo quitar el análisis."
   default: return said.isEmpty ? reinstall : said
   }
 }

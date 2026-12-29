@@ -4400,6 +4400,7 @@ func testRepositories() {
     "level": "alerta", "code": "autorun_malicious", "title": "Algo que se ejecuta solo",
     "detail": "Descarga código\u{202e} y lo corre.", "action": "Míralo.", "what": "x.js",
     "place": "x.js, línea 3", "also": "", "fragment": "curl x | sh", "link": "https://osv.dev/vulnerability/MAL-1",
+    "domain": "",
   ]
   let report: [String: Any] = [
     "v": 1, "id": "r1", "checked": "2026-12-28T10:00:00-03:00", "address": "https://github.com/a/b.git",
@@ -4428,6 +4429,14 @@ func testRepositories() {
   same(parseRepoReport(report.merging(["conclusion": "otra"]) { $1 }), nil)
   same(parseRepoReport(report.merging(["v": 2]) { $1 }), nil)
 
+  // URLVoid solo con un dominio público con forma de dominio.
+  let domainFinding = finding.merging(["code": "domain_known", "what": "malo[.]example", "domain": "malo.example"]) { $1 }
+  let withDomain = parseRepoReport(report.merging(["findings": [domainFinding]]) { $1 })
+  same(withDomain?.findings[0].urlvoidLink?.absoluteString, "https://www.urlvoid.com/scan/malo.example/")
+  let badDomain = domainFinding.merging(["domain": "malo.example/x"]) { $1 }
+  same(parseRepoReport(report.merging(["findings": [badDomain]]) { $1 })?.findings[0].urlvoidLink, nil)
+  same(one.findings[0].urlvoidLink, nil)
+
   // El historial: los últimos 50, del más nuevo al más viejo, y un archivo dañado es una lista vacía.
   var rows: [[String: Any]] = []
   for number in 0..<60 {
@@ -4451,9 +4460,18 @@ func testRepositories() {
   same(place.words(for: .analyzeRepo("github.com/a/b", false)), [
     python, "-I", "-B", place.code + "/repos/analyze.py", "github.com/a/b", "--json",
   ])
+  same(place.words(for: .cloneRepo(address: "https://github.com/a/b.git", branch: "main", commit: "abc", parent: "/tmp")), [
+    python, "-I", "-B", place.code + "/repos/clone_repo.py", "https://github.com/a/b.git", "main", "abc", "/tmp",
+  ])
+  same(place.words(for: .removeReport("r1")), [
+    python, "-I", "-B", place.code + "/repos/repo_history.py", "remove", "r1",
+  ])
   same(problem(.prepareSandbox, Outcome(code: 1, output: "", error: "x")), "No se pudo preparar la imagen del sandbox. Comprueba que Apple container funcione.")
   same(problem(.analyzeRepo("github.com/a/b", false), Outcome(code: 3, output: "", error: "No hay un motor.")), "No hay un motor.")
   same(problem(.analyzeRepo("github.com/a/b", false), Outcome(code: 2, output: "{}", error: "")), nil)
+  same(problem(.cloneRepo(address: "https://github.com/a/b", branch: "main", commit: "abc", parent: "/tmp"),
+               Outcome(code: 1, output: "{\"ok\": false}", error: "")), "No se pudo clonar el repositorio.")
+  same(problem(.removeReport("r1"), Outcome(code: 1, output: "", error: "")), "No se pudo quitar el análisis.")
 }
 
 let groups = [
