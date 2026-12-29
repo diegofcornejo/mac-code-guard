@@ -85,6 +85,13 @@ class CliMatrix(unittest.TestCase):
         self.assertEqual(out, "")
         self.assertEqual(err, "")
 
+    def test_interrupted_returns_cancelled_without_report(self):
+        with patch("analyze.analyze", side_effect=KeyboardInterrupt):
+            code, out, err = run_main(["github.com/a/b"], services())
+        self.assertEqual(code, 130)
+        self.assertEqual(out, "")
+        self.assertEqual(err, "")
+
     def test_malformed_commit_is_review_not_clean(self):
         # El transporte entregó un commit sin forma hexadecimal y nada de `missing`: el informe
         # dice «Revisa antes», y el código de salida tiene que coincidir con lo que se muestra.

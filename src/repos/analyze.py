@@ -72,7 +72,10 @@ def main(argv: Sequence[str], services: Services) -> int:
     """
     listener = getattr(services, "listener", None) if isinstance(services, Services) else None
     try:
-        return _main(argv, services)
+        try:
+            return _main(argv, services)
+        except KeyboardInterrupt:
+            return EXIT_CANCELLED
     finally:
         if listener is not None:
             with contextlib.suppress(Exception):
