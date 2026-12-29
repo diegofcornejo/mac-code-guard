@@ -4,9 +4,9 @@
 import Foundation
 
 /// Los motores del sandbox, en el orden en que se intentan (sección 5.2 del diseño). Apple container primero;
-/// luego Colima, los de Docker y OrbStack. Podman queda para después.
+/// luego Colima, Podman (muy pronto), los de Docker y OrbStack.
 enum SandboxEngine: String, CaseIterable {
-  case appleContainer, colima, dockerSandboxes, dockerDesktop, orbStack, podman
+  case appleContainer, colima, podman, dockerSandboxes, dockerDesktop, orbStack
 
   var name: String {
     switch self {
