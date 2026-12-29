@@ -356,5 +356,46 @@ class NoForeignContainer(AppleCase):
         self.assertTrue(all(name != "ajeno" for name, _, _, _ in backend.created))
 
 
+class Preparation(unittest.TestCase):
+    def test_stage_context_has_recipe_and_sources(self):
+        import apple_container
+        context = apple_container.stage_context()
+        try:
+            self.assertTrue(os.path.isfile(os.path.join(context, "src/repos/sandbox/Containerfile")))
+            self.assertTrue(os.path.isfile(os.path.join(context, "src/lib/indicators.zsh")))
+            self.assertTrue(os.path.isfile(os.path.join(context, "src/npm-guard/lockfiles.py")))
+            self.assertFalse([one for one in Path(context).rglob("__pycache__")])
+        finally:
+            shutil.rmtree(context, ignore_errors=True)
+
+    def test_prepare_builds_only_when_missing(self):
+        class Backend:
+            _reference = "imagen"
+
+            def __init__(self):
+                self.ready = False
+                self.built = []
+
+            def image_ready(self, reference):
+                return self.ready
+
+            def build_image(self, context):
+                self.built.append(os.path.isfile(os.path.join(context, "src/repos/sandbox/Containerfile")))
+                self.ready = True
+                return True
+
+        backend = Backend()
+        registry = tempfile.mkdtemp(prefix="mcg-reg-")
+        try:
+            engine = AppleContainer(backend, registry)
+            said = []
+            self.assertTrue(engine.prepare(said.append))
+            self.assertEqual((len(said), backend.built), (1, [True]))
+            self.assertTrue(engine.prepare(said.append))
+            self.assertEqual((len(said), len(backend.built)), (1, 1))
+        finally:
+            shutil.rmtree(registry, ignore_errors=True)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -14,7 +14,7 @@ FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0
 ARG TARGETARCH
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        ca-certificates curl git xz-utils tar unzip \
+        ca-certificates curl git xz-utils tar unzip strace \
     && rm -rf /var/lib/apt/lists/*
 
 # --- Python 3.15.3, desde el código fijado de python.org ---
@@ -58,9 +58,17 @@ RUN case "${TARGETARCH}" in \
     && tar -xzf /tmp/pnpm.tar.gz -C /usr/local/bin pnpm \
     && chmod +x /usr/local/bin/pnpm && rm -f /tmp/pnpm.tar.gz
 
-# --- yarn 4.19.0, por corepack: la integridad la comprueba el registro ---
+# --- yarn 4.19.0, del paquete @yarnpkg/cli-dist: se comprueba la integridad del registro ---
 ARG YARN_VERSION=4.19.0
-RUN corepack enable && corepack prepare "yarn@${YARN_VERSION}" --activate
+ARG YARN_INTEGRITY=sha512-jjv4NIPlz974CUxGIdQDuK7mRb1f26BFIdkCkuFcM/64LT9tTRVj7/UqEv9bcB8DKFvtUw680CVo71bEBsHjuA==
+RUN curl -fL "https://registry.npmjs.org/@yarnpkg/cli-dist/-/cli-dist-${YARN_VERSION}.tgz" -o /tmp/yarn.tgz \
+    && python3 -c "import base64, hashlib, sys; want = base64.b64decode(sys.argv[1].split('sha512-', 1)[1]); got = hashlib.sha512(open('/tmp/yarn.tgz', 'rb').read()).digest(); sys.exit(got != want)" "${YARN_INTEGRITY}" \
+    && mkdir -p /usr/local/lib/yarn /tmp/yarn \
+    && tar -xzf /tmp/yarn.tgz -C /tmp/yarn \
+    && cp -a /tmp/yarn/package/. /usr/local/lib/yarn/ \
+    && chmod +x /usr/local/lib/yarn/bin/yarn.js \
+    && ln -s /usr/local/lib/yarn/bin/yarn.js /usr/local/bin/yarn \
+    && rm -rf /tmp/yarn /tmp/yarn.tgz
 
 # --- bun 1.5.0 ---
 ARG BUN_VERSION=1.5.0
@@ -96,7 +104,7 @@ COPY src/npm-guard/yaml_text.py /opt/mac-code-guard/src/npm-guard/yaml_text.py
 ENV PYTHONUNBUFFERED=1
 
 # Un usuario sin privilegios para el código del proyecto; el observador será otro (tareas 7 y 10).
-RUN groupadd --system observado \
-    && useradd --system --gid observado --create-home --home-dir /home/observado --shell /bin/bash observado \
+RUN groupadd --gid 1000 observado \
+    && useradd --uid 1000 --gid 1000 --create-home --home-dir /home/observado --shell /bin/bash observado \
     && mkdir -p /analisis && chown observado:observado /analisis
 WORKDIR /analisis

@@ -100,6 +100,10 @@ def _main(argv: Sequence[str], services: Services) -> int:
         if services.consent(address.ssh) is not True:
             return _refuse(REFUSED)
         consent = lambda url: True  # ya consintió para esta dirección exacta
+    prepare = getattr(services.engine, "prepare", None)
+    if callable(prepare):
+        if prepare(_err) is not True:
+            return _refuse("No se pudo preparar la imagen del sandbox. Comprueba que Apple container funcione.")
     report = analyze(Request(address, install), services._replace(consent=consent))
     if services.session.cancelled():
         return EXIT_CANCELLED
@@ -228,16 +232,13 @@ class _Listener:
         return self._outbound.connect(ip, port)
 
 
-SANDBOX_IMAGE = "mac-code-guard-sandbox:1.1.0"
-
-
 def _select_engine(port: int, pins):
-    """Apple container, si está instalado, con su imagen lista. Sin motor, el análisis lo explica y sigue el resto del guard."""
-    reference = os.environ.get("MACGUARD_SANDBOX_IMAGE") or SANDBOX_IMAGE
+    """Apple container, si está instalado. La imagen se prepara después, cuando ya se sabe que hay algo que analizar."""
+    if os.environ.get("MACGUARD_TEST_ROOT"):
+        return None  # las pruebas de la Terminal no arrancan motores
+    reference = os.environ.get("MACGUARD_SANDBOX_IMAGE") or apple_container.IMAGE
     registry = os.path.join(tempfile.gettempdir(), RESERVE_DIR, "machines")
     cli = apple_container.CLI(reference, proxy_port=port, pins=pins)
-    if not cli.image_ready(reference):
-        return None
     engine = apple_container.AppleContainer(cli, registry)
     try:
         engine.probe()

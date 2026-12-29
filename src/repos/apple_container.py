@@ -17,6 +17,7 @@ import re
 import shutil
 import socket
 import subprocess
+import tempfile
 import time
 from typing import Dict, NamedTuple, Protocol, Tuple
 
@@ -36,6 +37,8 @@ INSTALL_MEMORY_GB = 4              # §6.5: la instalación, sin pasar de un cua
 DISK_GB = 10                        # el disco de la VM
 LABEL = "mac-code-guard"           # la etiqueta del contenedor, con el token del guard
 PROFILE = re.compile(re.escape(NAME_PREFIX) + r"-[0-9a-f]{32}")  # la forma exacta de un nombre del guard
+IMAGE = "mac-code-guard-sandbox:1.1.0"  # la imagen que arma la receta del guard
+CONTAINERFILE = os.path.join("src", "repos", "sandbox", "Containerfile")
 FOLDER = "/tmp/analisis"           # dentro de la VM: el árbol descargado (el /tmp es tmpfs)
 HOME = "/home/observado"           # la carpeta del usuario del proyecto, con las trampas
 READER = "/opt/mac-code-guard/src/repos/reader.py"
@@ -168,6 +171,25 @@ class AppleContainer:
             raise ValueError
         return AppleGuest(self._backend, machine, image)
 
+    def prepare(self, say=None) -> bool:
+        """Deja lista la imagen del sandbox: si falta, la arma desde la receta del guard."""
+        image_ready = getattr(self._backend, "image_ready", None)
+        build_image = getattr(self._backend, "build_image", None)
+        if not callable(image_ready) or not callable(build_image):
+            return False
+        reference = getattr(self._backend, "_reference", IMAGE)
+        if image_ready(reference):
+            return True
+        if callable(say):
+            say("Preparando la imagen del sandbox (la primera vez tarda unos minutos)…")
+        context = stage_context()
+        if context is None:
+            return False
+        try:
+            return build_image(context) is True
+        finally:
+            shutil.rmtree(context, ignore_errors=True)
+
     def cancel(self, machine: Machine) -> None:
         self._backend.stop(machine)
 
@@ -234,6 +256,49 @@ class AppleContainer:
         if not isinstance(receipt, Receipt) or receipt.destroyed is not True:
             raise Unusable("Quedó una máquina de un análisis anterior que no se pudo retirar.")
         self._unregister(machine_id)
+
+
+def _layout_root():
+    """La raíz donde están src/repos (en el repositorio) o repos/, lib/ (en lo instalado)."""
+    here = os.path.dirname(os.path.realpath(__file__))
+    parent = os.path.dirname(here)
+    if os.path.basename(parent) == "src":
+        return os.path.dirname(parent)
+    return parent
+
+
+def stage_context():
+    """Una carpeta temporal con la receta y lo que copia, para construir la imagen desde el guard.
+
+    En el repositorio ya está como src/; en lo instalado, repos/, lib/ y npm-guard/ están en la raíz.
+    Devuelve None si no encuentra la receta.
+    """
+    root = _layout_root()
+    staging = tempfile.mkdtemp(prefix="mcg-image-")
+    try:
+        for name in ("repos", "lib"):
+            source = os.path.join(root, name)
+            if not os.path.isdir(source):
+                source = os.path.join(root, "src", name)
+            if not os.path.isdir(source):
+                shutil.rmtree(staging, ignore_errors=True)
+                return None
+            shutil.copytree(source, os.path.join(staging, "src", name),
+                            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        guard = os.path.join(staging, "src", "npm-guard")
+        os.makedirs(guard, exist_ok=True)
+        for name in ("specs.py", "lockfiles.py", "yaml_text.py"):
+            source = os.path.join(root, "npm-guard", name)
+            if not os.path.isfile(source):
+                source = os.path.join(root, "src", "npm-guard", name)
+            if not os.path.isfile(source):
+                shutil.rmtree(staging, ignore_errors=True)
+                return None
+            shutil.copyfile(source, os.path.join(guard, name))
+        return staging
+    except OSError:
+        shutil.rmtree(staging, ignore_errors=True)
+        return None
 
 
 # --- El CLI: lo que Apple container hace de verdad ---
@@ -532,6 +597,15 @@ class CLI:
         """Si la imagen de esa referencia ya está en el motor."""
         code, _, _ = self._cli("image", "inspect", reference, timeout=30)
         return code == 0
+
+    def build_image(self, context: str) -> bool:
+        """Construye la imagen del sandbox desde la receta del guard. Devuelve si quedó lista."""
+        self._cli("system", "start", timeout=120)
+        file = os.path.join(context, CONTAINERFILE)
+        if not os.path.isfile(file):
+            return False
+        code, _, _ = self._cli("build", "-f", file, "-t", self._reference, context, timeout=3600)
+        return code == 0 and self.image_ready(self._reference)
 
     def create(self, name, command, image, token):
         network = network_name(name)
