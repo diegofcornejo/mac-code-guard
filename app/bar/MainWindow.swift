@@ -16,6 +16,7 @@ struct MainView: View {
   let projects: ProjectActions
   let wait: WaitActions
   let updates: UpdateActions
+  let repositories: RepoActions
   let showIcon: (Bool) -> Void
   let open: (Destination) -> Void
 
@@ -60,10 +61,9 @@ struct MainView: View {
     case .watch: WatchView(monitor: monitor, choice: choice, actions: watch, projects: projects)
     case .repositories:
       RepositoriesView(
-        sandbox: monitor.sandbox,
+        monitor: monitor, actions: repositories,
         openSandboxSettings: { (choice.settingsPart, choice.section) = (.sandbox, .settings) },
-        download: { downloadSandbox() },
-        find: { findSandbox() })
+        find: { monitor.loadSandbox() })
     case .recommendations: RecommendationsView(monitor: monitor, reminder: reminder)
     case .settings:
       SettingsView(monitor: monitor, choice: choice, notifier: notifier, icon: icon, wait: wait, updates: updates,
@@ -98,6 +98,7 @@ final class MainWindow: NSObject, NSWindowDelegate {
     ask(title, text, button: buttons.first, other: buttons.last ?? "Cancelar", in: front(.settings), then: then)
   }
   private lazy var updates = UpdateActions(monitor)
+  private lazy var repositories = RepoActions(monitor)
   private lazy var window = makeWindow()
   private var isOpen = false
   private var wasStopped = false
@@ -114,6 +115,9 @@ final class MainWindow: NSObject, NSWindowDelegate {
     changes = [
       choice.$section.removeDuplicates().sink { [unowned self] in enter($0) },
       choice.$part.removeDuplicates().sink { [unowned self] in if isOpen && $0 == .projects { monitor.loadProjects() } },
+      choice.$section.removeDuplicates().sink { [unowned self] section in
+        if isOpen && (section == .repositories || section == .settings) { monitor.loadSandbox() }
+      },
     ]
   }
 
@@ -187,8 +191,8 @@ final class MainWindow: NSObject, NSWindowDelegate {
     window.delegate = self
     let host = NSHostingView(rootView: MainView(
       monitor: monitor, choice: choice, notifier: notifier, icon: icon, reminder: reminder, log: log, watch: watch,
-      projects: projects, wait: wait, updates: updates, showIcon: { [unowned self] in showIcon($0, window) },
-      open: { [unowned self] in show($0) }))
+      projects: projects, wait: wait, updates: updates, repositories: repositories,
+      showIcon: { [unowned self] in showIcon($0, window) }, open: { [unowned self] in show($0) }))
     host.sizingOptions = []  // el tamaño lo eligen la persona y el mínimo
     window.contentView = host
     window.contentMinSize = NSSize(width: 900, height: 560)

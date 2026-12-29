@@ -131,33 +131,80 @@ struct SettingsView: View {
       HStack(spacing: 12) {
         RowText(
           name: "No hay ningún motor instalado",
-          detail: "Apple container es gratis. macOS te pedirá la contraseña para instalarlo.")
-        Button("Descargar…", action: downloadSandbox).buttonStyle(.borderedProminent)
+          detail: "Apple container es gratis. Se instala desde su página oficial; macOS te pedirá la contraseña.")
+        Button("Abrir la página oficial") {
+          NSWorkspace.shared.open(URL(string: "https://github.com/apple/container")!)
+        }.buttonStyle(.borderedProminent)
       }
       HStack(spacing: 12) {
         RowText(
           name: "¿Ya usas otro?",
           detail: "También sirven Colima y Docker Sandboxes. Con Docker Desktop u OrbStack solo se puede leer el "
             + "repositorio.")
-        Button("Buscar otra vez", action: findSandbox)
+        Button("Buscar otra vez") { monitor.loadSandbox() }
       }
     }
   }
 
   @ViewBuilder private var installedSandbox: some View {
-    // TODO: la lista de motores con el elegido, y cómo descargar o elegir otro (5.2), cuando el motor esté conectado.
-    EmptyView()
+    SwiftUI.Section("Motores") {
+      ForEach(monitor.sandbox.engines, id: \.engine) { status in
+        HStack(spacing: 12) {
+          RowText(name: status.engine.name, detail: engineDetail(status))
+          if status.engine == monitor.sandbox.engine {
+            Text(verbatim: "✓ En uso").foregroundStyle(Tone.green.text).fontWeight(.semibold).fixedSize()
+          } else if status.engine == .podman {
+            Text(verbatim: "Muy pronto").foregroundStyle(.secondary).fixedSize()
+          } else if status.installed {
+            Text(verbatim: status.usable ? "Disponible" : "Todavía no se conecta")
+              .foregroundStyle(.secondary).fixedSize()
+          } else {
+            Text(verbatim: "No está instalado").foregroundStyle(.secondary).fixedSize()
+          }
+        }
+      }
+    }
+    SwiftUI.Section("Imagen del sandbox") {
+      if monitor.sandbox.imageReady {
+        RowText(name: "Lista", detail: "La imagen del sandbox ya está preparada en el motor.")
+      } else {
+        HStack(spacing: 12) {
+          RowText(
+            name: "Falta preparar la imagen",
+            detail: "Se arma una vez desde la receta del guard, y se queda en el motor. Tarda unos minutos.")
+          Button(monitor.sandboxPreparing ? "Preparando…" : "Preparar") { monitor.prepareSandbox() }
+            .disabled(monitor.sandboxPreparing)
+        }
+      }
+      if let sandboxProblem = monitor.sandboxProblem {
+        RowText(name: "No se pudo preparar la imagen", detail: sandboxProblem)
+      }
+    }
+    SwiftUI.Section {
+      Button("Buscar otra vez") { monitor.loadSandbox() }
+    }
   }
+
+  private func engineDetail(_ status: SandboxEngineStatus) -> String {
+    if status.engine == .podman { return "Todavía no se conecta." }
+    if status.engine == .appleContainer {
+      return status.version.isEmpty ? "Gratis. macOS te pedirá la contraseña para instalarlo." : "Versión \(status.version)."
+    }
+    if status.engine == .colima { return "Con una máquina virtual aparte de la que ya usas." }
+    if status.engine == .dockerSandboxes { return "Necesita una cuenta de Docker y le envía datos de uso." }
+    return status.engine.installs ? "También sirve." : "Solo lee el repositorio: no instala sus dependencias."
+  }
+
 
   private var cloneRow: some View {
     Toggle(isOn: .constant(false)) {
       RowText(
         name: "Preguntar antes de cada «git clone»",
         detail: monitor.sandbox.engine == nil
-          ? "Necesita un sandbox: se descarga en «Repositorios»."
-          : "En tu Terminal: puedes analizarlo antes en el sandbox, clonarlo, confiar siempre en su dueño o cancelar.")
+          ? "Necesita un sandbox: se prepara en «Repositorios»."
+          : "Todavía no se instala la pregunta al clonar en esta versión.")
     }
-    .disabled(monitor.sandbox.engine == nil)
+    .disabled(true)
     .accessibilityLabel("Preguntar antes de cada git clone")
   }
 

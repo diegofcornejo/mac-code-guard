@@ -4373,6 +4373,89 @@ func testDrawings() {
   }
 }
 
+func testRepositories() {
+  // El estado del sandbox: solo vale lo que tiene la forma esperada, y el elegido tiene que poder usarse.
+  let engines: [[String: Any]] = [
+    ["id": "appleContainer", "installed": true, "version": "1.8.0", "usable": true, "imageReady": false],
+    ["id": "colima", "installed": true, "version": "", "usable": false, "imageReady": false],
+    ["id": "podman", "installed": false, "version": "", "usable": false, "imageReady": false],
+  ]
+  let good = parseSandboxState(json(["v": 1, "engines": engines, "chosen": "appleContainer", "imageReady": false]))
+  same(good?.engine, .appleContainer)
+  same(good?.installs, true)
+  same(good?.imageReady, false)
+  same(good?.needsImage, true)
+  same(good?.engines.map(\.engine), [.appleContainer, .colima, .podman])
+  same(good?.engines[1].installed, true)
+  same(good?.engines[1].usable, false)
+  // Un elegido que no se puede usar se cae.
+  let unusable = parseSandboxState(json(["v": 1, "engines": engines, "chosen": "colima", "imageReady": true]))
+  same(unusable?.engine, nil)
+  same(unusable?.imageReady, false)
+  same(parseSandboxState(Data("no es json".utf8)), nil)
+  same(parseSandboxState(json(["v": 2, "engines": engines, "chosen": "appleContainer"])), nil)
+
+  // Un informe del programa: se conservan los textos saneados y los campos que faltan quedan vacíos.
+  let finding: [String: Any] = [
+    "level": "alerta", "code": "autorun_malicious", "title": "Algo que se ejecuta solo",
+    "detail": "Descarga código\u{202e} y lo corre.", "action": "Míralo.", "what": "x.js",
+    "place": "x.js, línea 3", "also": "", "fragment": "curl x | sh", "link": "https://osv.dev/vulnerability/MAL-1",
+  ]
+  let report: [String: Any] = [
+    "v": 1, "id": "r1", "checked": "2026-12-28T10:00:00-03:00", "address": "https://github.com/a/b.git",
+    "branch": "main", "commit": String(repeating: "a", count: 40), "conclusion": "no",
+    "phases": ["fetch": true, "read": true, "packages": false], "findings": [finding], "missing": ["Falta algo."],
+    "unchecked": [], "installed": false, "coverage": [3, 4], "candidates": [], "text": "✗ NO LO CLONES\n",
+  ]
+  guard let one = parseRepoReport(report) else { preconditionFailure("no se leyó el informe") }
+  same(one.id, "r1")
+  same(one.conclusion.title, "No lo clones")
+  same(one.shortCommit, "aaaaaaa")
+  same(one.findings.count, 1)
+  same(one.findings[0].level, .alerta)
+  inside(one.findings[0].detail, "Descarga código? y lo corre.")
+  same(one.findings[0].safeLink?.absoluteString, "https://osv.dev/vulnerability/MAL-1")
+  same(one.checkedCount, 3)
+  same(one.totalCount, 4)
+  same(one.steps.map(\.name), ["Código leído", "Paquetes en OSV", "Dependencias"])
+  same(repoSummary(one), "1 alerta")
+  same(one.findingsByLevel.map(\.level), [.alerta])
+  // Un enlace que no es de OSV no se abre; un commit que no es hexadecimal no se muestra.
+  let evil = finding.merging(["link": "https://ejemplo.example/x"]) { $1 }
+  let other = report.merging(["findings": [evil], "commit": "no-es-un-commit"]) { $1 }
+  same(parseRepoReport(other)?.findings[0].safeLink, nil)
+  same(parseRepoReport(other)?.shortCommit, "")
+  same(parseRepoReport(report.merging(["conclusion": "otra"]) { $1 }), nil)
+  same(parseRepoReport(report.merging(["v": 2]) { $1 }), nil)
+
+  // El historial: los últimos 50, del más nuevo al más viejo, y un archivo dañado es una lista vacía.
+  var rows: [[String: Any]] = []
+  for number in 0..<60 {
+    rows.append(report.merging(["id": "r\(number)", "checked": "2026-12-28T10:\(String(format: "%02d", number)):00-03:00"]) { $1 })
+  }
+  let history = parseRepos(json(["v": 1, "reports": rows]))
+  same(history.count, 50)
+  same(history.first?.id, "r59")
+  same(history.last?.id, "r10")
+  same(parseRepos(Data("{".utf8)), [])
+  same(parseRepos(json(["v": 2, "reports": rows])), [])
+
+  // Los pedidos nuevos van por la ruta del Python instalado y con argumentos, nunca con una orden armada.
+  let place = Place(testRoot: folder)
+  let python = place.python
+  same(place.words(for: .sandbox), [python, "-I", "-B", place.code + "/repos/sandbox_info.py", "state"])
+  same(place.words(for: .prepareSandbox), [python, "-I", "-B", place.code + "/repos/sandbox_info.py", "prepare"])
+  same(place.words(for: .analyzeRepo("github.com/a/b", true)), [
+    python, "-I", "-B", place.code + "/repos/analyze.py", "github.com/a/b", "--install", "--json",
+  ])
+  same(place.words(for: .analyzeRepo("github.com/a/b", false)), [
+    python, "-I", "-B", place.code + "/repos/analyze.py", "github.com/a/b", "--json",
+  ])
+  same(problem(.prepareSandbox, Outcome(code: 1, output: "", error: "x")), "No se pudo preparar la imagen del sandbox. Comprueba que Apple container funcione.")
+  same(problem(.analyzeRepo("github.com/a/b", false), Outcome(code: 3, output: "", error: "No hay un motor.")), "No hay un motor.")
+  same(problem(.analyzeRepo("github.com/a/b", false), Outcome(code: 2, output: "{}", error: "")), nil)
+}
+
 let groups = [
   "log": testLog, "hostile": testHostileText, "filters": testFilters, "search": testSearch, "icon": testIconState,
   "cleared": testClearedLogKeepsAlert, "reading": testReading, "open": testOpenList, "summary": testSummary,
@@ -4397,6 +4480,7 @@ let groups = [
   "browserdoubts": testBrowserDoubts, "browsersfile": testBrowsersFile, "browsernotes": testBrowserNotes,
   "marks": testSectionMarks, "realbrowsers": testRealBrowsers, "browserowners": testBrowserOwners,
   "sharednames": testSharedNames, "lyingbrowsers": testLyingBrowsers, "browsersreadlate": testBrowsersReadLate,
+  "repositories": testRepositories,
 ]
 
 guard CommandLine.arguments.count > 1, let group = groups[CommandLine.arguments[1]] else {

@@ -78,6 +78,8 @@ enum Order: Equatable {
   case list, validate(ListChange)
   case projects, forget(String)  // en los que confía la persona. Con la ruta, como está en la lista
   case updateWait(was: Int)  // lleva el número nuevo a los archivos de la persona. `was`: los días de antes
+  case sandbox, prepareSandbox
+  case analyzeRepo(String, Bool)  // la dirección y si instala también las dependencias, dentro del sandbox
 
   /// Lo que se dice si no se pudo.
   var failure: String {
@@ -93,6 +95,9 @@ enum Order: Equatable {
     case .projects: return "No se pudo leer la lista"
     case .forget: return "No se quitó el proyecto"
     case .updateWait: return "Se guardó el número, pero falta algo por hacer"
+    case .sandbox: return "No se pudo revisar el sandbox"
+    case .prepareSandbox: return "No se preparó la imagen del sandbox"
+    case .analyzeRepo: return "No se pudo analizar el repositorio"
     }
   }
 }
@@ -117,6 +122,10 @@ extension Place {
     case .projects: return npmGuard + ["--projects", "--json"]
     case .forget(let path): return npmGuard + ["--forget", path]
     case .updateWait(let was): return guardian + ["--update-wait", "\(was)"]
+    case .sandbox: return [python, "-I", "-B", code + "/repos/sandbox_info.py", "state"]
+    case .prepareSandbox: return [python, "-I", "-B", code + "/repos/sandbox_info.py", "prepare"]
+    case .analyzeRepo(let address, let install):
+      return [python, "-I", "-B", code + "/repos/analyze.py", address] + (install ? ["--install"] : []) + ["--json"]
     }
   }
 }
@@ -228,6 +237,7 @@ func problem(_ order: Order, _ outcome: Outcome) -> String? {
   case (_, tookTooLong): return "No respondió a tiempo. Vuelve a intentarlo."
   case (_, unknownEnd): return "No se sabe si se hizo. Vuelve a intentarlo."
   case (.review, 1): return "Lo que viste cambió o ya no está. Míralo otra vez en el registro."
+  case (.analyzeRepo, 1), (.analyzeRepo, 2): return nil  // hay informe: la conclusión va en él
   case (.projects, 1) where outcome.error.isEmpty: return "npm-guard va a preguntar en todos tus proyectos."
   case (.forget, 1): return "Ese proyecto ya no está en la lista, o la lista no se pudo cambiar. Mírala otra vez."
   case (.projects, _), (.forget, _): return reinstall  // falló npm-guard.py: lo que dice Python no es para la persona
@@ -240,6 +250,9 @@ func problem(_ order: Order, _ outcome: Outcome) -> String? {
   case (.updateWait, 1) where !said.isEmpty:  // una línea por archivo, con lo que hay que poner a mano
     return said.split(separator: "\n").map { oneLine(String($0), 600) }.filter { !$0.isEmpty }.prefix(8)
       .joined(separator: "\n")
+  case (.prepareSandbox, _): return "No se pudo preparar la imagen del sandbox. Comprueba que Apple container funcione."
+  case (.sandbox, _): return "No se pudo revisar el sandbox. Vuelve a intentarlo."
+  case (.analyzeRepo, _): return said.isEmpty ? reinstall : said
   default: return said.isEmpty ? reinstall : said
   }
 }

@@ -17,11 +17,12 @@ se calcula en la Mac, con los datos ya validados, y no se rearma desde el texto;
 entregó un informe parcial, manda la conclusión, no un código genérico.
 """
 import contextlib
+import json
 import os
 import socket
 import sys
 import tempfile
-from datetime import date
+from datetime import date, datetime
 from typing import Optional, Sequence, Tuple
 
 HERE = os.path.dirname(os.path.realpath(__file__))
@@ -79,6 +80,9 @@ def main(argv: Sequence[str], services: Services) -> int:
 def _main(argv: Sequence[str], services: Services) -> int:
     if not isinstance(services, Services):
         return _refuse("No se pudo armar lo necesario para analizar el repositorio.")
+    as_json = list(argv).count("--json") == 1
+    if as_json:
+        argv = [one for one in argv if one != "--json"]
     url_text, install = _options(argv)
     if url_text is None:
         _err(USAGE)
@@ -107,10 +111,76 @@ def _main(argv: Sequence[str], services: Services) -> int:
     report = analyze(Request(address, install), services._replace(consent=consent))
     if services.session.cancelled():
         return EXIT_CANCELLED
-    sys.stdout.write(report_text(report, _colors()) + "\n")
+    conclusion = conclude(report.found, effective_missing(report))
+    text = report_text(report, False if as_json else _colors())
+    if as_json:
+        payload = _report_json(report, conclusion, text)
+        _save_history(payload)
+        sys.stdout.write(json.dumps(payload, ensure_ascii=False) + "\n")
+    else:
+        sys.stdout.write(text + "\n")
     # La salida sale de la MISMA conclusión que muestra el informe: el `missing` efectivo (commit,
     # cobertura y fases) ya lo calcula `report_text`.
-    return CONCLUSION_CODES[conclude(report.found, effective_missing(report))]
+    return CONCLUSION_CODES[conclusion]
+
+
+def _report_json(report, conclusion: str, text: str) -> dict:
+    """El informe tal como lo lee la ventana: solo datos acotados, ya validados en la Mac."""
+    now = datetime.now().astimezone()
+    findings = []
+    for one in report.found:
+        findings.append({
+            "level": one.level, "code": one.code, "title": one.title, "detail": one.detail,
+            "action": one.action, "what": one.what, "place": one.place, "also": one.also,
+            "fragment": one.fragment, "link": one.link,
+        })
+    return {
+        "v": 1,
+        "id": now.strftime("%Y%m%dT%H%M%S") + "-" + os.urandom(4).hex(),
+        "checked": now.isoformat(timespec="seconds"),
+        "address": report.address,
+        "branch": report.branch,
+        "commit": report.commit,
+        "conclusion": conclusion,
+        "phases": {name: bool(value) for name, value in report.phases.items()},
+        "findings": findings,
+        "missing": list(report.missing),
+        "unchecked": list(report.unchecked),
+        "installed": bool(report.installed),
+        "coverage": [int(report.coverage[0]), int(report.coverage[1])],
+        "candidates": list(report.candidates),
+        "text": text,
+    }
+
+
+HISTORY_NAME = "repositories.json"
+
+
+def _history_folder() -> str:
+    return os.path.join(os.path.expanduser("~"), "Library", "Application Support", "MacCodeGuard")
+
+
+def _save_history(payload: dict) -> None:
+    """Guarda el último informe en la carpeta de datos, sin el código. Si no se puede, no cambia nada."""
+    try:
+        from store import Store
+        folder = _history_folder()
+        if not os.path.isdir(folder):
+            os.makedirs(folder, mode=0o700, exist_ok=True)
+        store = Store(folder)
+        reports = []
+        raw = store.read(HISTORY_NAME, 8_000_000)
+        if raw:
+            try:
+                value = json.loads(raw)
+            except ValueError:
+                value = None
+            if (type(value) is dict and value.get("v") == 1 and type(value.get("reports")) is list):
+                reports = [one for one in value["reports"] if type(one) is dict][:50]
+        reports = [payload] + reports
+        store.write(HISTORY_NAME, json.dumps({"v": 1, "reports": reports[:50]}, ensure_ascii=False))
+    except Exception:
+        pass
 
 
 def _options(argv: Sequence[str]) -> Tuple[Optional[str], bool]:

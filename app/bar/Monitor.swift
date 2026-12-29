@@ -13,6 +13,7 @@ private struct Reading {
   var hidden: HiddenAlert?
   var browsers: [BrowserState] = []
   var browsersNote: String?
+  var repos: [RepoReport] = []
   var unreadable: [String] = []
   var log: (events: [GuardEvent], rows: [LogRow], damaged: Bool)?  // solo si la ventana está abierta
   var asksForIcon = false
@@ -28,6 +29,7 @@ private final class Reader {
   private let updateFile: WatchedFile<Update>
   private let browsersFile: WatchedFile<Browsers?>
   private let logFile: WatchedFile<(events: [GuardEvent], damaged: Bool)>
+  private let repoFile: WatchedFile<[RepoReport]>
   private var wasHidden = false  // si la última vez faltaba en open.json una alerta que dice status.json
   private var wait = SeenWait()
 
@@ -43,6 +45,9 @@ private final class Reader {
     logFile = WatchedFile(log) {
       ($0.data.map(parseEvents) ?? [], $0 == .unreadable)
     } read: { readTail($0, limit: maxLog) }
+    repoFile = WatchedFile(place.data + "/repositories.json") {
+      $0.data.map(parseRepos) ?? []
+    } read: { readContents($0, limit: maxRepos) }
   }
 
   func read(withLog: Bool, clock: () -> Date) -> Reading {
@@ -64,6 +69,7 @@ private final class Reader {
     let saved = browsersFile.value(), state = reading.status, list = reading.open
     let now = clock()  // después de leer: antes pudo esperar, y ese archivo parecería del futuro
     reading.browsers = browserStates(saved, list, now: now, canRead: state != nil && state?.fda != false)
+    reading.repos = repoFile.value()
     // Sin el estado, una lista abierta también dice que ya hubo una revisión.
     let hasReview = state.map { $0.fullTs != nil } ?? !list.isMissing
     reading.browsersNote = browsersNote(saved, reading.browsers, list, now: now, hasReview: hasReview)
@@ -101,8 +107,13 @@ final class Monitor: ObservableObject {
   @Published private(set) var projects: [TrustedProject]?
   @Published private(set) var projectsProblem: String?
   @Published private(set) var firewall = Firewall.unknown
-  /// El estado del sandbox. Sin el motor conectado todavía, siempre es `.none`.
+  /// El estado del sandbox, como lo dice `sandbox_info.py`. Sin motor, `.none`.
   @Published private(set) var sandbox = SandboxState.none
+  /// Los últimos informes de «Repositorios», de `repositories.json`.
+  @Published private(set) var repos: [RepoReport] = []
+  /// Mientras se arma la imagen del sandbox, y si no se pudo.
+  @Published private(set) var sandboxPreparing = false
+  @Published private(set) var sandboxProblem: String?
   /// Lo que dice «Recomendaciones» de cada navegador, y lo que va en lugar de las filas. Vacío hasta la primera lectura.
   @Published private(set) var browsers: [BrowserState] = []
   @Published private(set) var browsersNote: String?
@@ -124,6 +135,7 @@ final class Monitor: ObservableObject {
   private let orders = DispatchQueue(label: "pedidos", qos: .userInitiated)  // uno detrás del otro
   private let searching = DispatchQueue(label: "buscar", qos: .utility)
   private let administrator = DispatchQueue(label: "administrador")  // un cuadro de contraseña a la vez
+  private let repository = DispatchQueue(label: "repositorio", qos: .userInitiated)  // análisis y preparar imagen
   private var last = Reading()
   private var isReading = false
   private var readAgain = false
@@ -213,6 +225,7 @@ final class Monitor: ObservableObject {
       now: now))
     set(\.browsers, last.browsers)
     set(\.browsersNote, last.browsersNote)
+    set(\.repos, last.repos)
     hiddenAlert = last.hidden
     if let log = last.log {
       set(\.events, log.events)
@@ -231,10 +244,45 @@ final class Monitor: ObservableObject {
     ask(order) { then(problem(order, $0)) }
   }
 
-  func ask(_ order: Order, then: @escaping (Outcome) -> Void) {
+  func ask(_ order: Order, limit: Double = 30, then: @escaping (Outcome) -> Void) {
     orders.async { [self] in
-      let outcome = run(place.words(for: order), environment: place.environment)
+      let outcome = run(place.words(for: order), environment: place.environment, limit: limit)
       finish { then(outcome) }
+    }
+  }
+
+  /// Revisa qué motores hay y si la imagen está lista. No cambia el estado si no se pudo.
+  func loadSandbox(then: @escaping () -> Void = {}) {
+    ask(.sandbox) { [self] outcome in
+      if outcome.code == 0, let state = parseSandboxState(Data(outcome.output.utf8)) { sandbox = state }
+      then()
+    }
+  }
+
+  /// Corre el análisis en su propia cola: no deja esperando al resto de la ventana. El informe queda en el archivo.
+  func analyzeRepo(_ address: String, install: Bool, then: @escaping (Outcome) -> Void) {
+    repository.async { [self] in
+      let outcome = run(place.words(for: .analyzeRepo(address, install)), environment: place.environment, limit: 3600)
+      DispatchQueue.main.async { then(outcome) }
+    }
+  }
+
+  /// Prepara la imagen del sandbox; la primera vez tarda varios minutos. No se pide dos veces a la vez.
+  func prepareSandbox() {
+    guard !sandboxPreparing else { return }
+    sandboxPreparing = true
+    sandboxProblem = nil
+    repository.async { [self] in
+      let outcome = run(place.words(for: .prepareSandbox), environment: place.environment, limit: 1800)
+      DispatchQueue.main.async { [self] in
+        sandboxPreparing = false
+        if outcome.code == 0, let state = parseSandboxState(Data(outcome.output.utf8)) {
+          sandbox = state
+          sandboxProblem = nil
+        } else {
+          sandboxProblem = problem(.prepareSandbox, outcome)
+        }
+      }
     }
   }
 

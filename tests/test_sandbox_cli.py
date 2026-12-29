@@ -195,6 +195,42 @@ def _expand(text):
     return words
 
 
+class JsonOutput(unittest.TestCase):
+    def test_json_report_and_history(self):
+        import json
+        import tempfile
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as folder:
+            with mock.patch.dict(os.environ, {"HOME": folder}):
+                for _ in range(2):
+                    code, out, _ = run_main(["github.com/a/b", "--json"], services())
+                    self.assertEqual(code, 0)
+                    report = json.loads(out)
+                    self.assertEqual(report["v"], 1)
+                    self.assertEqual(report["conclusion"], "nothing")
+                    self.assertEqual(report["phases"], {"fetch": True, "read": True, "packages": True})
+                    self.assertTrue(report["text"].startswith("✓"))
+                    self.assertEqual([(one["level"], one["code"]) for one in report["findings"]],
+                                     [("info", "osv_coverage")])
+                    self.assertIn("Paquetes en OSV", report["findings"][0]["title"])
+                    self.assertNotIn("\u001b", report["text"])
+                    self.assertEqual(report["coverage"], [0, 0])
+                    self.assertEqual(report["missing"], [])
+                path = os.path.join(folder, "Library/Application Support/MacCodeGuard/repositories.json")
+                with open(path, encoding="utf-8") as stream:
+                    history = json.load(stream)
+                self.assertEqual(history["v"], 1)
+                self.assertEqual(len(history["reports"]), 2)
+                self.assertNotEqual(history["reports"][0]["id"], history["reports"][1]["id"])
+                self.assertIn("checked", history["reports"][0])
+
+    def test_json_flag_alone_is_usage(self):
+        code, out, err = run_main(["--json"], services())
+        self.assertEqual(code, 3)
+        self.assertIn("Uso:", err)
+        self.assertEqual(out, "")
+
+
 class InstalledFiles(unittest.TestCase):
     def test_every_module_data_and_recipe_is_in_both_lists(self):
         root_zsh = (REPO / "install/install-root.zsh").read_text()
