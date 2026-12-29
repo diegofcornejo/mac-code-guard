@@ -10,6 +10,7 @@ se escribe el registro antes de crear la VM y se pone el token como etiqueta del
 interrumpe, el siguiente `create` reclama las suyas. `inspect` acredita el nombre, el registro y la
 etiqueta del contenedor, no solo el prefijo.
 """
+import base64
 import json
 import os
 import re
@@ -771,3 +772,114 @@ class GuestSession:
             "python3", "-I", "-B", READER, FOLDER, timeout=left)
         lines = out.encode("utf-8").splitlines(keepends=True)
         return receive("read", lines, code)
+
+
+# --- Las herramientas del inventario, dentro de la VM ---
+
+class VMTools:
+    """El `Tools` de guest/packages.py: cada operación corre dentro de la VM, como el usuario del proyecto."""
+
+    def __init__(self, cli, machine):
+        self._cli = cli
+        self._machine = machine
+        gateway = cli._gateway(machine)
+        self._env = []
+        if gateway and cli._proxy_port:
+            proxy = f"http://{gateway}:{cli._proxy_port}"
+            self._env = ["-e", f"http_proxy={proxy}", "-e", f"https_proxy={proxy}",
+                         "-e", f"HTTP_PROXY={proxy}", "-e", f"HTTPS_PROXY={proxy}"]
+
+    def _run(self, args, timeout=180.0):
+        return self._cli._cli("exec", "--user", "1000:1000", *self._env, self._machine, *args, timeout=timeout)
+
+    def paths(self, root, run):
+        script = (
+            "import os,sys,json\n"
+            "root=sys.argv[1]\n"
+            "out=[]\n"
+            "for base,dirs,files in os.walk(root):\n"
+            "    rel=os.path.relpath(base,root)\n"
+            "    if rel == '.': rel=''\n"
+            "    dirs[:]=sorted(d for d in dirs if not (rel=='' and d=='.git'))\n"
+            "    for f in sorted(files):\n"
+            "        p=(rel+'/'+f) if rel else f\n"
+            "        out.append(p)\n"
+            "print(json.dumps(out))\n")
+        code, out, _ = self._run(["python3", "-I", "-B", "-c", script, root])
+        if code != 0:
+            raise ValueError("sin lista de archivos")
+        try:
+            found = json.loads(out)
+        except ValueError:
+            raise ValueError("sin lista de archivos") from None
+        if not isinstance(found, list) or not all(isinstance(one, str) for one in found):
+            raise ValueError("sin lista de archivos")
+        return tuple(found)
+
+    def manifest(self, root, path, run):
+        script = (
+            "import sys,base64\n"
+            "p=sys.argv[1]+'/'+sys.argv[2]\n"
+            "data=open(p,'rb').read(2_000_001)\n"
+            "if len(data)>2_000_000: raise SystemExit(2)\n"
+            "sys.stdout.write(base64.b64encode(data).decode())\n")
+        code, out, _ = self._run(["python3", "-I", "-B", "-c", script, root, path])
+        if code != 0:
+            raise ValueError("sin manifiesto")
+        return base64.b64decode(out.encode())
+
+    def pinned(self, program, version, run):
+        args = {"osv-scanner": "osv-scanner", "npm": "npm", "pnpm": "pnpm", "yarn": "yarn",
+                "bun": "bun", "node": "node", "python": "python3"}.get(program)
+        if args is None:
+            return False
+        code, out, _ = self._run([args, "--version"])
+        if code != 0:
+            return False
+        if not version:
+            return True
+        match = re.search(r"(\d+\.\d+\.\d+)", out)
+        return bool(match) and match.group(1) == version
+
+    def scan(self, root, path, run):
+        from guest.packages import Entry, GROUPS, JS, LISTS, Scan
+        code, out, _ = self._run([
+            "osv-scanner", "scan", "--format", "json", "--all-packages", "-L", root + "/" + path])
+        if code not in (0, 1):
+            raise ValueError("sin escaneo")
+        found = json.loads(out)
+        results = found.get("results") if isinstance(found, dict) else None
+        if not isinstance(results, list) or len(results) != 1:
+            raise ValueError("sin escaneo")
+        packages = results[0].get("packages")
+        if not isinstance(packages, list):
+            raise ValueError("sin escaneo")
+        name = path.rpartition("/")[2]
+        ecosystem = LISTS.get(name)
+        direct_names = set()
+        if name in JS:
+            try:
+                manifest = json.loads(self.manifest(root, (path.rpartition("/")[0] + "/package.json").lstrip("/"), run))
+                for group in GROUPS:
+                    direct_names.update((manifest.get(group) or {}).keys())
+            except Exception:
+                direct_names = set()
+        entries = []
+        for one in packages:
+            pkg = one.get("package") if isinstance(one, dict) else None
+            if not isinstance(pkg, dict):
+                raise ValueError("sin escaneo")
+            pname, pversion = pkg.get("name"), pkg.get("version")
+            if not isinstance(pname, str) or not isinstance(pversion, str):
+                raise ValueError("sin escaneo")
+            purl = pkg.get("purl") or ""
+            origin = "registry" if "source=PUBLIC_REGISTRY" in purl or "pkg:npm/" in purl else "url"
+            entries.append(Entry(ecosystem or pkg.get("ecosystem") or "npm", pname, pversion,
+                                 pname in direct_names, origin, path, ()))
+        scan_entries = tuple(entries)
+        expected = tuple((e.name, e.version, e.direct) for e in scan_entries)
+        return Scan(path, scan_entries, expected, True)
+
+    def resolve_copy(self, manager, data, run):
+        raise NotImplementedError("falta resolver package.json sin lista")
+
