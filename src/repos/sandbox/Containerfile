@@ -94,6 +94,10 @@ RUN case "${TARGETARCH}" in \
     && echo "${OSV_SHA256}  /usr/local/bin/osv-scanner" | sha256sum -c - \
     && chmod +x /usr/local/bin/osv-scanner
 
+# --- Lo que Node y el cortafuegos de la VM necesitan en Debian slim ---
+RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 nftables \
+    && rm -rf /var/lib/apt/lists/*
+
 # --- El lector, sus dependencias internas, los indicadores y los datos del guard ---
 # La ruta de indicators.zsh la espera domain_checks.py en src/lib, junto al lector en src/repos.
 COPY src/repos/ /opt/mac-code-guard/src/repos/

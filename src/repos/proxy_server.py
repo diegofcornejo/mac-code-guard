@@ -11,6 +11,7 @@ import threading
 MAX_HEAD = 16 * 1024  # bytes del pedido; más que esto es un cliente roto
 TIMEOUT = 10.0
 BLOCK = 65536
+MAX_CLIENTS = 64     # conexiones a la vez; más que esto no puede atender ni interesa
 
 
 class Outbound:
@@ -26,10 +27,11 @@ class Outbound:
 
 
 class Server:
-    """Atiende las conexiones de la VM, una por vez, con el Gateway como única política.
+    """Atiende las conexiones de la VM, cada una en su hilo, con el Gateway como única política.
 
     El puerto se escucha desde antes de crear la máquina; el Gateway de cada análisis se ata
-    con `attach` cuando ya existe. Sin Gateway, cualquier conexión recibe 403.
+    con `attach` cuando ya existe. Sin Gateway, cualquier conexión recibe 403. Una conexión
+    keep-alive no puede dejar esperando a las demás.
     """
 
     def __init__(self, gateway=None, peer=None, outbound=None, host="0.0.0.0"):
@@ -43,6 +45,7 @@ class Server:
         self.port = self._sock.getsockname()[1]
         self._stop = False
         self._thread = None
+        self._slots = threading.BoundedSemaphore(MAX_CLIENTS)
 
     def attach(self, gateway, peer):
         if self._gateway is not None or self._peer is not None:
@@ -67,15 +70,25 @@ class Server:
                 conn, _ = self._sock.accept()
             except OSError:
                 return
-            try:
-                self._one(conn)
-            except OSError:
-                pass
-            finally:
+            if not self._slots.acquire(blocking=False):
                 try:
                     conn.close()
                 except OSError:
                     pass
+                continue
+            threading.Thread(target=self._client, args=(conn,), daemon=True).start()
+
+    def _client(self, conn):
+        try:
+            self._one(conn)
+        except OSError:
+            pass
+        finally:
+            try:
+                conn.close()
+            except OSError:
+                pass
+            self._slots.release()
 
     def _one(self, conn):
         conn.settimeout(TIMEOUT)
