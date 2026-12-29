@@ -37,16 +37,21 @@ DISK_GB = 10                        # el disco de la VM
 LABEL = "mac-code-guard"           # la etiqueta del contenedor, con el token del guard
 PROFILE = re.compile(re.escape(NAME_PREFIX) + r"-[0-9a-f]{32}")  # la forma exacta de un nombre del guard
 FOLDER = "/tmp/analisis"           # dentro de la VM: el árbol descargado (el /tmp es tmpfs)
+HOME = "/home/observado"           # la carpeta del usuario del proyecto, con las trampas
 READER = "/opt/mac-code-guard/src/repos/reader.py"
+OBSERVER = "/opt/mac-code-guard/src/repos/guest/observer.py"
+INSTALLED = "/opt/mac-code-guard/src/repos/guest/installed.py"
 
 # La orden con la que se crea la VM: red propia (solo host), sin carpetas, sin agente de ssh, sin
 # privilegios para el código del proyecto. NET_ADMIN lo usa solo root de la VM para el cortafuegos.
 CREATE_FLAGS = (
     "--cpus", "2",
     "--cap-add", "NET_ADMIN",
+    "--cap-add", "SYS_PTRACE",
     "--user", "1000:1000",
     "--read-only",
     "--tmpfs", "/tmp",
+    "--tmpfs", "/home/observado",
 )
 
 
@@ -1394,13 +1399,79 @@ def _indicators() -> Dict[str, str]:
         return indicators_env(stream.read())
 
 
+class WatchTools:
+    """El `Tools` de guest/watch.py: el observador corre en la VM como root, fuera del instalador."""
+
+    def __init__(self, cli, machine, tools):
+        self._cli = cli
+        self._machine = machine
+        self._tools = tools
+
+    def pinned(self, program, version, run):
+        return self._tools.pinned(program, version, run)
+
+    def install(self, root, manager, run):
+        from guest.watch import AUTOSTART_ROOTS, TRAP_FILES, TRAP_ROOTS, Event, ObserverLost
+        gateway = self._cli._gateway(self._machine)
+        if gateway is None or not self._cli._proxy_port:
+            raise ObserverLost()
+        left = run.deadline - time.monotonic()
+        if left <= 2.0:
+            raise TimeoutError
+        request = {
+            "root": FOLDER, "folder": root.folder, "manager": manager,
+            "home": HOME, "gateway": gateway, "proxy_port": self._cli._proxy_port,
+            "seconds": max(1.0, left - 3.0),
+            "traps": {"roots": list(TRAP_ROOTS), "files": list(TRAP_FILES)},
+            "autostart": {"roots": list(AUTOSTART_ROOTS), "files": []},
+        }
+        payload = json.dumps(request).encode()
+        code, out, _ = self._cli._cli(
+            "exec", "--user", "0", "-i", self._machine, "python3", "-I", "-B", OBSERVER,
+            timeout=left, input=payload)
+        for line in out.splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                value = json.loads(line)
+            except ValueError:
+                raise ObserverLost() from None
+            if not isinstance(value, dict):
+                raise ObserverLost()
+            kind = value.get("kind")
+            if kind == "lost":
+                raise ObserverLost()
+            if kind == "timeout":
+                raise TimeoutError
+            if kind == "failed":
+                raise ValueError("la instalación falló")
+            if kind == "end":
+                try:
+                    yield Event("end", seq=int(value.get("seq")))
+                except (TypeError, ValueError):
+                    raise ObserverLost() from None
+                return
+            try:
+                fields = {name: value[name] for name in
+                          ("kind", "seq", "proc", "pid", "parent", "program", "path", "mode", "name", "package")}
+                if not isinstance(fields["seq"], int) or not isinstance(fields["proc"], int):
+                    raise ValueError
+                yield Event(**fields)
+            except (KeyError, TypeError, ValueError):
+                raise ObserverLost() from None
+        raise ObserverLost()
+
+
 class AppleGuest:
     """El puente de datos de `session.Session` para una máquina de Apple `container` ya creada."""
 
     def __init__(self, cli, machine, image):
         self.image = image
         self._tools = VMSources(cli, machine)
+        self._watch = WatchTools(cli, machine, self._tools)
         self._reader = GuestSession(cli, machine, _indicators(), image)
+        self._inventory = None
 
     def cancelled(self) -> bool:
         return False
@@ -1410,17 +1481,46 @@ class AppleGuest:
 
     def inventory(self, run):
         from guest.packages import inventory
-        return inventory(FOLDER, self._tools, run)
+        self._inventory = inventory(FOLDER, self._tools, run)
+        return self._inventory
 
     def collect(self, inventory, run):
         import advisories
         return advisories.collect(inventory, self._tools, run)
 
     def observe(self, plan, run):
-        from guest.watch import Batch as WatchBatch
-        from protocol import INCOMPLETE
-        # Hasta que el observador de la instalación sea real, no se da por hecha: queda pendiente.
-        return WatchBatch((), (0, len(plan.roots)), False, (INCOMPLETE["install"],), plan.left_out)
+        from guest import watch
+        return watch.observe(plan, run, self._watch)
 
     def installed(self, run):
-        return None
+        from guest.packages import Entry, Inventory
+        left = run.deadline - time.monotonic()
+        if left <= 1.0:
+            return None
+        code, out, _ = self._tools._run(
+            ["python3", "-I", "-B", INSTALLED, FOLDER], timeout=left)
+        if code != 0:
+            return None
+        try:
+            rows = json.loads(out)
+        except ValueError:
+            return None
+        if not isinstance(rows, list) or len(rows) > 20_000:
+            return None
+        known = set()
+        if self._inventory is not None:
+            known = {(one.ecosystem, one.name, one.version) for one in self._inventory.entries}
+        entries = []
+        for row in rows:
+            try:
+                name, version, manifest, origin = row["name"], row["version"], row["manifest"], row["origin"]
+            except (KeyError, TypeError):
+                return None
+            if not all(isinstance(one, str) for one in (name, version, manifest, origin)):
+                return None
+            if origin not in ("registry", "url", "git", "local") or not manifest:
+                origin = "registry"
+            entry = Entry("npm", name, version, False, origin, manifest, ())
+            if ("npm", name, version) not in known:
+                entries.append(entry)
+        return Inventory(tuple(entries), ())

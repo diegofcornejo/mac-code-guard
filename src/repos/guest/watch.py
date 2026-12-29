@@ -83,19 +83,20 @@ def _valid(event: object) -> Event:
 
 def _events(stream, run: Run):
     """Los eventos de una instalación, con la secuencia seguida y el final obligatorio. Un hueco en la
-    secuencia, un evento mal hecho o un corte sin «end» es el observador perdido."""
-    found, expected = [], 1
+    secuencia, un evento mal hecho o un corte sin «end» es el observador perdido. Se entregan de a uno:
+    lo que ya se vio queda en manos de quien llama aunque después el observador se pierda."""
+    expected = 1
     for event in stream:
         _check(run)
         if type(event) is Event and event.kind == "end":
             if event.seq != expected - 1:  # el total tiene que ser el de los eventos que hubo
                 raise ObserverLost
-            return found
+            return
         event = _valid(event)
         if event.seq != expected:
             raise ObserverLost
         expected += 1
-        found.append(event)
+        yield event
     raise ObserverLost  # terminó sin el final: el observador se cayó
 
 
