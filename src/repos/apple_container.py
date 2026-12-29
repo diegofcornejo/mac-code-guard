@@ -16,7 +16,8 @@ import re
 import shutil
 import socket
 import subprocess
-from typing import NamedTuple, Protocol, Tuple
+import time
+from typing import Dict, NamedTuple, Protocol, Tuple
 
 from urllib.parse import urlsplit
 
@@ -25,7 +26,7 @@ from engine import Capabilities, Machine, Ownership, Proof, Receipt, Unusable
 from guest.checkout import Omissions
 from guest.isolation import Probes, Result, verify_isolation
 from image import Image
-from protocol import Run
+from protocol import Run, receive
 
 MIN_VERSION = "1.8.0"              # la mínima probada (2026-12-28)
 NAME_PREFIX = "mac-code-guard"     # el nombre del contenedor y de su red
@@ -34,6 +35,8 @@ INSTALL_MEMORY_GB = 4              # §6.5: la instalación, sin pasar de un cua
 DISK_GB = 10                        # el disco de la VM
 LABEL = "mac-code-guard"           # la etiqueta del contenedor, con el token del guard
 PROFILE = re.compile(re.escape(NAME_PREFIX) + r"-[0-9a-f]{32}")  # la forma exacta de un nombre del guard
+FOLDER = "/tmp/analisis"           # dentro de la VM: el árbol descargado (el /tmp es tmpfs)
+READER = "/opt/mac-code-guard/src/repos/reader.py"
 
 # La orden con la que se crea la VM: red propia (solo host), sin carpetas, sin agente de ssh, sin
 # privilegios para el código del proyecto. NET_ADMIN lo usa solo root de la VM para el cortafuegos.
@@ -617,7 +620,7 @@ class GuestTransport:
     conecta a esa IP y no vuelve a resolver el nombre.
     """
 
-    def __init__(self, cli, machine, gateway, port, pins, folder="/tmp/analisis"):
+    def __init__(self, cli, machine, gateway, port, pins, folder=FOLDER):
         self._cli = cli
         self._machine = machine
         self._gateway = gateway
@@ -730,3 +733,41 @@ class GuestTransport:
         code, out, _ = self._git("grep", "-l", "-I", "-F", "https://git-lfs.github.com/spec/v1", "HEAD")
         lfs = code == 0 and bool(out.strip())
         return Omissions(submodules, lfs)
+
+
+# --- La sesión: los datos del análisis, dentro de la VM ---
+
+INDICATOR = re.compile(r"^(?:export )?([A-Z][A-Z0-9_]*)(\+?=)'([^']*)'", re.M)
+
+
+def indicators_env(text: str) -> Dict[str, str]:
+    """Las variables de entorno de src/lib/indicators.zsh: `export X='…'` y `X+='…'`, que pueden ocupar varias líneas."""
+    env: Dict[str, str] = {}
+    for name, plus, value in INDICATOR.findall(text):
+        env[name] = (env.get(name, "") + value) if plus else value
+    return env
+
+
+class GuestSession:
+    """Las fases del análisis que corren dentro de la VM. Por ahora, el lector."""
+
+    def __init__(self, cli, machine, indicators, image):
+        self._cli = cli
+        self._machine = machine
+        self._indicators = indicators
+        self.image = image
+
+    def cancelled(self) -> bool:
+        return False
+
+    def read(self, run):
+        """Corre el lector dentro de la VM y valida lo que dijo en la Mac."""
+        env = []
+        for name, value in self._indicators.items():
+            env += ["-e", f"{name}={value}"]
+        left = max(1.0, run.deadline - time.monotonic())
+        code, out, _ = self._cli._cli(
+            "exec", "--user", "1000:1000", *env, self._machine,
+            "python3", "-I", "-B", READER, FOLDER, timeout=left)
+        lines = out.encode("utf-8").splitlines(keepends=True)
+        return receive("read", lines, code)

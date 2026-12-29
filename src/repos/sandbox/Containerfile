@@ -92,6 +92,7 @@ COPY src/repos/ /opt/mac-code-guard/src/repos/
 COPY src/lib/ /opt/mac-code-guard/src/lib/
 COPY src/npm-guard/specs.py /opt/mac-code-guard/src/npm-guard/specs.py
 COPY src/npm-guard/lockfiles.py /opt/mac-code-guard/src/npm-guard/lockfiles.py
+COPY src/npm-guard/yaml_text.py /opt/mac-code-guard/src/npm-guard/yaml_text.py
 ENV PYTHONUNBUFFERED=1
 
 # Un usuario sin privilegios para el código del proyecto; el observador será otro (tareas 7 y 10).
