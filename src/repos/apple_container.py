@@ -157,6 +157,12 @@ class AppleContainer:
     def transport(self, machine: Machine) -> Transport:
         return self._backend.transport(machine)
 
+    def bridge(self, machine: Machine, image: Image):
+        """El puente de datos de la sesión: lector, inventario y paquetes dentro de la VM."""
+        if not isinstance(machine, Machine):
+            raise ValueError
+        return AppleGuest(self._backend, machine, image)
+
     def cancel(self, machine: Machine) -> None:
         self._backend.stop(machine)
 
@@ -1376,3 +1382,45 @@ except Exception:
 sys.stdout.write(json.dumps({"date": day}))
 """
 
+
+
+# --- Lo que la sesión le pide a la VM: lectura, inventario y paquetes ---
+
+
+def _indicators() -> Dict[str, str]:
+    """Las variables de src/lib/indicators.zsh, que viajan a la VM para el lector."""
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib", "indicators.zsh")
+    with open(path, encoding="utf-8") as stream:
+        return indicators_env(stream.read())
+
+
+class AppleGuest:
+    """El puente de datos de `session.Session` para una máquina de Apple `container` ya creada."""
+
+    def __init__(self, cli, machine, image):
+        self.image = image
+        self._tools = VMSources(cli, machine)
+        self._reader = GuestSession(cli, machine, _indicators(), image)
+
+    def cancelled(self) -> bool:
+        return False
+
+    def read(self, run):
+        return self._reader.read(run)
+
+    def inventory(self, run):
+        from guest.packages import inventory
+        return inventory(FOLDER, self._tools, run)
+
+    def collect(self, inventory, run):
+        import advisories
+        return advisories.collect(inventory, self._tools, run)
+
+    def observe(self, plan, run):
+        from guest.watch import Batch as WatchBatch
+        from protocol import INCOMPLETE
+        # Hasta que el observador de la instalación sea real, no se da por hecha: queda pendiente.
+        return WatchBatch((), (0, len(plan.roots)), False, (INCOMPLETE["install"],), plan.left_out)
+
+    def installed(self, run):
+        return None

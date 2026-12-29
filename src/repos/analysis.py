@@ -161,6 +161,9 @@ def analyze(request: Request, services: Services) -> Report:
             missing.append(str(error))
             raise _Abort()
         machine = holder.machine
+        if getattr(holder, "has_data", False):
+            # La sesión real trae los datos por la máquina que acaba de crear.
+            session = holder
         peer = proxy.Peer(run)
         gateway = proxy.serve(run, peer, services.network)
         proof = engine.isolate(machine, gateway)

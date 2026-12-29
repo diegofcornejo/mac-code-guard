@@ -84,12 +84,16 @@ class Session:
     (tarea 10) los trae por el canal de control ya validado (`protocol.receive`).
     """
 
-    def __init__(self, run: Run, engine, machine: Machine, image: Image, lock: str):
+    DATA = "~/Library/Application Support/MacCodeGuard"
+
+    def __init__(self, run: Run, engine, machine: Machine, image: Image, lock: str, guest=None):
         self._run = run
         self._engine = engine
         self.machine = machine
         self.image = image
         self._lock = lock
+        self._guest = guest
+        self.has_data = guest is not None
         self._closed = False
         self._receipt = Receipt(False)
 
@@ -100,25 +104,46 @@ class Session:
         return self._run.cancelled()
 
     def read(self, run: Run) -> Batch:
-        return Batch("read", (), (), ())
+        if self._guest is None:
+            return Batch("read", (), (), ())
+        return self._guest.read(run)
 
     def inventory(self, run: Run) -> Inventory:
-        return Inventory((), ())
+        if self._guest is None:
+            return Inventory((), ())
+        return self._guest.inventory(run)
 
     def collect(self, inventory: Inventory, run: Run) -> advisories.Batch:
-        return advisories.Batch((), (), (), True)
+        if self._guest is None:
+            return advisories.Batch((), (), (), True)
+        return self._guest.collect(inventory, run)
 
     def observe(self, plan, run: Run) -> WatchBatch:
-        return WatchBatch((), (0, 0), True, (), plan.left_out)
+        if self._guest is None:
+            return WatchBatch((), (0, 0), True, (), plan.left_out)
+        return self._guest.observe(plan, run)
 
     def installed(self, run: Run):
-        return None
+        if self._guest is None:
+            return None
+        return self._guest.installed(run)
 
     def get(self, url: str, seconds: float, limit: int) -> bytes:
-        return b""
+        """Descarga de la Mac: la lista pública y RDAP. En la sesión sin máquina no sale nada."""
+        import domain_checks
+        if self._guest is None:
+            return b""
+        return domain_checks.ask_server(url, seconds, limit)
 
     def folder(self):
-        return None
+        """La carpeta de datos de la persona, para la lista pública. None si no hay."""
+        from store import Store
+        if self._guest is None:
+            return None
+        try:
+            return Store(os.path.expanduser(self.DATA))
+        except Exception:
+            return None
 
     # --- El ciclo de vida ---
 
@@ -177,10 +202,12 @@ def begin(run: Run, engine, image: Optional[Image] = None, reserve: Optional[str
         if not isinstance(machine, Machine):
             raise ValueError
         _write_state(lock, run.id, machine.id)
+        bridge = getattr(engine, "bridge", None)
+        guest = bridge(machine, image) if callable(bridge) else None
     except Exception:
         _release(lock)
         raise
-    return Session(run, engine, machine, image, lock)
+    return Session(run, engine, machine, image, lock, guest=guest)
 
 
 def recover(engine, reserve: Optional[str] = None) -> Receipt:
