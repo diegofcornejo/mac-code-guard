@@ -10,7 +10,7 @@ import Foundation
 enum Protection { case good, missing, stopped, unknown }
 
 struct ProtectionRow: Equatable {
-  enum Kind: CaseIterable { case watch, npmGuard, wait, domains, fullDiskAccess }
+  enum Kind: CaseIterable { case watch, npmGuard, wait, clonePrompt, domains, fullDiskAccess }
 
   var kind: Kind
   var state: Protection
@@ -25,6 +25,7 @@ extension ProtectionRow.Kind {
     case .watch: return "Vigilancia de la Mac"
     case .npmGuard: return "npm-guard"
     case .wait: return wait.days.map { "Espera de \(daysText($0))" } ?? "Espera antes de instalar"
+    case .clonePrompt: return "Pregunta antes de clonar"
     case .domains: return "Dominios bloqueados"
     case .fullDiskAccess: return "Acceso total al disco"
     }
@@ -35,7 +36,7 @@ extension ProtectionRow.Kind {
     case (.missing, _): return "Falta"
     case (.stopped, _): return "Detenida"
     case (.unknown, _): return "No se sabe"
-    case (.good, .watch), (.good, .wait): return "✓ Activa"
+    case (.good, .watch), (.good, .wait), (.good, .clonePrompt): return "✓ Activa"
     case (.good, .npmGuard): return "✓ Activo"
     case (.good, .domains): return "✓ Bloqueados"
     case (.good, .fullDiskAccess): return "✓ Dado"
@@ -47,7 +48,7 @@ extension ProtectionRow.Kind {
   var source: (section: Int, missing: Set<String>, unseen: Set<String>)? {
     let failed: Set = ["blocked", "check_failed"]
     switch self {
-    case .watch, .fullDiskAccess: return nil
+    case .watch, .clonePrompt, .fullDiskAccess: return nil
     case .npmGuard:
       // Lo que no se entiende de pnpm o de bun no dice nada de esta fila.
       return (
@@ -83,12 +84,40 @@ private let otherParts: [(name: String, sections: Set<Int>)] = [
 
 /// Siempre las cinco filas. `list` es lo que dijo `mac-code-guard --list --json`, o nil si no se sabe.
 func protections(
-  _ status: GuardStatus?, open: OpenList, check: CheckState, list: WatchList?, wait: Wait, now: Date
+  _ status: GuardStatus?, open: OpenList, check: CheckState, list: WatchList?, wait: Wait, now: Date,
+  sandbox: SandboxState? = nil
 ) -> [ProtectionRow] {
-  ProtectionRow.Kind.allCases.map { kind in
+  let hasSignal = status != nil && isRecent(status!.ts, now: now) && !isSilent(status!, check)
+  return ProtectionRow.Kind.allCases.map { kind in
+    if kind == .clonePrompt {
+      let (state, label, detail) = clonePromptLook(sandbox, hasSignal)
+      return ProtectionRow(kind: kind, state: state, name: kind.name(wait), detail: detail, label: label)
+    }
     let (state, detail) = look(at: kind, status, open, check, list, wait, now)
     return ProtectionRow(kind: kind, state: state, name: kind.name(wait), detail: detail, label: kind.label(state))
   }
+}
+
+private func listNames(_ names: [String]) -> String {
+  if names.count <= 1 { return names.first ?? "" }
+  return names.dropLast().joined(separator: ", ") + " y " + (names.last ?? "")
+}
+
+/// La fila de la pregunta al clonar: apagada no es un problema; venir así es lo normal.
+private func clonePromptLook(_ sandbox: SandboxState?, _ hasSignal: Bool) -> (Protection, String, String) {
+  guard let sandbox else {
+    if !hasSignal { return (.unknown, "No se sabe", "La vigilancia no está dando datos.") }
+    return (.good, "Apagada", "Se enciende en Ajustes.")
+  }
+  guard sandbox.engine != nil else {
+    return (.unknown, "Apagada", "Necesita un sandbox. Se descarga en Ajustes.")
+  }
+  guard sandbox.clonePrompt else { return (.good, "Apagada", "Se enciende en Ajustes.") }
+  let agents = sandbox.agents.filter { $0.installed && $0.enabled && !$0.needsApproval }.map(\.name)
+  let pending = sandbox.agents.first { $0.installed && $0.enabled && $0.needsApproval }?.name
+  var detail = "En tu Terminal" + (agents.isEmpty ? "" : ", " + listNames(agents)) + "."
+  if let pending { detail += " En \(pending) falta tu aprobación." }
+  return (.good, "✓ Activa", detail)
 }
 
 private func look(
@@ -114,6 +143,7 @@ private func look(
     }
   }
   switch kind {
+  case .clonePrompt: return (.good, "")
   case .watch:
     if let unseen = describe(unchecked, isDone: isDone) { return (.unknown, unseen) }
     return (.good, "Conexiones, programas abiertos y archivos de inicio, cada 10 segundos. Lo demás, cada 5 minutos.")
@@ -199,7 +229,7 @@ private let alertSteps = """
 
 func overview(
   _ summary: Summary, status: GuardStatus?, open: OpenList, advice: Advice?, check: CheckState, list: WatchList?,
-  wait: Wait, now: Date
+  wait: Wait, now: Date, sandbox: SandboxState? = nil
 ) -> Overview {
   // Sin una respuesta, «Todo limpio» o «No es una emergencia» contradirían las filas. Una alerta de verdad sigue primero.
   let isReal = summary.state == .alert && !isOnlyATest(open)
@@ -211,7 +241,7 @@ func overview(
     title: isQuiet && summary.state != .stale ? "La vigilancia no responde" : summary.message,
     note: (isCalm ? "No es una emergencia. " : "") + "Última revisión completa: \(summary.lastCheck)",
     urgent: findUrgent(summary, status, open, advice, isQuiet: isQuiet), waiting: open.waiting,
-    rows: protections(status, open: open, check: check, list: list, wait: wait, now: now))
+    rows: protections(status, open: open, check: check, list: list, wait: wait, now: now, sandbox: sandbox))
 }
 
 private func findUrgent(

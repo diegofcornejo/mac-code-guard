@@ -218,6 +218,11 @@ let otherTraces = "También un paquete falso de NVIDIA, un node escondido en ~/.
 
 // --- «Ajustes» ---
 
+/// Las bases de las direcciones que arma el guard. Las demás salen de un enlace validado o de esta lista.
+let osvAddressBase = "https://osv.dev/vulnerability/"
+let urlvoidAddressBase = "https://www.urlvoid.com/scan/"
+let containerAddress = "https://github.com/apple/container"
+
 /// Lo único que la app abre fuera de ella, además de `Build.link`. Ninguna dirección sale de un archivo.
 enum Page: CaseIterable {
   case project, changelog, privacy, notifications, lulu

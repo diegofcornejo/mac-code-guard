@@ -964,20 +964,20 @@ func testCheckAgain() {
     return lines[lines.firstIndex(of: .item("Abrir mac-code-guard…", .open(.overview)))! + 1]
   }
   pass(to: 0)
-  same(goods(), 5)
+  same(goods(), 6)
 
   // Uno que no se pudo hacer no dice nada de la vigilancia.
   mkdir(place.data + "/request-check", 0o700)
   same(press(0) == nil, false)
   same([monitor.check], [.idle])
-  same(goods(), 5)
+  same(goods(), 6)
   rmdir(place.data + "/request-check")
 
   // El primer pedido no cambia nada hasta que pasan 60 segundos sin respuesta.
   same(press(0), nil)
   same(FileManager.default.fileExists(atPath: place.data + "/request-check"), true, "se pidió de verdad")
   same([monitor.check], [.asked(start)])
-  same(goods(), 5)
+  same(goods(), 6)
   pass(to: 61)
   same([monitor.check], [.unanswered(start)])
   same(monitor.advice?.title, "La vigilancia no respondió")
@@ -1009,13 +1009,13 @@ func testCheckAgain() {
   write(sign: 295, full: -300)
   pass(to: 296)
   same([monitor.check], [.asked(at(290), first: start)])
-  same(goods(), 5)
+  same(goods(), 6)
   pass(to: 351)
   same(monitor.advice?.title, "La revisión está tardando")
-  same(goods(), 5)
+  same(goods(), 6)
   same(press(355), nil)
   same([monitor.check], [.asked(at(355))])
-  same(goods(), 5)
+  same(goods(), 6)
   write(sign: 357, full: 357)
   pass(to: 358)
   same([monitor.check], [.idle])
@@ -1132,12 +1132,16 @@ func testProtections() {
       "npm 11.19, pnpm 11, bun 1.3 y yarn 4.10, o más nuevos, no instalan versiones recién publicadas. yarn\u{a0}1, solo desde "
         + "una Terminal con npm-guard.",
     ],
+    ["Pregunta antes de clonar", "Apagada", "Se enciende en Ajustes."],
     ["Dominios bloqueados", "✓ Bloqueados", "Tu Mac no abre los de la lista."],
     ["Acceso total al disco", "✓ Dado", "Permite leer los perfiles de tus navegadores."],
   ]
   /// Las filas buenas, con otra respuesta en algunas.
   func but(_ kinds: [Kind], _ label: String, _ detail: String) -> [[String]] {
-    zip(Kind.allCases, good).map { kinds.contains($0) ? [$1[0], label, detail] : $1 }
+    zip(Kind.allCases, good).map { kind, row in
+      if kind == .clonePrompt { return kinds.contains(kind) ? [row[0], label, detail] : row }
+      return kinds.contains(kind) ? [row[0], label, detail] : row
+    }
   }
   func notSeen(_ kinds: [Kind], _ detail: String = notReviewed) -> [[String]] { but(kinds, "No se sabe", detail) }
   same(protections(status(), open: OpenList(), check: .idle, list: nil, wait: Wait(), now: now).map(\.kind), Kind.allCases)
@@ -1267,7 +1271,7 @@ func testProtections() {
   func domains(_ ours: Int, _ own: Int, _ error: String? = nil) -> String {
     let entries = Array(repeating: WatchEntry(value: "x", own: false), count: ours)
       + Array(repeating: WatchEntry(value: "y", own: true), count: own)
-    return rows(status(), OpenList(), WatchList(domains: entries, files: [], traces: [], error: error))[3][2]
+    return rows(status(), OpenList(), WatchList(domains: entries, files: [], traces: [], error: error))[4][2]
   }
   same(domains(2, 0), "2 del repositorio.")
   same(domains(2, 1), "2 del repositorio y 1 tuyo.")
@@ -1427,16 +1431,20 @@ func testCombinations() {
       for row in report.rows {
         let isGood: Bool
         switch row.kind {
+        case .clonePrompt: isGood = row.state == .good
         case .watch: isGood = seen.isSuperset(of: every.subtracting([9, 10])) && !said.contains(row.kind)
         case .fullDiskAccess: isGood = isRunning && isGiven
         case .npmGuard: isGood = seen.contains(10) && !said.contains(row.kind)
         case .wait: isGood = seen.contains(10) && !said.contains(row.kind) && isSeen
         case .domains: isGood = seen.contains(9) && !said.contains(row.kind)
         }
-        guard (row.state == .good) == isGood, row.label.contains("✓") == isGood,
-          row.state != .stopped || row.kind == .watch, isRunning || row.state != .missing, !row.detail.isEmpty,
-          !sections.contains(row.kind) || (row.state == .missing) == (isRunning && row.kind == lacking)
-        else { return same("\(row)", "✓: \(isGood)", "\(found as Any)\n\(check)\n\(open)\n\(wait)") }
+        let looksRight = row.kind == .clonePrompt
+          ? (row.state == .good ? row.label == "Apagada" : row.label == "No se sabe") && !row.detail.isEmpty
+            && (row.state == .good) == isGood
+          : (row.state == .good) == isGood && row.label.contains("✓") == isGood
+            && (row.state != .stopped || row.kind == .watch) && (isRunning || row.state != .missing) && !row.detail.isEmpty
+            && (!sections.contains(row.kind) || (row.state == .missing) == (isRunning && row.kind == lacking))
+        guard looksRight else { return same("\(row)", "✓: \(isGood)", "\(found as Any)\n\(check)\n\(open)\n\(wait)") }
         if isGood { goods[row.kind, default: 0] += 1 }
       }
     }
@@ -1557,13 +1565,14 @@ func testOverview() {
   let unread = look(status(ago: 540), OpenList(), asked, ["reviewed.json"])
   same(unread.urgent?.kind, .stopped)
   same(unread.urgent?.title, "No se puede leer «reviewed.json».")
-  same(unread.rows.map(\.state), Array(repeating: .unknown, count: 5), "ese consejo no dice que tampoco respondió")
+  same(unread.rows.filter { $0.kind != .clonePrompt }.map(\.state), Array(repeating: .unknown, count: 5),
+       "ese consejo no dice que tampoco respondió")
 
   // Funciona, y está tardando: no es una vigilancia detenida.
   let late = status(ago: 5, ["full_ts": iso(300)])
   let slow = ["slow", "La revisión está tardando.", "La vigilancia sigue funcionando. Espera unos minutos."]
   same(urgent(late, OpenList(), asked), slow)
-  same(look(late, OpenList(), asked).rows.map(\.state), Array(repeating: .good, count: 5))
+  same(look(late, OpenList(), asked).rows.map(\.state), Array(repeating: .good, count: 6))
   let longer = urgent(status(ago: 5, ["full_ts": iso(300), "incomplete": true]), OpenList(), asked)
   same(Array(longer.prefix(2)), ["slow", "La revisión está tardando o quedó incompleta."])
 
@@ -2079,16 +2088,17 @@ func testStateWords() {
     protections(state, open: OpenList(), check: .idle, list: nil, wait: Wait(), now: now)
   }
   let good = rows(status())
-  same(good.map(\.shown.word), ["Activa", "Activo", "Activa", "Bloqueados", "Dado"], "el ✓ es un dibujo aparte")
+  same(good.map(\.shown.word), ["Activa", "Activo", "Activa", "Apagada", "Bloqueados", "Dado"],
+       "el ✓ es un dibujo aparte")
   same(good[1].shown.spoken,
     "npm-guard, Activo, Revisa los paquetes y los proyectos antes de instalarlos, en una Terminal con zsh.")
-  same(rows(status(ago: 700)).map(\.shown.word), ["Detenida"] + Array(repeating: "No se sabe", count: 4))
+  same(rows(status(ago: 700)).map(\.shown.word), ["Detenida"] + Array(repeating: "No se sabe", count: 5))
   same(rows(nil)[0].shown.spoken, "Vigilancia de la Mac, No se sabe, La vigilancia no está dando datos.")
 
   // «Ver la lista» siempre, y «Abrir Ajustes…» solo si se sabe que falta.
-  same(good.map(\.button), [nil, nil, nil, .showDomains, nil])
-  same(rows(status("ok", ["fda": false])).map(\.button), [nil, nil, nil, .showDomains, .openPrivacy])
-  same(rows(status("ok", ["fda": NSNull()])).map(\.button), [nil, nil, nil, .showDomains, nil])
+  same(good.map(\.button), [nil, nil, nil, nil, .showDomains, nil])
+  same(rows(status("ok", ["fda": false])).map(\.button), [nil, nil, nil, nil, .showDomains, .openPrivacy])
+  same(rows(status("ok", ["fda": NSNull()])).map(\.button), [nil, nil, nil, nil, .showDomains, nil])
 
   // «Sin revisar»: los tres primeros, y cuántos más hay.
   func more(_ count: Int) -> [String] {
@@ -3486,10 +3496,10 @@ func testOrders() {
     return protections(state, open: open, check: .idle, list: nil, wait: Wait(), now: Date())
   }
   func label(_ kind: ProtectionRow.Kind) -> String { rows().first { $0.kind == kind }!.label }
-  same(rows().map(\.state), [.good, .good, .good, .good, .unknown], "nadie dijo si está el permiso")
+  same(rows().map(\.state), [.good, .good, .good, .good, .good, .unknown], "nadie dijo si está el permiso")
   let missing = ["aviso", "10", "npm_guard_missing", "s", "La Terminal ya no revisa", "detalle", "míralo"]
   findings(missing.joined(separator: "\0"), options: fullCheck + ["--blocked", "9", "--fda", "0"])
-  same(rows().map(\.label), ["✓ Activa", "Falta", "✓ Activa", "No se sabe", "Falta"])
+  same(rows().map(\.label), ["✓ Activa", "Falta", "✓ Activa", "Apagada", "No se sabe", "Falta"])
   let gone = parseOpen(contents("open.json")).waiting.first { $0.code == "npm_guard_missing" }!
   same(order(.review(key: gone.key, digest: gone.digest, state: gone.event.state)).code, 0)
   same(parseOpen(contents("open.json")).entries[gone.key]?.reviewed, true)
@@ -4204,13 +4214,13 @@ func testReport() {
   monitor.start()
   wait { monitor.report.title == "Todo limpio" }
   func words() -> [String] { monitor.report.rows.map(\.shown.word) }
-  same(words(), ["Activa", "Activo", "Activa", "Bloqueados", "Dado"])
-  same(monitor.report.rows[3].detail, "Tu Mac no abre los de la lista.")
+  same(words(), ["Activa", "Activo", "Activa", "Apagada", "Bloqueados", "Dado"])
+  same(monitor.report.rows[4].detail, "Tu Mac no abre los de la lista.")
 
   monitor.loadList()
   wait { monitor.list != nil }
   same(monitor.listProblem, nil)
-  same(monitor.report.rows[3].detail, "\(monitor.list!.domains.count - 1) del repositorio y 1 tuyo.")
+  same(monitor.report.rows[4].detail, "\(monitor.list!.domains.count - 1) del repositorio y 1 tuyo.")
 
   // La persona elige otro número: sin ✓ hasta que lo mire una revisión completa.
   try! Data("3\n".utf8).write(to: URL(fileURLWithPath: place.code + "/etc/wait-days"))
@@ -4275,7 +4285,7 @@ func testReport() {
   // Un ✓ no dura más que su revisión, aunque nadie escriba nada.
   time.addTimeInterval(700)
   monitor.refresh()
-  same(words(), ["Detenida"] + Array(repeating: "No se sabe", count: 4))
+  same(words(), ["Detenida", "No se sabe", "No se sabe", "Apagada", "No se sabe", "No se sabe"])
 
   remove(place.code + "/mac-code-guard.zsh")
   monitor.loadList()

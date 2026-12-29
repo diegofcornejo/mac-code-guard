@@ -226,7 +226,7 @@ final class Monitor: ObservableObject {
     set(\.advice, findAdvice(last.status, check: check, unreadable: last.unreadable, now: now))
     set(\.report, overview(
       summary, status: last.status, open: last.open, advice: advice, check: check, list: list, wait: last.wait,
-      now: now))
+      now: now, sandbox: sandbox))
     set(\.browsers, last.browsers)
     set(\.browsersNote, last.browsersNote)
     set(\.repos, last.repos)
@@ -258,7 +258,10 @@ final class Monitor: ObservableObject {
   /// Revisa qué motores hay y si la imagen está lista. No cambia el estado si no se pudo.
   func loadSandbox(then: @escaping () -> Void = {}) {
     ask(.sandbox) { [self] outcome in
-      if outcome.code == 0, let state = parseSandboxState(Data(outcome.output.utf8)) { sandbox = state }
+      if outcome.code == 0, let state = parseSandboxState(Data(outcome.output.utf8)) {
+        sandbox = state
+        show()
+      }
       then()
     }
   }
@@ -298,6 +301,7 @@ final class Monitor: ObservableObject {
         if outcome.code == 0, let state = parseSandboxState(Data(outcome.output.utf8)) {
           sandbox = state
           sandboxInstallProblem = nil
+          show()
           if !state.clonePrompt { sandboxOffersClonePrompt = true }
         } else {
           let object = try? JSONSerialization.jsonObject(with: Data(outcome.output.utf8)) as? [String: Any]
@@ -351,6 +355,7 @@ final class Monitor: ObservableObject {
         if outcome.code == 0, let state = parseSandboxState(Data(outcome.output.utf8)) {
           sandbox = state
           sandboxProblem = nil
+          show()
         } else {
           sandboxProblem = problem(.prepareSandbox, outcome)
         }

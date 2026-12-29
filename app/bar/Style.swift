@@ -145,6 +145,9 @@ extension Protection {
   }
 }
 
+/// La ventana donde preguntar, sin abrir un cuadro modal que detenga todo.
+func appWindow() -> NSWindow? { NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.windows.first }
+
 func copyToClipboard(_ text: String) {
   NSPasteboard.general.clearContents()
   NSPasteboard.general.setString(text, forType: .string)

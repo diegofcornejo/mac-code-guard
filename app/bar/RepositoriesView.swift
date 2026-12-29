@@ -247,11 +247,11 @@ struct RepositoriesView: View {
         Text(verbatim: "→ " + finding.action).font(.callout).fixedSize(horizontal: false, vertical: true)
       }
       if let url = finding.safeLink {
-        Button("Ver el reporte en OSV") { NSWorkspace.shared.open(url) }
+        Button("Ver el reporte en OSV") { show(url) }
       }
       if let url = finding.urlvoidLink {
         HStack(spacing: 8) {
-          Button("Ver en URLVoid") { NSWorkspace.shared.open(url) }
+          Button("Ver en URLVoid") { show(url) }
           Text(verbatim: "Un resultado limpio ahí no garantiza nada.").font(.callout).foregroundStyle(.secondary)
         }
       }
@@ -296,14 +296,23 @@ struct RepositoriesView: View {
   }
 
   private func startClone(_ report: RepoReport) {
+    guard let window = appWindow() else { return }
     if report.conclusion == .no {
       let alert = NSAlert()
       alert.messageText = "No lo clones"
       alert.informativeText = "El análisis encontró alertas. ¿Clonarlo de todos modos?"
       alert.addButton(withTitle: "Cancelar")
       alert.addButton(withTitle: "Clonar de todos modos")
-      guard alert.runModal() == .alertSecondButtonReturn else { return }
+      alert.beginSheetModal(for: window) { [self] response in
+        if response == .alertSecondButtonReturn { chooseFolder(toClone: report) }
+      }
+    } else {
+      chooseFolder(toClone: report)
     }
+  }
+
+  private func chooseFolder(toClone report: RepoReport) {
+    guard let window = appWindow() else { return }
     let panel = NSOpenPanel()
     panel.canChooseDirectories = true
     panel.canChooseFiles = false
@@ -311,17 +320,21 @@ struct RepositoriesView: View {
     panel.allowsMultipleSelection = false
     panel.prompt = "Clonar aquí"
     panel.message = "Elige la carpeta donde clonar el repositorio analizado."
-    guard panel.runModal() == .OK, let url = panel.url else { return }
-    actions.clone(report, into: url.path)
+    panel.beginSheetModal(for: window) { [self] response in
+      if response == .OK, let url = panel.url { actions.clone(report, into: url.path) }
+    }
   }
 
   private func confirmForget(_ report: RepoReport) {
+    guard let window = appWindow() else { return }
     let alert = NSAlert()
     alert.messageText = "Quitar el análisis"
     alert.informativeText = "Se borra del historial «\(report.address)». El repositorio no se toca."
     alert.addButton(withTitle: "Cancelar")
     alert.addButton(withTitle: "Quitar")
-    if alert.runModal() == .alertSecondButtonReturn { actions.forget(report) }
+    alert.beginSheetModal(for: window) { [self] response in
+      if response == .alertSecondButtonReturn { actions.forget(report) }
+    }
   }
 
   // --- Sin sandbox ---

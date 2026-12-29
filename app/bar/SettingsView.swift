@@ -250,8 +250,11 @@ struct SettingsView: View {
     alert.accessoryView = field
     alert.addButton(withTitle: "Agregar")
     alert.addButton(withTitle: "Cancelar")
-    if alert.runModal() == .alertFirstButtonReturn {
-      monitor.setOwner(field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines), on: true)
+    guard let window = appWindow() else { return }
+    alert.beginSheetModal(for: window) { response in
+      if response == .alertFirstButtonReturn {
+        monitor.setOwner(field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines), on: true)
+      }
     }
   }
 
@@ -338,4 +341,4 @@ struct PageButton: View {
 
 /// En el navegador o en los Ajustes de macOS: la app no se conecta a internet. Solo recibe las de `Page` y
 /// `Build.link`.
-private func show(_ url: URL) { NSWorkspace.shared.open(url) }
+func show(_ url: URL) { NSWorkspace.shared.open(url) }

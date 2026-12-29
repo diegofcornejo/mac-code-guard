@@ -180,7 +180,7 @@ struct RepoFinding: Equatable {
 
   /// Solo se abre una dirección de OSV, armada por el guard; otra cosa no.
   var safeLink: URL? {
-    guard link.hasPrefix("https://osv.dev/vulnerability/"),
+    guard link.hasPrefix(osvAddressBase),
           !link.contains(where: { $0.isWhitespace }),
           let url = URL(string: link) else { return nil }
     return url
@@ -190,7 +190,7 @@ struct RepoFinding: Equatable {
   var urlvoidLink: URL? {
     guard !domain.isEmpty, domain.count <= 253, !domain.contains(where: { $0.isWhitespace || $0 == "/" }),
           domain.allSatisfy({ $0.isLetter && $0.isASCII || $0.isNumber && $0.isASCII || $0 == "." || $0 == "-" }),
-          let url = URL(string: "https://www.urlvoid.com/scan/\(domain)/") else { return nil }
+          let url = URL(string: urlvoidAddressBase + domain + "/") else { return nil }
     return url
   }
 }

@@ -132,12 +132,17 @@ final class MainWindow: NSObject, NSWindowDelegate {
 
   func show(_ section: Section, event: String? = nil) {
     let window = prepare(section, event: event)
+    loadSandboxIfNeeded(section)
     if window.isMiniaturized { window.deminiaturize(nil) }
     window.makeKeyAndOrderFront(nil)
     NSApp.activate(ignoringOtherApps: true)
   }
 
   func show(_ destination: Destination) { show(destination.section, event: destination.event) }
+
+  private func loadSandboxIfNeeded(_ section: Section) {
+    if section == .overview || section == .repositories || section == .settings { monitor.loadSandbox() }
+  }
 
   /// Como la muestra `show`, sin ponerla en la pantalla.
   func prepare(_ section: Section, event: String? = nil) -> NSWindow {

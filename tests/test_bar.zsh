@@ -183,8 +183,11 @@ chrome://extensions
 chrome://extensions
 edge://extensions
 https://
+https://github.com/apple/container
 https://github.com/diegofcornejo/mac-code-guard
 https://objective-see.org/products/lulu.html
+https://osv.dev/vulnerability/
+https://www.urlvoid.com/scan/
 opera://extensions
 vivaldi://extensions
 x-apple.systempreferences:com.apple.Notifications-Settings.extension
