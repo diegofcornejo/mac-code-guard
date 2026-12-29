@@ -39,6 +39,8 @@ for file in $files; do
       if [[ $ext == py ]]; then
         print -r -- "
 
+import unittest
+
 def load_tests(loader, tests, pattern):
     cases = []
     def walk(suite):

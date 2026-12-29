@@ -17,11 +17,11 @@ test_install_layout_and_modes() {
   says 'Quedó instalada la versión' 'quedaron bloqueados' 'hay que darle el permiso' LAUNCHER=replaced
   only_ours_is_there
   same "$(cd "$INSTALLED" && LC_ALL=C && print -r -- *(DN) etc/*(DN))" "MacCodeGuard.app MacCodeGuard.srchash \
-MacCodeGuardBar.app MacCodeGuardBar.srchash VERSION check-update.zsh etc install lib mac-code-guard.zsh \
+MacCodeGuardBar.app MacCodeGuardBar.srchash VERSION check-update.zsh clone-guard.zsh etc install lib mac-code-guard.zsh \
 npm-guard own-list.zsh repos shell.zsh wait-days.zsh etc/own-list.lock etc/python"
   same "$(<"$INSTALLED/etc/python")" "$APPLE_PYTHON"
   local name
-  for name in lib npm-guard repos check-update.zsh own-list.zsh mac-code-guard.zsh shell.zsh wait-days.zsh; do
+  for name in lib npm-guard repos check-update.zsh clone-guard.zsh own-list.zsh mac-code-guard.zsh shell.zsh wait-days.zsh; do
     diff -r "$REPO/src/$name" "$INSTALLED/$name"
   done
   diff -r -x build.zsh "$REPO/install" "$INSTALLED/install"  # el compilador es simulado

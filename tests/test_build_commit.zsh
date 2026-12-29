@@ -9,6 +9,8 @@ committed() {
   mkdir "$1/docs"
   print x > "$1/docs/x.md"
   repo "$1" init -q -b main
+  repo "$1" config gc.auto 0
+  repo "$1" config maintenance.auto false
   repo "$1" add -A
   repo "$1" commit -qm todo
 }
