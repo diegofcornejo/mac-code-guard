@@ -90,7 +90,7 @@ func destination(of action: MenuAction) -> Destination? {
   case .open(let section): return Destination(section: section)
   case .showEvent(let event): return destination(ofEvent: event)
   case .showUpdate(let version): return destination(ofEvent: updateId(version))
-  case .check, .hideIcon, .review: return nil
+  case .check, .checkUpdate, .hideIcon, .review: return nil
   }
 }
 

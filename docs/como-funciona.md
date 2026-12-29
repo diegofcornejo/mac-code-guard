@@ -945,7 +945,8 @@ información con `git fetch`: no cambia ningún archivo del clon y nunca instala
 escribe quien publica la versión, y sale con «>» en cada línea. Si ahí te piden algo así, no lo hagas: alguien pudo tomar la
 cuenta que publica.
 
-Para buscar ahora:
+Para buscar ahora, en la ventana, en «Ajustes › Versión» pulsa «Buscar ahora»; o en el menú del ícono, «Buscar
+actualizaciones ahora». También desde la Terminal:
 
 ```zsh
 zsh "/Library/Application Support/MacCodeGuard/check-update.zsh" --force

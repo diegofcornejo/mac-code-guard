@@ -131,6 +131,7 @@ final class BarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     if let destination = destination(of: action) { return window.show(destination) }
     switch action {
     case .check: window.log.check()
+    case .checkUpdate: window.log.checkUpdate()
     case .review(let items): window.log.review(items)
     case .hideIcon: hideIcon()
     case .open, .showEvent, .showUpdate: break  // abren la ventana

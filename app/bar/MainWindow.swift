@@ -15,6 +15,7 @@ struct MainView: View {
   let watch: WatchActions
   let projects: ProjectActions
   let wait: WaitActions
+  let updates: UpdateActions
   let showIcon: (Bool) -> Void
   let open: (Destination) -> Void
 
@@ -65,7 +66,8 @@ struct MainView: View {
         find: { findSandbox() })
     case .recommendations: RecommendationsView(monitor: monitor, reminder: reminder)
     case .settings:
-      SettingsView(monitor: monitor, choice: choice, notifier: notifier, icon: icon, wait: wait, showIcon: showIcon, open: open)
+      SettingsView(monitor: monitor, choice: choice, notifier: notifier, icon: icon, wait: wait, updates: updates,
+                   showIcon: showIcon, open: open)
     }
   }
 }
@@ -95,6 +97,7 @@ final class MainWindow: NSObject, NSWindowDelegate {
   private lazy var wait = WaitActions(monitor) { [unowned self] title, text, buttons, then in
     ask(title, text, button: buttons.first, other: buttons.last ?? "Cancelar", in: front(.settings), then: then)
   }
+  private lazy var updates = UpdateActions(monitor)
   private lazy var window = makeWindow()
   private var isOpen = false
   private var wasStopped = false
@@ -184,7 +187,7 @@ final class MainWindow: NSObject, NSWindowDelegate {
     window.delegate = self
     let host = NSHostingView(rootView: MainView(
       monitor: monitor, choice: choice, notifier: notifier, icon: icon, reminder: reminder, log: log, watch: watch,
-      projects: projects, wait: wait, showIcon: { [unowned self] in showIcon($0, window) },
+      projects: projects, wait: wait, updates: updates, showIcon: { [unowned self] in showIcon($0, window) },
       open: { [unowned self] in show($0) }))
     host.sizingOptions = []  // el tamaño lo eligen la persona y el mínimo
     window.contentView = host

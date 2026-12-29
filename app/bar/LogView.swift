@@ -223,6 +223,19 @@ final class LogActions {
 
   func check() { monitor.checkNow(then: showProblem(.check, in: .overview)) }
 
+  /// Busca una versión nueva ahora y dice cómo fue.
+  func checkUpdate() {
+    monitor.ask(.checkUpdate) { [front] outcome in
+      let window = front(.settings)
+      if let reason = problem(.checkUpdate, outcome) {
+        return ask(Order.checkUpdate.failure, reason, in: window)
+      }
+      let said = outcome.output.trimmingCharacters(in: .whitespacesAndNewlines)
+      let first = said.split(separator: "\n").first.map(String.init) ?? "Listo."
+      ask("Buscar actualizaciones", oneLine(first, 300), in: window)
+    }
+  }
+
   func review(_ items: [OpenEvent]) {
     monitor.review(items, then: showProblem(.review(key: "", digest: "", state: .open)))
   }

@@ -71,6 +71,7 @@ struct Place: Equatable {
 
 enum Order: Equatable {
   case check
+  case checkUpdate
   case review(key: String, digest: String, state: EventState)  // con lo que estaba en pantalla
   case clear, export(String)
   case forgetShowIcon
@@ -82,6 +83,7 @@ enum Order: Equatable {
   var failure: String {
     switch self {
     case .check: return "No se pudo pedir la revisión"
+    case .checkUpdate: return "No se pudo buscar si hay una versión nueva"
     case .review: return "No se marcó como revisada"
     case .clear: return "No se borró el registro"
     case .export: return "No se exportó el registro"
@@ -102,6 +104,7 @@ extension Place {
     let events = library("events.py") + [data], npmGuard = [python, "-I", "-B", code + "/npm-guard/npm-guard.py", "npm"]
     switch order {
     case .check: return guardian + ["--request", "check"]
+    case .checkUpdate: return ["/bin/zsh", "-f", code + "/check-update.zsh", "--force"]
     case .list: return guardian + ["--list", "--json"]
     case .review(let key, let digest, let state): return events + ["review", key, digest, state.rawValue]
     case .clear: return events + ["clear"]

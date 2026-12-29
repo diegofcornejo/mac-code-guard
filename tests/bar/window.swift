@@ -804,7 +804,7 @@ final class WaitStage {
     }
     window.contentView = NSHostingView(rootView: SettingsView(
       monitor: monitor, choice: WindowChoice(), notifier: Notifier(), icon: IconSwitch(isOn: true), wait: actions,
-      showIcon: { _ in }, open: { _ in }))
+      updates: UpdateActions(monitor), showIcon: { _ in }, open: { _ in }))
     monitor.start()
   }
 

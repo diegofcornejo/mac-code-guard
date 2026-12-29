@@ -92,7 +92,7 @@ struct Announcer {
 // --- Menú ---
 
 enum MenuAction: Equatable {
-  case open(Section), check, hideIcon, showEvent(String), showUpdate(String), review([OpenEvent])
+  case open(Section), check, checkUpdate, hideIcon, showEvent(String), showUpdate(String), review([OpenEvent])
 }
 
 enum MenuLine: Equatable { case text(String), item(String, MenuAction), separator }
@@ -132,7 +132,8 @@ func menuLines(
   var checkNow = MenuLine.item("Revisar ahora", .check)
   if case .asked = check { checkNow = .text("Revisando…") }
   return lines + [
-    .item("Abrir mac-code-guard…", .open(.overview)), checkNow, .separator,
+    .item("Abrir mac-code-guard…", .open(.overview)), checkNow,
+    .item("Buscar actualizaciones ahora", .checkUpdate), .separator,
     .item("Ocultar ícono", .hideIcon),
   ]
 }

@@ -49,12 +49,32 @@ final class WaitActions: ObservableObject {
   }
 }
 
+/// Buscar una versión nueva ahora, y dejar la nota de cómo fue.
+final class UpdateActions: ObservableObject {
+  @Published private(set) var isBusy = false
+  @Published private(set) var note: String?
+  private let monitor: Monitor
+
+  init(_ monitor: Monitor) { self.monitor = monitor }
+
+  func search() {
+    guard !isBusy else { return }
+    isBusy = true
+    note = nil
+    monitor.ask(.checkUpdate) { [self] outcome in
+      isBusy = false
+      note = problem(.checkUpdate, outcome) ?? oneLine(outcome.output, 240)
+    }
+  }
+}
+
 struct SettingsView: View {
   @ObservedObject var monitor: Monitor
   @ObservedObject var choice: WindowChoice
   @ObservedObject var notifier: Notifier
   @ObservedObject var icon: IconSwitch
   @ObservedObject var wait: WaitActions
+  @ObservedObject var updates: UpdateActions
   let showIcon: (Bool) -> Void
   let open: (Destination) -> Void
 
@@ -168,7 +188,8 @@ struct SettingsView: View {
     HStack(spacing: 12) {
       RowText(
         name: versionText(build, monitor.update, now: Date()),
-        detail: "Busca una versión nueva cada día. Nunca se instala sola.")
+        detail: updates.note ?? "Busca una versión nueva cada día. Nunca se instala sola.")
+      Button(updates.isBusy ? "Buscando…" : "Buscar ahora") { updates.search() }.disabled(updates.isBusy)
       Button("Qué cambió") {
         if let event = whatChanged(build, monitor.update) { open(event) } else { show(Page.changelog.url) }
       }

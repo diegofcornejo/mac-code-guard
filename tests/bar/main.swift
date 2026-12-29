@@ -1935,7 +1935,8 @@ func testClicks() {
   same(destination(of: .open(.log)), Destination(section: .log), "el consejo")
   same(destination(of: .showEvent("e1")), Destination(section: .log, event: "e1"))
   same(destination(of: .showUpdate("1.3.0")), Destination(section: .log, event: new))
-  same([.check, .hideIcon, .review(waiting)].map { destination(of: $0) }, [nil, nil, nil], "no abren la ventana")
+  same([.check, .checkUpdate, .hideIcon, .review(waiting)].map { destination(of: $0) }, [nil, nil, nil, nil],
+    "no abren la ventana")
   // Una notificación, la ventana de una alerta y «Ver».
   same(destination(ofEvent: "e1"), Destination(section: .log, event: "e1"))
   same(destination(ofEvent: nil), Destination(section: .log), "de varios, o de una que no se pudo leer")
@@ -3147,7 +3148,8 @@ func testMenu() {
   }
   same(lines(openList(), Update(), status()), [
     .text("Todo limpio"), .text("Última revisión completa: hace un momento"), .separator,
-    .item("Abrir mac-code-guard…", .open(.overview)), .item("Revisar ahora", .check), .separator,
+    .item("Abrir mac-code-guard…", .open(.overview)), .item("Revisar ahora", .check),
+    .item("Buscar actualizaciones ahora", .checkUpdate), .separator,
     .item("Ocultar ícono", .hideIcon),
   ])
 
@@ -3276,8 +3278,8 @@ func testPlace() {
   // Todo por su ruta completa.
   let change = ListChange(action: .add, kind: .file, value: "a")
   let orders: [Order] = [
-    .check, .list, .forgetShowIcon, .clear, .export("/x"), .validate(change), .review(key: "k", digest: "d", state: .open),
-    .updateWait(was: 7), .projects, .forget("/x"),
+    .check, .checkUpdate, .list, .forgetShowIcon, .clear, .export("/x"), .validate(change),
+    .review(key: "k", digest: "d", state: .open), .updateWait(was: 7), .projects, .forget("/x"),
   ]
   for order in orders {
     let words = real.words(for: order)
@@ -3286,6 +3288,9 @@ func testPlace() {
   }
   same(real.words(for: .updateWait(was: 30)), [
     "/bin/zsh", "-f", "/Library/Application Support/MacCodeGuard/mac-code-guard.zsh", "--update-wait", "30",
+  ])
+  same(real.words(for: .checkUpdate), [
+    "/bin/zsh", "-f", "/Library/Application Support/MacCodeGuard/check-update.zsh", "--force",
   ])
   let npmGuard = [real.python, "-I", "-B", "/Library/Application Support/MacCodeGuard/npm-guard/npm-guard.py", "npm"]
   same(real.words(for: .projects), npmGuard + ["--projects", "--json"])
