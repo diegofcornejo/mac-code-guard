@@ -42,8 +42,10 @@ EXIT_CANCELLED = 130
 CONCLUSION_CODES = {"nothing": EXIT_NOTHING, "review": EXIT_REVIEW, "no": EXIT_DO_NOT_CLONE}
 
 USAGE = "Uso: mac-code-guard --analyze-repo URL [--install]. URL es la página principal de un repositorio."
-NO_MOTOR = ("No hay un motor para analizar repositorios. Instala Colima y vuelve a intentarlo; "
-            "mientras tanto, el resto de mac-code-guard sigue igual.")
+NO_MOTOR = ("No hay un motor para analizar repositorios. Instala Apple container, que es gratis (pide chip de "
+            "Apple y macOS 26 o más nueva, y macOS te pedirá la contraseña). También sirven Colima, Docker "
+            "Sandboxes, Docker Desktop u OrbStack, si ya los tienes. Mientras tanto, el resto de mac-code-guard "
+            "sigue igual.")
 NO_TERMINAL = ("No hay una Terminal donde responder, y sin consentir no se analiza un repositorio "
                "privado. Pídeselo a la persona, o hazlo tú en una Terminal.")
 REFUSED = "No se analizó el repositorio privado."
