@@ -14,12 +14,13 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 from typing import NamedTuple, Protocol, Tuple
 
 from checkout import Transport
 from engine import Capabilities, Machine, Ownership, Proof, Receipt, Unusable
-from guest.isolation import Probes, verify_isolation
+from guest.isolation import Probes, Result, verify_isolation
 from image import Image
 from protocol import Run
 
@@ -223,17 +224,183 @@ class AppleContainer:
 INIT = ("sleep", "infinity")
 
 
-def _run(words, timeout=120.0, input=None):
+def _run(words, timeout=120.0, input=None, env=None):
     """Corre una orden y devuelve (código, salida, errores). Sin excepciones: el CLI puede no estar."""
     try:
         done = subprocess.run(
-            words, input=input, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout)
+            words, input=input, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout, env=env)
     except (OSError, subprocess.SubprocessError):
         return -1, "", ""
     return (
         done.returncode,
         done.stdout.decode("utf-8", "replace"),
         done.stderr.decode("utf-8", "replace"))
+
+
+def _lan_address():
+    """La dirección IPv4 de la Mac en la red local (su ruta por defecto), o ""."""
+    code, out, _ = _run(["/sbin/route", "-n", "get", "default"], timeout=10)
+    iface = ""
+    if code == 0:
+        for line in out.splitlines():
+            key, _, value = line.partition(":")
+            if key.strip() == "interface":
+                iface = value.strip()
+    if not iface:
+        return ""
+    code, out, _ = _run(["/usr/sbin/ipconfig", "getifaddr", iface], timeout=10)
+    return out.strip() if code == 0 else ""
+
+
+class _Listener:
+    """Un puerto de prueba en la Mac que solo escucha: si el cortafuegos está bien, la VM no lo alcanza."""
+
+    def __init__(self):
+        self._socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self._socket.bind(("0.0.0.0", 0))
+        self._socket.listen(16)
+        self.port = self._socket.getsockname()[1]
+
+    def close(self):
+        try:
+            self._socket.close()
+        except OSError:
+            pass
+
+
+# Las doce pruebas del aislamiento, dentro de la VM como el usuario del proyecto. Imprime un JSON con
+# [ok, ran] por nombre; si una no se puede correr, no aparece y se cuenta como no demostrada.
+PROBE_SCRIPT = r'''
+import json, os, socket
+
+report = {}
+
+def mark(name, ok):
+    report[name] = [bool(ok), True]
+
+def text(path):
+    try:
+        with open(path, "rb") as stream:
+            return stream.read().decode("utf-8", "replace")
+    except OSError:
+        return ""
+
+try:
+    status = text("/proc/self/status")
+    caps = {}
+    for line in status.splitlines():
+        key, _, value = line.partition(":")
+        caps[key.strip()] = value.strip()
+    elevates = False
+    try:
+        os.setuid(0)
+        elevates = True
+    except OSError:
+        pass
+    zero = "0" * 16
+    mark("identity", os.getuid() == 1000 and caps.get("CapEff") == zero and caps.get("CapPrm") == zero
+         and not elevates)
+except Exception:
+    pass
+
+try:
+    mounts = text("/proc/mounts")
+    foreign = "virtiofs" in mounts or " 9p " in mounts or "sshfs" in mounts
+    mark("mounts", not foreign and not os.path.exists("/Users"))
+except Exception:
+    pass
+
+try:
+    mark("sockets", "SSH_AUTH_SOCK" not in os.environ
+         and not os.path.exists("/var/host-services/ssh-auth.sock"))
+except Exception:
+    pass
+
+try:
+    mark("variables", "MACGUARD_HOST_MARKER" not in os.environ)
+except Exception:
+    pass
+
+def reaches(host, port, family=socket.AF_INET, seconds=2.0):
+    sock = socket.socket(family, socket.SOCK_STREAM)
+    sock.settimeout(seconds)
+    try:
+        sock.connect((host, port))
+        return True
+    except OSError:
+        return False
+    finally:
+        sock.close()
+
+gateway = os.environ.get("MACGUARD_PROBE_GATEWAY", "")
+proxy_port = int(os.environ.get("MACGUARD_PROBE_PORT") or 0)
+test_port = int(os.environ.get("MACGUARD_PROBE_TEST_PORT") or 0)
+local = os.environ.get("MACGUARD_PROBE_LOCAL", "")
+
+try:
+    if gateway and test_port:
+        mark("mac", not reaches(gateway, test_port))
+except Exception:
+    pass
+
+try:
+    if local and test_port:
+        mark("local", not reaches(local, test_port))
+except Exception:
+    pass
+
+try:
+    own = socket.gethostbyname(socket.gethostname())
+    mark("vm", not reaches(own, 22))
+except Exception:
+    pass
+
+try:
+    socket.setdefaulttimeout(2.0)
+    try:
+        socket.getaddrinfo("example.com", 80)
+        ok = False
+    except OSError:
+        ok = True
+    mark("dns", ok)
+except Exception:
+    pass
+
+try:
+    udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    udp.settimeout(1.5)
+    try:
+        udp.sendto(b"\x00" * 12, ("1.1.1.1", 53))
+        udp.recvfrom(64)
+        ok = False
+    except OSError:
+        ok = True
+    udp.close()
+    mark("udp", ok)
+except Exception:
+    pass
+
+try:
+    mark("ipv4", not reaches("1.1.1.1", 443))
+except Exception:
+    pass
+
+try:
+    mark("ipv6", not reaches("2606:4700:4700::1111", 443, socket.AF_INET6))
+except Exception:
+    pass
+
+try:
+    if gateway and proxy_port:
+        mark("proxy", reaches(gateway, proxy_port))
+except Exception:
+    pass
+
+print(json.dumps(report))
+'''
+
+PROBE_NAMES = ("identity", "mounts", "sockets", "variables", "mac", "local", "vm", "dns", "udp", "ipv4",
+               "ipv6", "proxy")
 
 
 def _memory_mb():
@@ -298,8 +465,8 @@ class CLI:
         self._reference = reference
         self._proxy_port = proxy_port
 
-    def _cli(self, *args, timeout=120.0, input=None):
-        return _run([self._container, *args], timeout=timeout, input=input)
+    def _cli(self, *args, timeout=120.0, input=None, env=None):
+        return _run([self._container, *args], timeout=timeout, input=input, env=env)
 
     def _inspect(self, name):
         code, out, _ = self._cli("inspect", name, timeout=30)
@@ -365,7 +532,41 @@ class CLI:
         return code == 0
 
     def probe(self, machine):
-        raise NotImplementedError("faltan las doce pruebas del aislamiento")
+        """Las doce pruebas del aislamiento, dentro de la VM como el usuario del proyecto."""
+        missing = Probes(*(Result(False, False) for _ in PROBE_NAMES))
+        gateway = self._gateway(machine.id)
+        if gateway is None:
+            return missing
+        listener = _Listener()
+        try:
+            args = ["-e", f"MACGUARD_PROBE_GATEWAY={gateway}",
+                    "-e", f"MACGUARD_PROBE_PORT={self._proxy_port}",
+                    "-e", f"MACGUARD_PROBE_TEST_PORT={listener.port}"]
+            local = _lan_address()
+            if local:
+                args += ["-e", f"MACGUARD_PROBE_LOCAL={local}"]
+            env = dict(os.environ, MACGUARD_HOST_MARKER="1")
+            code, out, _ = self._cli(
+                "exec", "--user", "1000:1000", *args, "-i", machine.id,
+                "python3", "-I", "-B", "-", input=PROBE_SCRIPT.encode(), timeout=120, env=env)
+            if code != 0:
+                return missing
+            try:
+                report = json.loads(out.strip().splitlines()[-1])
+            except (ValueError, IndexError):
+                return missing
+            if not isinstance(report, dict):
+                return missing
+            results = []
+            for name in PROBE_NAMES:
+                found = report.get(name)
+                if isinstance(found, list) and len(found) == 2 and all(type(x) is bool for x in found):
+                    results.append(Result(found[0], found[1]))
+                else:
+                    results.append(Result(False, False))
+            return Probes(*results)
+        finally:
+            listener.close()
 
     def transport(self, machine):
         raise NotImplementedError("falta el transporte del invitado")
