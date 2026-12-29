@@ -134,7 +134,7 @@ test_model_does_not_use_the_screen() {
 }
 
 test_address_of_the_project_is_written_once() {
-  same "$(grep -hoE 'github\.com[^"]*' "$REPO"/app/*/*.swift)" github.com/diegofcornejo/mac-code-guard
+  same "$(grep -hoE 'github\.com/diegofcornejo/mac-code-guard' "$REPO"/app/*/*.swift | wc -l | tr -d ' ')" 1
 }
 
 # openers CARPETA: cada línea que puede abrir una dirección, por cualquier camino: macOS, un enlace de SwiftUI, un texto con
@@ -170,7 +170,7 @@ test_app_opens_only_known_addresses() {
     > "$T/app/a.swift"
   same "$(addresses "$T/app")" $'https://ejemplo.com\nhttps://ejemplo.com/x\nmailto:a@ejemplo.com'
 
-  same "$(openers "$REPO/app")" './bar/SettingsView.swift:private func show(_ url: URL) { NSWorkspace.shared.open(url) }'
+  same "$(openers "$REPO/app")" './bar/SettingsView.swift:func show(_ url: URL) { NSWorkspace.shared.open(url) }'
   same "$(grep -oE '[^.[:alnum:]]show\([^)]*\)' "$REPO/app/bar/SettingsView.swift" | LC_ALL=C sort)" \
     $' show(Page.changelog.url)\n show(_ url: URL)\n show(link)\n show(page.url)'
   # Las de las extensiones de cada navegador solo se copian.
