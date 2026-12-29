@@ -905,7 +905,7 @@ dice «No lo clones», «Revisa antes» o «No se encontró nada sospechoso», c
 Hace falta un motor de máquinas virtuales: Apple container (es gratis; necesita un chip de Apple y macOS 26 o posterior) o,
 si ya lo tienes, Colima 0.10.3 o posterior. Con Colima, el guard usa un perfil propio con el runtime containerd, aparte
 del perfil y del runtime que ya uses (por ejemplo, `default` con docker): no toca tus máquinas, tu configuración de ssh ni
-tu contexto de Docker. Por ahora Docker Sandboxes, Docker Desktop, OrbStack y Podman todavía no se conectan. Si no tienes
+tu contexto de Docker. Podman todavía no se conecta: muy pronto. Si no tienes
 ningún motor, la orden lo dice y explica cómo descargarlo; mientras tanto, el resto de mac-code-guard sigue igual. La
 imagen del sandbox se prepara una sola vez, con su receta (la primera vez puede tardar unos minutos), y queda en el motor
 de tu Mac (con Colima, en una copia privada que se carga en cada perfil nuevo); cada análisis usa tu conexión, tu memoria y

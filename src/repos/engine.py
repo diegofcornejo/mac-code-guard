@@ -1,8 +1,8 @@
 """El contrato del motor: la máquina desechable que descarga, lee y observa la instalación.
 
 La Mac habla con el motor a través de este contrato, nunca con las órdenes del motor. Cada adaptador
-(Colima en esta entrega) declara si permite instalar y demuestra el aislamiento antes de que se
-descargue nada. Una máquina es de un solo análisis: se crea, se comprueba y se destruye entera.
+(Apple container o Colima en esta entrega) declara si permite instalar y demuestra el aislamiento
+antes de que se descargue nada. Una máquina es de un solo análisis: se crea, se comprueba y se destruye entera.
 """
 from typing import NamedTuple, Protocol
 

@@ -6,28 +6,20 @@ import Foundation
 let maxRepos = 4 << 20  // los últimos 50 informes, sin código
 
 /// Los motores del sandbox, en el orden en que se intentan (sección 5.2 del diseño). Apple container primero;
-/// luego Colima, Podman (muy pronto), los de Docker y OrbStack.
+/// luego Colima, y Podman muy pronto.
 enum SandboxEngine: String, CaseIterable {
-  case appleContainer, colima, podman, dockerSandboxes, dockerDesktop, orbStack
+  case appleContainer, colima, podman
 
   var name: String {
     switch self {
     case .appleContainer: return "Apple container"
     case .colima: return "Colima"
-    case .dockerSandboxes: return "Docker Sandboxes"
     case .podman: return "Podman"
-    case .orbStack: return "OrbStack"
-    case .dockerDesktop: return "Docker Desktop"
     }
   }
 
   /// Si instala las dependencias dentro de la máquina, o solo lee el repositorio (5.2).
-  var installs: Bool {
-    switch self {
-    case .orbStack, .dockerDesktop: return false
-    default: return true
-    }
-  }
+  var installs: Bool { true }
 }
 
 struct SandboxEngineStatus: Equatable {

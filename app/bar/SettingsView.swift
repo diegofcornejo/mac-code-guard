@@ -199,8 +199,7 @@ struct SettingsView: View {
       HStack(spacing: 12) {
         RowText(
           name: "¿Ya usas otro?",
-          detail: "Por ahora también sirve Colima. Docker Sandboxes, Docker Desktop, OrbStack y Podman todavía no "
-            + "se conectan.")
+          detail: "Por ahora también sirve Colima. Podman, muy pronto.")
         Button("Buscar otra vez") { monitor.loadSandbox() }
       }
     }
@@ -272,7 +271,7 @@ struct SettingsView: View {
       return status.version.isEmpty ? "Gratis. macOS te pedirá la contraseña para instalarlo." : "Versión \(status.version)."
     }
     if status.engine == .colima { return "Con una máquina virtual aparte de la que ya usas." }
-    return "Todavía no se conecta."
+    return "Muy pronto."
   }
 
 

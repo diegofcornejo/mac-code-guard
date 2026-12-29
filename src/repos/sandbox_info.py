@@ -19,7 +19,7 @@ import clone_guard  # noqa: E402
 import colima  # noqa: E402
 from engine import Unusable  # noqa: E402
 
-ORDER = ("appleContainer", "colima", "podman", "dockerSandboxes", "dockerDesktop", "orbStack")
+ORDER = ("appleContainer", "colima", "podman")
 RESERVE_DIR = "mac-code-guard-sandbox"
 
 
@@ -66,9 +66,6 @@ def state():
     engines["colima"].update(colima_engine)
     # Podman todavía no se conecta: en la ventana se muestra «Muy pronto».
     engines["podman"].update({"installed": bool(_find(["podman"]))})
-    engines["dockerSandboxes"].update({"installed": bool(_find(["sbx"]))})
-    engines["dockerDesktop"].update({"installed": bool(os.path.isdir("/Applications/Docker.app"))})
-    engines["orbStack"].update({"installed": bool(os.path.isdir("/Applications/OrbStack.app"))})
     chosen = ""
     image_ready = False
     if apple["usable"]:

@@ -367,8 +367,7 @@ struct RepositoriesView: View {
       HStack(spacing: 12) {
         RowText(
           name: "¿Ya usas otro?",
-          detail: "Por ahora también sirve Colima. Docker Sandboxes, Docker Desktop, OrbStack y Podman todavía no "
-            + "se conectan.")
+          detail: "Por ahora también sirve Colima. Podman, muy pronto.")
         Button("Buscar otra vez", action: find)
       }
     }
