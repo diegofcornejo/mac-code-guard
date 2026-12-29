@@ -132,6 +132,17 @@ class Hooks(unittest.TestCase):
         value = json.loads(settings.read_text())
         self.assertEqual(value, {"theme": "dark"})
 
+    def test_remove_all_clears_installed_hooks(self):
+        self.write(".claude/settings.json", {"theme": "dark"})
+        self.write(".codex/hooks.json", {})
+        self.assertTrue(agent_hooks.set_agent("claude", True)[0])
+        self.assertTrue(agent_hooks.set_agent("codex", True)[0])
+        with mock.patch.dict(os.environ, {"HOME": str(self.home)}):
+            self.assertTrue(agent_hooks.remove_all())
+        self.assertEqual(json.loads((self.home / ".claude/settings.json").read_text()), {"theme": "dark"})
+        self.assertFalse(agent_hooks.enabled("claude"))
+        self.assertFalse(agent_hooks.enabled("codex"))
+
     def test_not_installed(self):
         self.assertEqual(agent_hooks.status()[0]["installed"], False)
         ok, message = agent_hooks.set_agent("claude", True)

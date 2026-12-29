@@ -504,6 +504,14 @@ def find_clone(command):
     return None
 
 
+def remove_all():
+    ok = True
+    for agent in AGENTS:
+        cleared, _ = set_agent(agent, False)
+        ok = ok and cleared
+    return ok
+
+
 def check_command(agent, command):
     """Devuelve el motivo para detener el comando, o "" si pasa."""
     import clone_guard
@@ -530,3 +538,11 @@ def check_command(agent, command):
             "MAC_CODE_GUARD_CLONE=once %s") % (
         " «%s», de %s," % (owner, server) if owner else "", url or "URL",
         command.strip()[:300] if isinstance(command, str) else "")
+
+
+if __name__ == "__main__":
+    arguments = sys.argv[1:]
+    if arguments == ["remove-all"]:
+        sys.exit(0 if remove_all() else 1)
+    sys.stderr.write("Uso: agent_hooks.py remove-all\n")
+    sys.exit(2)

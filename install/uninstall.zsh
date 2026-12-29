@@ -165,6 +165,11 @@ for part in $parts; do
   # Solo en los datos dice cómo estaban antes npm, pnpm, bun y yarn. La línea de ~/.zshrc se reconoce sin ellos.
   [[ $part == zshrc && $code == 1 ]] || needed=1
 done
+if [[ -f $CODE/repos/agent_hooks.py ]] && ! /usr/bin/env -i HOME="$HOME" "$PYTHON" -I -B "$CODE/repos/agent_hooks.py" remove-all; then
+  RESULT=1
+  needed=1
+  bad "no se pudieron quitar los avisos previos de los agentes. No se borraron los datos de mac-code-guard; cuando lo arregles, corre esto otra vez."
+fi
 if [[ -n $needed ]]; then
   bad "no se pudo deshacer todo lo que se cambió en tus archivos: arriba dice en cuál y por qué. No se borraron los datos de mac-code-guard, porque ahí dice cómo estaban antes. Tienes que poder escribir en esos archivos, y «$DATA» tiene que ser una carpeta tuya. Cuando lo arregles, corre esto otra vez."
 else
