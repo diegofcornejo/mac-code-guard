@@ -183,7 +183,7 @@ class CreateCommand(AppleCase):
         self.assertEqual(command, run_command(name, READ_MEMORY_GB))
 
     def test_insufficient_resources_refused(self):
-        backend = FakeBackend(resources=Resources(1024, 50, 32768))
+        backend = FakeBackend(resources=Resources(256, 50, 32768))
         with self.assertRaises(Unusable):
             self.adapter(backend).create(a_run(), TIP_IMAGE)
 

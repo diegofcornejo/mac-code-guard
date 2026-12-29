@@ -126,11 +126,14 @@ def firewall_rules(gateway: str, port: int) -> str:
         "}\n")
 
 
+MIN_FREE_MB = 512  # memoria libre mínima para arrancar la VM; el límite de la VM es memory_gb
+
+
 def _enough(resources, memory_gb: int) -> bool:
-    """La Mac alcanza para la fase: al menos 2 GB libres, disco de sobra, y la instalación no pasa de un cuarto."""
+    """La Mac alcanza para la fase: algo de memoria libre, disco de sobra, y la instalación no pasa de un cuarto."""
     if not isinstance(resources, Resources):
         return False
-    if resources.memory_mb < min(memory_gb, READ_MEMORY_GB) * 1024 or resources.disk_gb < DISK_GB:
+    if resources.memory_mb < MIN_FREE_MB or resources.disk_gb < DISK_GB:
         return False
     if memory_gb == INSTALL_MEMORY_GB and memory_gb * 1024 > resources.total_memory_mb // 4:
         return False

@@ -1,5 +1,14 @@
 # Registro de cambios
 
+## 1.2.2 — 2026-12-30
+
+### Qué cambia para ti
+
+Corrige el análisis que todavía podía cortarse con «No hay recursos suficientes para el sandbox» cuando la Mac tenía poca memoria libre en ese momento, aunque el sandbox estuviera funcionando bien. Ahora la máquina se sigue limitando a 4 GB y a un cuarto de la memoria de la Mac, pero solo necesita 512 MB libres para arrancar; macOS usa memoria comprimida si hace falta.
+
+### Detalles técnicos
+
+- `apple_container._enough` y `colima._enough` exigen 512 MB libres en vez de la memoria entera de la VM; se mantienen el tope de 4 GB, el cuarto de la memoria total y los 10 GB de disco.
 ## 1.2.1 — 2026-12-29
 
 ### Qué cambia para ti

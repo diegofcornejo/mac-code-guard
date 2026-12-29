@@ -203,7 +203,7 @@ class CreateCommand(ColimaCase):
         self.assertEqual(command, command_for(command[2], READ_MEMORY_GB))
 
     def test_insufficient_resources_refused(self):
-        backend = FakeBackend(resources=Resources(1024, 50, 32768), spaces_root=self.spaces)
+        backend = FakeBackend(resources=Resources(256, 50, 32768), spaces_root=self.spaces)
         with self.assertRaises(Unusable):
             self.adapter(backend).create(a_run(), TIP_IMAGE)
 
@@ -212,6 +212,10 @@ class CreateCommand(ColimaCase):
         backend = FakeBackend(resources=Resources(8192, 50, 8192), spaces_root=self.spaces)
         with self.assertRaises(Unusable):
             self.adapter(backend).create(a_run(install=True), TIP_IMAGE)
+
+    def test_install_allows_less_than_the_whole_vm_free(self):
+        backend = FakeBackend(resources=Resources(1024, 50, 16384), spaces_root=self.spaces)
+        self.adapter(backend).create(a_run(install=True), TIP_IMAGE)
 
 
 class Isolation(ColimaCase):
