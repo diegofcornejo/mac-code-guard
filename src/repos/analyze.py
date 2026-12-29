@@ -52,9 +52,9 @@ CONCLUSION_CODES = {"nothing": EXIT_NOTHING, "review": EXIT_REVIEW, "no": EXIT_D
 
 USAGE = "Uso: mac-code-guard --analyze-repo URL [--install]. URL es la página principal de un repositorio."
 NO_MOTOR = ("No hay un motor para analizar repositorios. Instala Apple container: es gratis, necesita un chip "
-            "de Apple y macOS 26 o posterior, y macOS te pedirá la contraseña. También sirven Colima, Docker "
-            "Sandboxes, Docker Desktop u OrbStack, si ya los tienes. Si ya lo tienes, falta preparar la imagen "
-            "del sandbox. Mientras tanto, el resto de mac-code-guard sigue igual.")
+            "de Apple y macOS 26 o posterior, y macOS te pedirá la contraseña. También sirve Colima 0.10.3 o "
+            "posterior, si ya lo tienes. Si ya lo tienes, falta preparar la imagen del sandbox. Mientras tanto, "
+            "el resto de mac-code-guard sigue igual.")
 NO_TERMINAL = ("No hay una Terminal donde responder, y sin consentir no se analiza un repositorio "
                "privado. Pídeselo a la persona, o hazlo tú en una Terminal.")
 REFUSED = "No se analizó el repositorio privado: no se dio el consentimiento."
@@ -232,6 +232,7 @@ def _refuse(text: str) -> int:
 
 def _err(text: str) -> None:
     sys.stderr.write(text + "\n")
+    sys.stderr.flush()
 
 
 # --- Los servicios reales, para cuando se corra instalado ---

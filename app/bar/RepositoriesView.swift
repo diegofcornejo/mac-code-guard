@@ -43,6 +43,7 @@ final class RepoActions: ObservableObject {
       } else {
         failure = problem(.analyzeRepo(wanted, install), outcome) ?? "No se pudo analizar el repositorio."
       }
+      monitor.loadSandbox()
     }
   }
 
@@ -151,6 +152,11 @@ struct RepositoriesView: View {
             .buttonStyle(.borderedProminent)
             .disabled(actions.address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
+      }
+      if monitor.sandbox.needsImage {
+        RowText(
+          name: "La primera vez se genera la imagen del sandbox",
+          detail: "Se arma desde la receta del guard; puede tardar unos minutos y solo sucede esta vez.")
       }
       if let failure = actions.failure {
         RowText(name: "No se pudo analizar", detail: failure)
@@ -345,7 +351,8 @@ struct RepositoriesView: View {
         if monitor.sandboxInstalling {
           ProgressView().controlSize(.small)
           RowText(name: "Descargando Apple container…",
-                  detail: "Se comprueban la huella y la firma de Apple. Después se abre el instalador.")
+                  detail: "Se comprueban la huella y la firma de Apple. Después se abre el instalador y, si es la "
+                    + "primera vez, se genera la imagen del sandbox; puede tardar unos minutos.")
         } else {
           RowText(
             name: "Falta el sandbox",
@@ -360,8 +367,8 @@ struct RepositoriesView: View {
       HStack(spacing: 12) {
         RowText(
           name: "¿Ya usas otro?",
-          detail: "También sirven Colima y Docker Sandboxes. Con Docker Desktop u OrbStack solo se puede leer el "
-            + "repositorio.")
+          detail: "Por ahora también sirve Colima. Docker Sandboxes, Docker Desktop, OrbStack y Podman todavía no "
+            + "se conectan.")
         Button("Buscar otra vez", action: find)
       }
     }

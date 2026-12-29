@@ -213,7 +213,7 @@ class Colima:
         if image_ready(reference):
             return True
         if callable(say):
-            say("Preparando la imagen del sandbox (la primera vez tarda unos minutos)…")
+            say("La primera vez se genera la imagen del sandbox; puede tardar unos minutos. Solo sucede esta vez.")
         context = stage_context()
         if context is None:
             return False

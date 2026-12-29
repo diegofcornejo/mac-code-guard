@@ -184,7 +184,8 @@ struct SettingsView: View {
         if monitor.sandboxInstalling {
           ProgressView().controlSize(.small)
           RowText(name: "Descargando Apple container…",
-                  detail: "Se comprueban la huella y la firma de Apple. Después se abre el instalador.")
+                  detail: "Se comprueban la huella y la firma de Apple. Después se abre el instalador y, si es la "
+                    + "primera vez, se genera la imagen del sandbox; puede tardar unos minutos.")
         } else {
           RowText(
             name: "No hay ningún motor instalado",
@@ -198,8 +199,8 @@ struct SettingsView: View {
       HStack(spacing: 12) {
         RowText(
           name: "¿Ya usas otro?",
-          detail: "También sirven Colima y Docker Sandboxes. Con Docker Desktop u OrbStack solo se puede leer el "
-            + "repositorio.")
+          detail: "Por ahora también sirve Colima. Docker Sandboxes, Docker Desktop, OrbStack y Podman todavía no "
+            + "se conectan.")
         Button("Buscar otra vez") { monitor.loadSandbox() }
       }
     }
@@ -226,13 +227,21 @@ struct SettingsView: View {
     SwiftUI.Section("Imagen del sandbox") {
       if monitor.sandbox.imageReady {
         RowText(name: "Lista", detail: "La imagen del sandbox ya está preparada en el motor.")
+      } else if monitor.sandboxPreparing {
+        HStack(spacing: 12) {
+          ProgressView().controlSize(.small)
+          RowText(
+            name: "Generando la imagen del sandbox…",
+            detail: "Es la primera vez: se arma desde la receta del guard y puede tardar unos minutos. Solo sucede "
+              + "esta vez.")
+        }
       } else {
         HStack(spacing: 12) {
           RowText(
             name: "Falta preparar la imagen",
-            detail: "Se arma una vez desde la receta del guard, y se queda en el motor. Tarda unos minutos.")
-          Button(monitor.sandboxPreparing ? "Preparando…" : "Preparar") { monitor.prepareSandbox() }
-            .disabled(monitor.sandboxPreparing)
+            detail: "Se arma una vez desde la receta del guard, y se queda en el motor. Puede tardar unos minutos; "
+              + "solo sucede esta vez.")
+          Button("Preparar") { monitor.prepareSandbox() }
         }
       }
       if let sandboxProblem = monitor.sandboxProblem {
@@ -259,13 +268,11 @@ struct SettingsView: View {
   }
 
   private func engineDetail(_ status: SandboxEngineStatus) -> String {
-    if status.engine == .podman { return "Todavía no se conecta." }
     if status.engine == .appleContainer {
       return status.version.isEmpty ? "Gratis. macOS te pedirá la contraseña para instalarlo." : "Versión \(status.version)."
     }
     if status.engine == .colima { return "Con una máquina virtual aparte de la que ya usas." }
-    if status.engine == .dockerSandboxes { return "Necesita una cuenta de Docker y le envía datos de uso." }
-    return status.engine.installs ? "También sirve." : "Solo lee el repositorio: no instala sus dependencias."
+    return "Todavía no se conecta."
   }
 
 
