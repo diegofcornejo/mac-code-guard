@@ -137,7 +137,7 @@ class FoundTest(UpdatesCase):
                     self.assertEqual(text, f"No hay una versión nueva: tienes la {installed}.\n")
 
     def test_only_a_real_version_counts(self):
-        reason = "main no trae una versión válida"
+        reason = "la versión publicada está mal"
         for version in (
             "", "1.2", "1.2.0.1", "v1.2.0", "1.2.0-beta", "12345.0.0", "1.2.0\n1.3.0", "1.2.0; rm", "١.٢.٠", "1..0",
             "\x1b[31m1.2.0", "<html>",
@@ -342,13 +342,14 @@ class FailedTest(UpdatesCase):
         fault = "es una falla de mac-code-guard: cuéntala en su repositorio, sin contraseñas ni llaves."
         look = "Abre la Terminal, entra a la carpeta del clon y corre «git fetch»: ahí git dice qué falta."
         for name, reason, action in (
-            ("version", "main no trae una versión válida",
-             f"El archivo VERSION del repositorio está mal. Si se repite, {fault}"),
+            ("version", "la versión publicada está mal",
+             f"El archivo VERSION de la etiqueta no coincide con su nombre o está mal. Si se repite, {fault}"),
             ("other", "hubo un error inesperado", f"{look} Si git no dice nada y se repite, {fault}"),
         ):
             with self.subTest(name):
                 self.assertEqual(self.failed(name), f"No se pudieron buscar actualizaciones: {reason}.\n{action}\n")
-        self.assertEqual(self.logged("info")[0]["action"], f"El archivo VERSION del repositorio está mal. Si se repite, {fault}")
+        self.assertEqual(self.logged("info")[0]["action"],
+                         f"El archivo VERSION de la etiqueta no coincide con su nombre o está mal. Si se repite, {fault}")
 
 
 class KnownTest(UpdatesCase):

@@ -34,6 +34,9 @@ MAX_VERSION=64
 MAX_CHANGELOG=$(( 256 * 1024 ))
 
 MAIN=refs/remotes/origin/main
+TAGS=refs/mac-code-guard/tags/v*
+TAG=       # la etiqueta vX.Y.Z más nueva de las publicadas
+RELEASE=   # el commit de TAG, del que se leen CHANGELOG.md y su versión
 
 updates() { "$PYTHON" -I -B "$LIB/updates.py" "$DATA" "$@" 2>/dev/null; }
 # pause SEGUNDOS: también con fracciones. zselect cuenta en centésimas enteras, y con «50.» no espera nada.
@@ -42,10 +45,11 @@ pause() {
   zselect -t $hundredths
 }
 
-# get ARCHIVO BYTES: deja en $WORK ese archivo de main. Sale con 1 si no está o pasa de ese tamaño, y con 2 si falla.
+# get ARCHIVO BYTES: deja en $WORK ese archivo del commit de la etiqueta. Sale con 1 si no está o pasa de ese tamaño, y
+# con 2 si falla.
 get() {
   local -a found
-  run git -C "$CLONE" ls-tree -l $MAIN $1 || return 2
+  run git -C "$CLONE" ls-tree -l "$RELEASE^{commit}" $1 || return 2
   found=(${=$(<"$WORK/output")})  # modo, tipo, objeto, tamaño y nombre
   [[ $found[2] == blob ]] || return 1
   [[ $found[4] == <-> ]] || return 2
@@ -53,14 +57,31 @@ get() {
   run git -C "$CLONE" cat-file blob $found[3] && mv "$WORK/output" "$WORK/$1" || return 2
 }
 
-# fetch: trae main. Con todo escrito, no importa lo que diga la configuración del clon.
+# fetch: trae main y las etiquetas de versión, aparte de las etiquetas de la persona. Con todo escrito, no importa lo que
+# diga la configuración del clon.
 fetch() {
   # El mantenimiento de git seguiría corriendo aparte.
   run git -C "$CLONE" fetch --quiet --no-tags --no-recurse-submodules --no-write-fetch-head --no-auto-maintenance \
-    origin +refs/heads/main:$MAIN || { explain other; return 1 }
+    origin "+refs/heads/main:$MAIN" "+refs/tags/v*:$TAGS" || { explain other; return 1 }
 }
 
-# search: deja en $WORK el VERSION y el CHANGELOG.md de main. Si no puede, sale con 1 y deja en REASON por qué.
+# latest_tag: deja en TAG la etiqueta vX.Y.Z más nueva, y en RELEASE su commit. TAG queda vacía si no hay ninguna.
+# Falla como `get`; no confunde una etiqueta de otra forma con una versión.
+latest_tag() {
+  local tag
+  TAG= RELEASE=
+  run git -C "$CLONE" for-each-ref --sort=-version:refname --format='%(refname:lstrip=3)' $TAGS || {
+    explain other; return 1
+  }
+  for tag in ${(f)"$(<"$WORK/output")"}; do
+    [[ $tag =~ '^v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$' ]] || continue
+    TAG=$tag RELEASE=refs/mac-code-guard/tags/$tag
+    return 0
+  done
+}
+
+# search: deja en $WORK el VERSION y el CHANGELOG.md de la última etiqueta vX.Y.Z publicada. Si no puede, sale con 1 y
+# deja en REASON por qué. Lo que cambie en main sin una etiqueta nueva no se anuncia.
 search() {
   DEADLINE=$(( EPOCHREALTIME + LIMIT )) REASON=
   open_clone || return 1
@@ -70,12 +91,15 @@ search() {
     REASON=
     fetch || return 1
   fi
+  latest_tag || return 1
+  [[ -n $TAG ]] || { REASON=release; return 1 }
 
   local result=0
   get VERSION $MAX_VERSION || result=$?
   (( result != 1 )) || { REASON=version; return 1 }
   (( result )) || get CHANGELOG.md $MAX_CHANGELOG || result=$?
   (( result != 2 )) || { explain other; return 1 }
+  [[ ${$(<"$WORK/VERSION")//[[:space:]]/} == ${TAG#v} ]] || { REASON=version; return 1 }
 }
 
 [[ -z $SYS || ! -r $MACGUARD_TEST_ROOT/overrides.zsh ]] || source "$MACGUARD_TEST_ROOT/overrides.zsh"  # en las pruebas

@@ -14,12 +14,14 @@ entry() {
   print -rl -- "## $1 — 2026-12-30" '' '### Qué cambia para ti' '' "$2" '' '### Detalles técnicos' '' "Interno $1." ''
 }
 
-# publish VERSIÓN [CAMBIOS]: es lo que hay en main de GitHub.
+# publish VERSIÓN [CAMBIOS]: es lo que hay en main de GitHub, y la etiqueta vVERSIÓN si es una versión válida.
 publish() {
   print -r -- "$1" > "$ORIGIN/VERSION"
   print -r -- "${2-$(entry $1 "Texto de $1.")}" > "$ORIGIN/CHANGELOG.md"
   repo "$ORIGIN" add -A
   repo "$ORIGIN" commit -q --allow-empty -m "$1"
+  [[ $1 =~ '^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$' ]] || return 0
+  repo "$ORIGIN" tag -f "v$1"
 }
 
 use_clone() {
@@ -195,24 +197,52 @@ test_automatic_search_clears_the_error() {
   same "$(known version)" 1.1.0  # otra vez cada 20 horas
 }
 
-test_main_without_a_version() {
+test_without_a_published_version() {
   prepare
-  publish '1.1.0 beta'
-  fails 'main no trae una versión válida' --force
-  publish "1.1.0${(l:100:)}"  # demasiado grande
-  fails 'main no trae una versión válida' --force
+  repo "$ORIGIN" tag -d v1.0.0
+  fails 'no hay una versión publicada' --force
+  local tag
+  for tag in v1.1.0-beta v1.1 v1.1.0.1 v12345.0.0 v1.1.0beta; do
+    repo "$ORIGIN" tag "$tag"
+    fails 'no hay una versión publicada' --force
+  done
+  same "$(known version)" None
+}
+
+test_tag_and_version_must_match() {
+  prepare
+  publish 1.1.0
+  local bad
+  for bad in "1.1.0 beta" "1.1.0${(l:100:)}" 1.2.0; do
+    print -r -- "$bad" > "$ORIGIN/VERSION"
+    repo "$ORIGIN" commit -qam "$bad"
+    repo "$ORIGIN" tag -f v1.1.0
+    fails 'la versión publicada está mal' --force
+  done
   rm "$ORIGIN/VERSION"
+  repo "$ORIGIN" commit -qam sin
+  repo "$ORIGIN" tag -f v1.1.0
+  fails 'la versión publicada está mal' --force
   mkdir "$ORIGIN/VERSION"
   print 1.1.0 > "$ORIGIN/VERSION/x"
   repo "$ORIGIN" add -A
   repo "$ORIGIN" commit -qm x
-  fails 'main no trae una versión válida' --force
-  repo "$ORIGIN" rm -rqf VERSION
-  repo "$ORIGIN" commit -qm x
-  fails 'main no trae una versión válida' --force
-  repo "$ORIGIN" branch -m otra
-  fails 'main no trae una versión válida' --force
+  repo "$ORIGIN" tag -f v1.1.0
+  fails 'la versión publicada está mal' --force
   same "$(known version)" None
+}
+
+# Lo que cambia en main no se anuncia hasta que hay una etiqueta nueva.
+test_main_changes_do_not_announce_until_tag() {
+  prepare
+  publish 1.1.0
+  repo "$ORIGIN" tag -d v1.1.0
+  search --force
+  exits 0
+  same "$OUT" 'No hay una versión nueva: tienes la 1.0.0.'
+  publish 1.1.0
+  search --force
+  says 'Hay una versión nueva (1.1.0)'
 }
 
 test_changelog_that_cannot_be_used() {
@@ -223,6 +253,7 @@ test_changelog_that_cannot_be_used() {
   repo "$ORIGIN" rm -qf CHANGELOG.md
   print 1.2.0 > "$ORIGIN/VERSION"
   repo "$ORIGIN" commit -qam x
+  repo "$ORIGIN" tag -f v1.2.0
   search --force
   same "$(known version): $(changes)" '1.2.0: Esta versión no trae explicación.'
   publish 1.3.0 "$(entry 1.3.0 $'\e[2JHola\e]0;x\a')"
@@ -272,7 +303,7 @@ test_works_with_any_configuration_of_the_clone() {
   publish 1.1.0
   search
   same "$(known version) $(known error)" '1.1.0 None'
-  same "$(repo "$CLONE" tag)" origin/main
+  same "$(repo "$CLONE" tag)" $'origin/main\nv1.0.0'
 }
 
 test_submodules_are_not_fetched() {

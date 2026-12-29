@@ -19,6 +19,7 @@ En «Ajustes › Sandbox» también puedes hacer que la Terminal y tus agentes d
 - `git clone` y `gh repo clone` preguntan en la Terminal antes de bajar un dueño desconocido; los dueños de confianza se guardan en la carpeta de datos. Los avisos de los agentes se agregan a su configuración con copia previa en `respaldos/` y se quitan al desinstalar.
 - Instalador de Apple container 1.8.0 descargado desde GitHub, comprobado por SHA-256 y por la firma de Apple; se abre con `open -W` y luego se prepara la imagen.
 - Textos y documentos del sandbox, la pregunta al clonar y los avisos de los agentes. La conclusión con alertas se muestra como «No lo clones (recomendación)».
+- Las versiones nuevas se anuncian por la última etiqueta `vX.Y.Z` publicada: subir cambios a `main` sin etiqueta no avisa, y el archivo `VERSION` de la etiqueta tiene que coincidir con su nombre.
 
 ## 1.0.0 — 2026-12-28
 

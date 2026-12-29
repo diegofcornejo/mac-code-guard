@@ -251,6 +251,7 @@ versión:
 - No escribas ahí un comando para pegar: el mismo aviso dice que no se le haga caso.
 - Sin él, el aviso dice «Esta versión no trae explicación.»
 
-**Todos la ven pronto.** Cada Mac compara su versión con la de `main` una vez al día. En cuanto `VERSION` cambia ahí, empieza
-a avisar. Por eso `VERSION` y `CHANGELOG.md` van en el mismo commit, y ese commit va cuando todo lo demás de la versión ya
-está en `main`.
+**Todos la ven pronto.** Cada Mac busca una vez al día la etiqueta `vX.Y.Z` más nueva que haya en el repositorio y lee el
+`VERSION` y el `CHANGELOG.md` de ese commit. Subir cambios a `main` sin una etiqueta nueva no avisa a nadie. Por eso el
+`VERSION` del commit de la etiqueta tiene que ser exactamente `X.Y.Z`, sin la `v`, y `VERSION` y `CHANGELOG.md` van en el
+mismo commit, cuando todo lo demás de la versión ya está en `main`.

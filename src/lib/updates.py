@@ -7,7 +7,7 @@ Cualquier programa puede escribir ahí: lo que no se entiende cuenta como no sab
 
 Uso: updates.py DATA recent           sale con 0 si la última búsqueda salió bien hace menos de 20 horas, y si no con 1
      updates.py DATA clone            imprime la ruta del clon; sale con 1 si config.json no la tiene
-     updates.py DATA found CARPETA    guarda lo que hay en main: CARPETA tiene su VERSION y, si hay, su CHANGELOG.md
+     updates.py DATA found CARPETA    guarda lo que hay en la última etiqueta: CARPETA tiene su VERSION y, si hay, su CHANGELOG.md
      updates.py DATA failed MOTIVO    guarda por qué no se pudo buscar: una de las claves de REASONS
 found y failed imprimen el resultado para la persona. Sale con 2 si el uso es incorrecto y con 3 si algo falla.
 """
@@ -60,9 +60,12 @@ REASONS = {
         "macOS no deja leer el clon",
         "Ponlo fuera de Escritorio, Documentos, Descargas e iCloud Drive, y vuelve a instalar mac-code-guard desde "
         "ahí."),
+    "release": (
+        "no hay una versión publicada",
+        f"El repositorio no tiene ninguna etiqueta vX.Y.Z. {IF_REPEATED}"),
     "version": (
-        "main no trae una versión válida",
-        f"El archivo VERSION del repositorio está mal. {IF_REPEATED}"),
+        "la versión publicada está mal",
+        f"El archivo VERSION de la etiqueta no coincide con su nombre o está mal. {IF_REPEATED}"),
     "locked": (
         "otro programa usa el clon", f"Si estabas usando git, no tienes que hacer nada. ¿Se repite? {LOOK}"),
     "hidden": (  # solo lo dice check-prereqs.zsh

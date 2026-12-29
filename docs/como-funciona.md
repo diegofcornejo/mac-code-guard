@@ -970,7 +970,9 @@ perfiles del navegador. No hace falta dárselo, aunque el texto lo aconseje. La 
 ## Versiones nuevas
 
 La búsqueda corre cada 6 horas, y pregunta en GitHub si la última que salió bien fue hace más de 20. Solo trae la
-información con `git fetch`: no cambia ningún archivo del clon y nunca instala nada.
+información con `git fetch`: no cambia ningún archivo del clon y nunca instala nada. La versión publicada es la etiqueta
+`vX.Y.Z` más nueva: lee el `VERSION` y el `CHANGELOG.md` de ese commit, y no avisa por lo que cambie en `main` hasta que
+haya una etiqueta nueva. El `VERSION` de la etiqueta tiene que coincidir con su nombre.
 
 **El aviso de una versión nueva nunca te pide pegar un comando ni escribir una contraseña.** Lo que dice de los cambios lo
 escribe quien publica la versión, y sale con «>» en cada línea. Si ahí te piden algo así, no lo hagas: alguien pudo tomar la
@@ -992,7 +994,8 @@ Si no puede, el menú dice «No se pudieron buscar actualizaciones» y el motivo
 | no se encontró el clon, o no se sabe dónde está | Vuelve a instalar desde el clon que tengas ahora |
 | macOS no deja leer el clon | Muévelo fuera de Escritorio, Documentos, Descargas e iCloud Drive, y vuelve a instalar desde ahí |
 | otro programa usa el clon | Nada, si estabas usando git |
-| main no trae una versión válida | Nada la primera vez. Si se repite, es una [falla de mac-code-guard](#si-falla-mac-code-guard) |
+| no hay una versión publicada | Nada la primera vez. Si se repite, es una [falla de mac-code-guard](#si-falla-mac-code-guard) |
+| la versión publicada está mal | El archivo VERSION de la etiqueta no coincide con su nombre o está mal. Nada la primera vez; si se repite, es una [falla de mac-code-guard](#si-falla-mac-code-guard) |
 | la instalación está incompleta | Vuelve a instalar |
 | hubo un error inesperado | Entra a la carpeta del clon y corre `git fetch`: ahí git dice qué falta. Si git no dice nada y se repite, es una [falla de mac-code-guard](#si-falla-mac-code-guard) |
 
