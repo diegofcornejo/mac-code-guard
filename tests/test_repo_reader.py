@@ -799,9 +799,15 @@ class MentionsTest(ReaderCase):
     def test_our_own_repository(self):
         listed = subprocess.run(["/usr/bin/git", "-C", str(ROOT), "ls-files", "-z"], capture_output=True, env={}, timeout=30)
         # Se mira el código que se entrega, no las pruebas: tests/ corre subprocesos de verdad (test_filter.py), que el
-        # lector anota como si corrieran una descarga.
-        paths = [path for path in listed.stdout.decode().split("\0")
-                 if path and not path.startswith(("src/repos/data/", "tests/"))]
+        # lector anota como si corrieran una descarga. La copia de tests/all.zsh no trae .git.
+        if listed.returncode == 0 and listed.stdout:
+            paths = [path for path in listed.stdout.decode().split("\0")
+                     if path and not path.startswith(("src/repos/data/", "tests/"))]
+        else:
+            paths = sorted(path.relative_to(ROOT).as_posix() for path in ROOT.rglob("*")
+                           if path.is_file() and "__pycache__" not in path.parts and not path.name.endswith(".pyc")
+                           and path.name != ".DS_Store"
+                           and not path.relative_to(ROOT).as_posix().startswith(("src/repos/data/", "tests/")))
         self.assertGreater(len(paths), 100)
         root = self.repo({path: (ROOT / path).read_bytes() for path in paths})
         with mock.patch.dict(os.environ, OURS):
@@ -1443,7 +1449,7 @@ class LimitsTest(ReaderCase):
     def test_the_same_thing_thousands_of_times(self):
         with mock.patch.object(reader, "MAX_SAME", 5):
             raws = self.read({**{f"a{number}.zip": b"PK\3\4\0\0\0" for number in range(9)}, "z.js": self.BAD})
-        self.assertEqual([one.code for one in raws], ["not_text"] * 5 + ["runs_download", "limit"])
+        self.assertCountEqual([one.code for one in raws], ["not_text"] * 5 + ["runs_download", "limit"])
         self.assertEqual(raws[-1].name, "results")
 
     # El peor texto de cada regla

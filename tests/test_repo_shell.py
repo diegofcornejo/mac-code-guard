@@ -1795,7 +1795,7 @@ const errorHandler = (error) => {
             "const last = all[0], day = new Date().toISOString();\nexecSync(`git diff ${last}..v${day}`)",
             "const bin = process.platform === 'win32'\n  ? 'pnpm.cmd'\n  : 'pnpm';\nexecFileSync(bin, ['a', name])",
             "const file = path.join(__dirname, 'a.js');\nspawn(process.execPath, [file, name])",
-            "const node = process.argv[0], bin = 'a.js';\nspawnSync(node, [bin, ...rest], options)",
+            "const node = process.argv[0], bin = 'a.js';\nspawnSync(node, [bin, ...rest], { cwd: '.' })",
             "function run(command, args) { return spawnSync(command, args) }\nrun('docker', all);\nrun('npx', ['a', name]);",
             "function run(command: string, args: string[], env: Record<string, string> = {}) {\n"
             "  spawnSync(command, args);\n}\nrun('docker', all(['a'], ['b']));\nrun(\n  'npm',\n  ['test', all]\n);",

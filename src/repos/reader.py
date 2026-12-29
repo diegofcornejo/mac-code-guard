@@ -406,15 +406,21 @@ class Reader:
         self.outside_count = 0  # cuentan también las repeticiones, aunque no ocupen otro lugar en el conjunto
         self.unfinished: Dict[str, None] = {}  # los que no se terminaron de mirar, y falta decirlo
         self.said: Set[str] = set()
+        self.basenames: Set[str] = set()
+        self.mentioned: Set[str] = set()  # nombres de archivo que algo del repositorio abre o nombra
         self.usual = Usual()
 
     def read(self) -> Iterator[Raw]:
         """Lo que tiene el repositorio. Un código que sale miles de veces ya no dice nada nuevo, y lo que falta se dice."""
         given: "Counter[str]" = Counter()
         pending: List[Raw] = []
+        binaries: List[Raw] = []
         doubtful: Set[str] = set()
         with contextlib.closing(self.tree):
             for raw in self._all():
+                if raw.code in ("not_text", "compiled") and raw.name == "":
+                    binaries.append(raw)
+                    continue
                 if raw.code == "autorun" and role_of(raw.path) in ("package", "hook") and len(pending) < MAX_SAME:
                     pending.append(raw)
                     continue
@@ -432,6 +438,12 @@ class Reader:
             for raw in pending:
                 if raw.path not in doubtful and self.usual.allows(raw.path, raw.line):
                     raw = raw._replace(code="autorun_usual")
+                given[raw.code] += 1
+                if given[raw.code] <= MAX_SAME:
+                    yield raw
+            for raw in binaries:
+                if not self._referenced(raw.path):
+                    raw = raw._replace(name="unreferenced")
                 given[raw.code] += 1
                 if given[raw.code] <= MAX_SAME:
                     yield raw
@@ -461,6 +473,9 @@ class Reader:
     def _all(self) -> Iterator[Raw]:
         with self._part(""):
             yield from self.tree.look()
+        self.basenames = {_key(_name_of(path)) for path in self.tree.paths if suffix_of(path) not in MEDIA_KINDS}
+        self.basenames.update(_key(_name_of(path)) for path, _ in self.tree.links.values()
+                              if suffix_of(path) not in MEDIA_KINDS)
         for path in self.tree.paths:
             self.usual.path(path)
         for path, _ in self.tree.links.values():
@@ -482,7 +497,7 @@ class Reader:
                 if group is self.waiting:
                     yield from self._more()
         yield from self._more()
-        yield from (Raw("not_text", path, 0, "", "") for path in self.documents if self.kinds.get(path) or (
+        yield from (Raw("not_text", path, 0, "", "") for path in self.documents if self._referenced(path) or (
             suffix_of(path) in STARTS and _key(_name_of(path)) in self.named))
         if self.tree.reached():  # también si el último archivo fue el que lo alcanzó
             yield Raw("limit", "", 0, "", self.tree.reached())
@@ -591,6 +606,7 @@ class Reader:
         self._call(path, alone.calls)
         if not self.is_inside:
             self._names(alone.commands or "", False)
+            self._mention(alone.commands or "", False)
         with self._part(path):
             self._run_all(files_run(alone.words, path, self.tree.find), True)
         yield from (Raw(one.code, path, *one[1:]) for one in self.indicators.signs_in(text, path, True, alone.commands)
@@ -693,6 +709,7 @@ class Reader:
                 if alone.signs:
                     outside = alone.commands if alone.outside is None else alone.outside
                     self._names(body if outside is None else outside, False)
+                    self._mention(body if outside is None else outside, False)
                     commands = None if commands is None or alone.commands is None else f"{commands}\n{alone.commands}"
                 malicious.update(one.line for one in alone.signs if one.code == "autorun_malicious")
                 yield from (Raw(one.code, shown, *one[1:]) for one in alone.signs)
@@ -703,6 +720,7 @@ class Reader:
                 self._call(shown, alone.calls)
                 self.later.append((shown, alone))
                 self.named.update(_named_in(alone.scripts))
+                self._mention(alone.scripts, False)
                 if role == "package":
                     for name in {_key(dirname(path).rpartition("/")[2]),
                                  _key(alone.name.rpartition("/")[2][:MAX_NAME])} - {""}:
@@ -735,10 +753,12 @@ class Reader:
             body = text if is_shell else plain
             if is_shell or suffix_of(shown) in PROGRAMS or _name_of(shown).lower() in BUILDS:
                 self.named.update(_named_in(body))
+                self._mention(body, not is_shell)
             if path in self.inside and is_redirected(body):  # lo que llame ya no baja de donde dice
                 self.is_inside = False
             if path in self.run and path not in self.inside:
                 self._names(body, not is_shell)
+                self._mention(body, not is_shell)
             if path in self.run:
                 with self._part(path):
                     self._run_all(scripts_run(body, shown, is_shell, has, self.tree.find), True)
@@ -770,6 +790,23 @@ class Reader:
                 self.outside_count += 1
                 if self.outside_count >= MAX_OUTSIDE:
                     break
+
+    def _mention(self, text: str, is_program: bool) -> None:
+        """Anota los archivos del repositorio que ese texto abre, nombra o arma con variables."""
+        if not self.basenames or len(self.mentioned) >= MAX_OUTSIDE:
+            return
+        for _, last in _places_in(text, is_program):
+            key = _key(last)
+            if key in self.basenames:
+                self.mentioned.add(key)
+                if len(self.mentioned) >= MAX_OUTSIDE:
+                    return
+
+    def _referenced(self, path: str) -> bool:
+        """Si algo del repositorio corre, abre o nombra ese archivo."""
+        if path in self.run or path in self.roles or path in self.kinds:
+            return True
+        return _key(_name_of(path)) in self.named or _key(_name_of(path)) in self.mentioned
 
     def _runs_only_inside(self, path: str) -> bool:
         """Si lo corre un contenedor, y nada de lo que corre en la Mac nombra ese archivo ni su carpeta."""

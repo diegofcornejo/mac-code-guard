@@ -933,6 +933,11 @@ dueños en los que confías pasan sin pregunta. El aviso se agrega a la configur
 por tu conexión, así que su servidor ve tu dirección. Se envían a OSV los nombres y versiones de los paquetes y, a los
 registros de dominios, el dominio principal de lo que analizas. No se envían credenciales.
 
+El informe separa lo que se ejecuta solo. Si algo del repositorio corre al instalar y no pediste instalar las dependencias,
+sale en «Revisa antes» y te dice que lo analices con instalación. Si las pediste y la instalación vigilada terminó completa,
+sin alertas ni avisos, eso pasa a «Se ejecuta solo» y no cambia la conclusión. Un archivo comprimido o binario que nada del
+repositorio abre ni nombra se muestra como «Sin revisar» y tampoco cambia la conclusión.
+
 ## Comandos
 
 Funcionan en una Terminal nueva, con zsh. `mac-code-guard --help` los muestra todos.

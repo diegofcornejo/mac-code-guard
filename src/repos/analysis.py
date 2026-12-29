@@ -132,6 +132,8 @@ def analyze(request: Request, services: Services) -> Report:
     machine = None
     gateway = None
     holder = None
+    raws, reader_notes = (), ()
+    verified_install = False
     try:
         if not isinstance(address, Address) or not isinstance(services, Services):
             raise ValueError
@@ -225,14 +227,14 @@ def analyze(request: Request, services: Services) -> Report:
         # delta instalado.
         budget = domain_checks.DateBudget(install=request.install)
 
-        # Los hallazgos del lector se comprometen primero: un fallo posterior no puede perderlos.
+        # Los hallazgos del lector se comprometen primero: un fallo posterior no puede perderlos. Se arman
+        # al final para que sepan si la instalación comprobó lo que corre al instalar.
         try:
             reader_notes, unchecked = domain_checks.check(
                 _seen_of(raws), clock.today(), session.get, session.folder(), budget=budget)
         except Exception:
             reader_notes = ()
             missing.append("No se pudieron comprobar los dominios del repositorio.")
-        found = list(findings.explain(tuple(raws), reader_notes))
 
         # Paquetes, acotado: un fallo aquí conserva lo ya encontrado y no autoriza la instalación.
         inventory = Inventory((), ())
@@ -283,6 +285,7 @@ def analyze(request: Request, services: Services) -> Report:
                     _report(services.progress, "instalación")
                     run.deadline = time.monotonic() + INSTALL_SECONDS
                     batch = None
+                    install_found, install_missing = len(found), len(missing)
                     if not _open(gateway, "install"):
                         missing.append("No se pudo abrir la salida a internet del sandbox para instalar las dependencias.")
                     else:
@@ -331,6 +334,12 @@ def analyze(request: Request, services: Services) -> Report:
                                 found.extend(changed.found)
                                 found.extend(findings.explain(changed.raws, changed_notes))
                                 missing.extend(changed.missing)
+                    # Solo con el observador completo, sin alertas ni avisos nuevos y sin faltar datos se
+                    # da por comprobado lo que corre al instalar.
+                    verified_install = bool(
+                        batch is not None and batch.complete is True and installed is True
+                        and len(missing) == install_missing
+                        and not any(one.level in ("alerta", "aviso") for one in found[install_found:]))
                 else:
                     found.append(findings.Finding(
                         "info", "install_not_applicable", "No hay dependencias que instalar",
@@ -353,6 +362,10 @@ def analyze(request: Request, services: Services) -> Report:
                 if not isinstance(receipt, Receipt) or receipt.destroyed is not True:
                     missing.append("No se pudo destruir la máquina del análisis.")
 
+    try:
+        found[:0] = findings.explain(tuple(raws), reader_notes, verified_install=verified_install)
+    except Exception:
+        missing.append("El análisis no terminó.")
     shown = address.https if not address.is_ssh else address.ssh
     return Report(shown, branch, commit, phases, tuple(found), tuple(dict.fromkeys(missing)),
                   tuple(dict.fromkeys(unchecked)), installed, coverage, tuple(dict.fromkeys(candidates)))

@@ -123,7 +123,9 @@ enum RepoConclusion: String, Equatable {
 enum RepoLevel: String, Equatable {
   case alerta, aviso, noRevisado = "no_revisado", info, solo, otro
 
-  init(json: String) { self = RepoLevel(rawValue: json) ?? .otro }
+  init(json: String) {
+    self = json == "no_revisado_aparte" ? .noRevisado : (RepoLevel(rawValue: json) ?? .otro)
+  }
 
   var heading: String {
     switch self {

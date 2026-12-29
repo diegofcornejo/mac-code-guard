@@ -97,7 +97,7 @@ SKIPPED = {True: PY_WORDS | {"self"}, False: JS_WORDS | frozenset(
 AS_TYPE = re.compile(r"(?::|\bas|[<|])\s{0,9}\Z")  # y «string» no lo es después de esto
 NAMES = r"\{[^{}=;]{1,200}\}|[\w$.]{1,100}"
 ASSIGNS = rf"(?<![\w$.])({NAMES}){TYPE}\s{{0,9}}\+?=(?![=>])\s{{0,9}}(?:await\s{{1,9}})?"
-ASSIGNED = re.compile(ASSIGNS + r"((?:[^=;\n]|=>){0,200})")
+ASSIGNED = re.compile(ASSIGNS + r"((?:(?:[^=;,\n]|=>)|,(?!\s*[\w$]{1,60}\s*=)){0,200})")
 RETURNS = re.compile(r"\breturn\b\s{0,9}(?:await\s{1,9})?([^;\n]{1,200})")
 FUNCTION = re.compile(  # la que da un valor sin decir «return», o cualquier otra
     r"(?:async\b\s{0,9})?(?:(?:\([^()]{0,300}\)|[\w$]{1,60})\s{0,9}=>\s{0,9}(?!\{)|(function\b|class\b|[^=\n]{0,300}=>))")
@@ -191,6 +191,9 @@ MAX_SHOWN = 100  # veces que se usa el nombre de un texto, para ver si solo se m
 LITERAL = re.compile(  # un texto o un número escritos ahí, o una lista de ellos
     rf"[\s\[(]{{0,9}}(?:(?:{STRING.pattern}|`[^`$]{{0,2000}}`|[\d.]{{1,20}})[\s+,]{{0,99}}){{1,50}}[\])]{{0,9}}"
     r"(?:\.join\([^()]{0,20}\))?\s{0,99}(?=[;,)}\n]|\Z)", re.S)
+KNOWN_VALUE = re.compile(  # lo que ya sabe la Mac de la persona, aunque esté en una lista de nombres
+    r"[\s\[(]{0,9}(?:process\.(?:execPath|argv0|argv\[0\]|platform|arch|pid|version)|sys\.executable|__dirname|__filename)"
+    r"(?![\w$])")
 
 EACH_OF = re.compile(  # for (const a of ["…", "…"])
     rf"\bfor\s{{0,9}}\(\s{{0,9}}(?:const|let|var)\s{{1,9}}([\w$]{{1,60}})\s{{1,9}}of\s{{0,9}}{LITERAL.pattern}", re.S)
@@ -554,7 +557,8 @@ class Program:
             self.known = dict.fromkeys(self.files, self.reads)
             for found in ASSIGNED.finditer(self.code):
                 is_file = bool(FROM_FILE.search(found[2]))
-                is_known = bool(LITERAL.match(self.code, found.start(2))) or self.reads and is_file
+                is_known = (bool(LITERAL.match(self.code, found.start(2)))
+                            or bool(KNOWN_VALUE.match(self.code, found.start(2))) or self.reads and is_file)
                 file = found[2] if is_file else next(
                     (self.files[one] for one in ROOT.findall(found[2]) if one in self.files), "") if self.files else ""
                 for name in ROOT.findall(found[1]):

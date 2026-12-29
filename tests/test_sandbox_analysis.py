@@ -7,6 +7,7 @@ se descarga nada, que una alerta de la lectura no se puede quitar, y que lo que 
 """
 import sys
 import unittest
+from datetime import date
 from pathlib import Path
 from unittest.mock import patch
 
@@ -19,7 +20,7 @@ from address import understand
 from analysis import Request, analyze
 from domains import Place
 from findings import conclude
-from guest.packages import Entry, Inventory
+from guest.packages import Code, Entry, Inventory
 from guest.watch import Batch as WatchBatch, Event
 from reader import Raw
 
@@ -228,6 +229,49 @@ class Unchecked(unittest.TestCase):
         report = analyze(Request(ADDRESS, False), svc)
         self.assertTrue(any("lista pública" in u for u in report.unchecked))
         self.assertFalse(any("lista pública" in m for m in report.missing))
+
+
+class VerifiedInstall(unittest.TestCase):
+    AUTORUN = Raw("autorun", "package.json", 2, '"postinstall": "node scripts/x.js"', "")
+
+    def run_report(self, install, batch=None, installed=None, raws=None):
+        entry = JS.entries[0]
+        complete = advisories.Batch((advisories.Reply(entry, (), True),),
+                                    (advisories.Publication(entry, date(2020, 1, 1)),),
+                                    (Code(entry, (), True),), True)
+        session = fake.FakeSession(raws=raws if raws is not None else (self.AUTORUN,), inventory=JS,
+                                   adv_batch=complete, observe_batch=batch if batch is not None else clean_install(),
+                                   installed=installed)
+        _, _, svc = fake.services(session=session)
+        return analyze(Request(ADDRESS, install), svc)
+
+    def test_without_install_it_stays_review_with_advice(self):
+        report = self.run_report(False)
+        self.assertEqual(conclude(report.found, report.missing), "review")
+        autorun = next(one for one in report.found if one.code == "autorun")
+        self.assertEqual(autorun.level, "aviso")
+        self.assertIn("analízalo con instalación", autorun.action)
+
+    def test_clean_install_moves_package_autorun_to_solo(self):
+        report = self.run_report(True)
+        self.assertTrue(report.installed)
+        self.assertEqual(conclude(report.found, report.missing), "nothing")
+        solo = [one for one in report.found if one.level == "solo"]
+        self.assertEqual([(one.code, one.title) for one in solo], [("autorun_usual", "Al instalar las dependencias")])
+        self.assertIn("máquina aislada", solo[0].detail)
+
+    def test_incomplete_install_does_not_move_it(self):
+        batch = WatchBatch((), (1, 1), False, ("No se terminó la instalación.",), ())
+        report = self.run_report(True, batch=batch)
+        self.assertFalse(report.installed)
+        self.assertTrue(any(one.code == "autorun" and one.level == "aviso" for one in report.found))
+        self.assertNotEqual(conclude(report.found, report.missing), "nothing")
+
+    def test_install_with_an_alert_does_not_move_it(self):
+        batch = WatchBatch(trap_events(), (1, 1), True, (), ())
+        report = self.run_report(True, batch=batch)
+        self.assertEqual(conclude(report.found, report.missing), "no")
+        self.assertTrue(any(one.code == "autorun" and one.level == "aviso" for one in report.found))
 
 
 class Cancel(unittest.TestCase):

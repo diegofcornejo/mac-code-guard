@@ -1274,6 +1274,35 @@ class WholeTest(ReaderCase):
             self.assertIn("Usa un dominio creado hace", text)
             self.assertNotIn("sitio-raro.com", text)
 
+    def test_a_binary_that_nothing_opens_or_names_does_not_change_the_conclusion(self):
+        binary = b"PK\3\4" + bytes(range(256)) * 8
+        found, conclusion, text = self.look({"docs/a.zip": binary})
+        self.assertEqual(([one.level for one in found], conclusion), (["no_revisado_aparte"], "nothing"))
+        self.assertIn("SIN REVISAR, que no cambia la conclusión", text)
+        self.assertIn("docs/a.zip", text)
+        found, conclusion, _ = self.look({"docs/a.zip": binary, "package.json": package(start="unzip docs/a.zip")})
+        self.assertEqual(([one.level for one in found], conclusion), (["no_revisado"], "review"))
+
+    def test_verified_install_moves_package_autorun_to_solo(self):
+        raws = [raw("autorun", "package.json", 2, '"postinstall": "node scripts/x.js"'),
+                raw("autorun", ".vscode/tasks.json", 4, "node task.js")]
+        without = explain(raws, [])
+        self.assertEqual(conclude(without, []), "review")
+        self.assertEqual([one.level for one in without], ["aviso"])
+        verified = explain(raws, [], verified_install=True)
+        self.assertEqual([(one.level, one.code) for one in verified], [("aviso", "autorun"), ("solo", "autorun_usual")])
+        self.assertEqual(conclude(verified, []), "review")  # la tarea del editor sigue igual
+        alone = explain(raws[:1], [], verified_install=True)
+        self.assertEqual(([one.level for one in alone], conclude(alone, [])), (["solo"], "nothing"))
+        self.assertEqual(alone[0].title, "Al instalar las dependencias")
+        self.assertIn("máquina aislada", alone[0].detail)
+        report_text = report(alone, installed=True)
+        self.assertIn("SE EJECUTA SOLO, que no cambia la conclusión", report_text)
+        self.assertIn("Se ejecutó en la máquina aislada durante la instalación, sin alertas ni", report_text)
+        self.assertEqual(without[0].action,
+                         "Para comprobar lo que corre al instalar, analízalo con instalación; si no, mira qué se "
+                         "ejecuta antes de abrir la carpeta.")
+
 
 if __name__ == "__main__":
     unittest.main()

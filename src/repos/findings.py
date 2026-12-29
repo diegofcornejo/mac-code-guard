@@ -86,6 +86,7 @@ class Conclusion(NamedTuple):
 LEVELS = {  # del más grave al menos
     "alerta": Level("ALERTAS", "✗", RED, "alerta", "alertas"), "aviso": Level("AVISOS", "!", YELLOW, "aviso", "avisos"),
     "no_revisado": Level("SIN REVISAR", "?", YELLOW, "sin revisar", "sin revisar"),
+    "no_revisado_aparte": Level("SIN REVISAR, que no cambia la conclusión", "?", YELLOW, "sin revisar", "sin revisar"),
     "info": Level("INFORMACIÓN", "·", DIM, "de información", "de información"),
     "solo": Level("SE EJECUTA SOLO", "·", DIM, "habitual", "habituales"),
 }
@@ -101,11 +102,11 @@ CONCLUSIONS = {
 
 
 def conclude(found: Sequence[Finding], missing: Sequence[str]) -> str:
-    """"no", "review" o "nothing". La información y lo habitual no cuentan."""
+    """"no", "review" o "nothing". La información, lo habitual y lo que no cambia la conclusión no cuentan."""
     levels = {one.level for one in found}
     if "alerta" in levels:
         return "no"
-    return "review" if missing or levels - {"info", "solo"} else "nothing"
+    return "review" if missing or levels - {"info", "solo", "no_revisado_aparte"} else "nothing"
 
 
 # ---------- lo que se dice de cada código ----------
@@ -629,9 +630,16 @@ def _finding(places: Dict[str, _Found], is_quoted: bool) -> Finding:
     if key == "autorun" and "package.json" in places:
         raw = places["package.json"].raw
         places = {"package.json": places["package.json"], **places}
-    if key == "autorun_usual" and role_of(raw.path) == "hook":
+        text = text._replace(
+            action="Para comprobar lo que corre al instalar, analízalo con instalación; si no, mira qué se ejecuta "
+                   "antes de abrir la carpeta.")
+    if key == "autorun_usual" and raw.name == "installed":
+        text = text._replace(detail="Se ejecutó en la máquina aislada durante la instalación, sin alertas ni avisos.")
+    elif key == "autorun_usual" and role_of(raw.path) == "hook":
         commit = _file(raw) in ("pre-commit", "prepare-commit-msg", "commit-msg", "post-commit")
         text = text._replace(title=WHEN_SOLO[1 if commit else 2])
+    if raw.code in ("compiled", "not_text") and raw.name == "unreferenced":
+        text = text._replace(level="no_revisado_aparte")
     # Con un solo archivo más cabe también la línea. Con varios, la lista ya lleva comas.
     also = _place(list(places.values())[1].raw) if key == "autorun" and len(places) == 2 else _also(raw.code, list(places))
     return Finding(
@@ -639,12 +647,16 @@ def _finding(places: Dict[str, _Found], is_quoted: bool) -> Finding:
         _name(raw), _place(raw), also, _fragment(raw) if is_quoted else "")
 
 
-def explain(raws: Sequence[Raw], notes: Sequence[Note]) -> List[Finding]:
+def explain(raws: Sequence[Raw], notes: Sequence[Note], verified_install: bool = False) -> List[Finding]:
     """Los hallazgos, los más graves primero. Lo mismo en varios archivos es uno solo, que dice en cuáles.
 
     `notes` es lo que contestó `check` de los dominios de `raws`, con un `Seen(name, path, line, code == "domain", False)` para
     cada uno. Un nombre sin una nota no es un hallazgo. Si `check` falla, hay que decirlo en lo que falta: aquí no se nota.
+    Con `verified_install`, lo que corre al instalar ya se ejecutó en la máquina aislada y pasa a «Lo que corre solo».
     """
+    if verified_install:
+        raws = tuple(raw._replace(code="autorun_usual", name="installed")
+                     if raw.code == "autorun" and role_of(raw.path) == "package" else raw for raw in raws)
     groups: Dict[Tuple[str, str, str, bool], Dict[str, _Found]] = {}
     for one in _all(_with_sources(raws), notes):
         raw = one.raw
@@ -810,7 +822,9 @@ def _groups(found: Sequence[Finding], missing: Sequence[str], unchecked: Sequenc
             if group:
                 rows.append(_Said(when, "", "    ", "  · "))
                 rows.extend(_Said(value, "", "    " + MARK) for one in group for value in (one.place, one.fragment) if value)
-        rows.append(_Said(CODES["autorun_usual"].detail, DIM, "    ", whole=True))
+        details = list(dict.fromkeys(one.detail for one in alone if one.detail))
+        for detail in details or [CODES["autorun_usual"].detail]:
+            rows.append(_Said(detail, DIM, "    ", whole=True))
         yield rows
 
 
@@ -827,7 +841,7 @@ def as_text(
     known = [one if one.level in LEVELS else one._replace(level="no_revisado") for one in found]
     ordered = sorted(known, key=lambda one: RANKS[one.level])
     end = CONCLUSIONS[conclude(found, missing)]
-    counted = _counted(one for one in ordered if one.level != "solo")
+    counted = _counted(one for one in ordered if one.level not in ("solo", "no_revisado_aparte"))
     counts = "; ".join(filter(None, [counted, "el análisis quedó incompleto" if missing else ""]))
     title = f"{end.sign} {end.title.upper()}"
     groups = list(_groups(ordered[:MAX_SHOWN], missing, unchecked, end.advice))
