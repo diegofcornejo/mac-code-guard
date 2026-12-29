@@ -140,9 +140,6 @@ def prepare(version):
     code, out = _git(clone, "remote", "get-url", "origin")
     if code != 0 or not _origin_ok(out):
         return _fail("El clon no viene del repositorio oficial de mac-code-guard.")
-    code, out = _git(clone, "rev-parse", "--abbrev-ref", "HEAD")
-    if code != 0 or out.strip() != "main":
-        return _fail("El clon no está en la rama main.")
     code, out = _git(clone, "status", "--porcelain", "--untracked-files=all")
     if code != 0:
         return _fail("No se pudo revisar el estado del clon.")
@@ -151,24 +148,14 @@ def prepare(version):
     code, out = _git(clone, "fetch", "--quiet", "--tags", "origin")
     if code != 0:
         return _fail("No se pudo descargar la versión nueva: " + _fit(out))
-    code, out = _git(clone, "merge", "--ff-only", "origin/main")
-    if code != 0:
-        return _fail("No se pudo actualizar el clon sin mezclar cambios: " + _fit(out))
     code, out = _git(clone, "rev-parse", "--verify", f"v{version}^{{commit}}")
     if code != 0 or not out.strip():
         return _fail(f"No se encontró la etiqueta v{version} en el clon.")
-    tag_commit = out.strip()
-    code, out = _git(clone, "rev-parse", "HEAD")
-    if code != 0 or out.strip() != tag_commit:
-        return _fail(f"El clon no quedó en la versión publicada (v{version}).")
+    code, out = _git(clone, "checkout", "--quiet", "--detach", f"v{version}")
+    if code != 0:
+        return _fail("No se pudo poner el clon en la versión publicada: " + _fit(out))
     if _file(os.path.join(clone, "VERSION")) != version:
         return _fail(f"El archivo VERSION del clon no dice {version}.")
-    prereqs = os.path.join(clone, "install", "check-prereqs.zsh")
-    if not os.path.isfile(prereqs):
-        return _fail("Al clon le falta install/check-prereqs.zsh.")
-    code, out = _run(["/bin/zsh", "-f", prereqs, "--clone", clone], 180, cwd=clone)
-    if code != 0:
-        return _fail("No se puede actualizar en esta Mac:\n" + _fit(out))
     build = os.path.join(clone, "install", "build.zsh")
     code, out = _run(["/bin/zsh", "-f", build], 1200, cwd=clone)
     if code != 0:

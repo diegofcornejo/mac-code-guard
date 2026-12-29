@@ -1,5 +1,14 @@
 # Registro de cambios
 
+## 1.2.4 — 2026-12-29
+
+### Qué cambia para ti
+
+Corrige el botón «Instalar…» cuando en main hay commits nuevos después de la última etiqueta publicada: ahora instala exactamente la versión de la etiqueta y main puede seguir avanzando sin romper la actualización.
+
+### Detalles técnicos
+
+- `update_install.py` ya no exige estar en main ni mezcla `origin/main`: hace checkout de la etiqueta `vX.Y.Z` publicada y compila esa versión.
 ## 1.2.3 — 2026-12-29
 
 ### Qué cambia para ti

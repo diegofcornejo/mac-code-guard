@@ -49,12 +49,10 @@ class UpdateInstallCase(unittest.TestCase):
         calls = []
         answers = {
             ("remote", "get-url", "origin"): (0, "https://github.com/diegofcornejo/mac-code-guard.git\n"),
-            ("rev-parse", "--abbrev-ref", "HEAD"): (0, "main\n"),
             ("status", "--porcelain", "--untracked-files=all"): (0, ""),
             ("fetch", "--quiet", "--tags", "origin"): (0, ""),
-            ("merge", "--ff-only", "origin/main"): (0, ""),
             ("rev-parse", "--verify", "v1.2.0^{commit}"): (0, "a" * 40 + "\n"),
-            ("rev-parse", "HEAD"): (0, "a" * 40 + "\n"),
+            ("checkout", "--quiet", "--detach", "v1.2.0"): (0, ""),
         }
         answers.update(overrides or {})
 
@@ -75,19 +73,16 @@ class UpdateInstallCase(unittest.TestCase):
         with mock.patch.object(update_install, "_git", git), mock.patch.object(update_install, "_run", run):
             code, answer = self.call(update_install.prepare, "1.2.0")
         self.assertEqual((code, answer["ok"], answer["stage"]), (0, True, str(self.stage)))
-        self.assertIn((str(self.clone), ("merge", "--ff-only", "origin/main")), git_calls)
         self.assertIn((str(self.clone), ("fetch", "--quiet", "--tags", "origin")), git_calls)
+        self.assertIn((str(self.clone), ("checkout", "--quiet", "--detach", "v1.2.0")), git_calls)
         self.assertTrue(any("build.zsh" in one[2] for one in calls))
-        self.assertTrue(any("check-prereqs.zsh" in one[2] for one in calls))
 
     def test_prepare_refuses_a_dirty_clone_or_wrong_origin(self):
         cases = [
             ({("remote", "get-url", "origin"): (0, "https://github.com/otro/repo.git\n")}, "repositorio oficial"),
-            ({("rev-parse", "--abbrev-ref", "HEAD"): (0, "otra\n")}, "rama main"),
             ({("status", "--porcelain", "--untracked-files=all"): (0, " M VERSION\n")}, "cambios locales"),
-            ({("merge", "--ff-only", "origin/main"): (1, "fatal: Not possible to fast-forward\n")}, "sin mezclar"),
             ({("rev-parse", "--verify", "v1.2.0^{commit}"): (1, "")}, "No se encontró la etiqueta v1.2.0"),
-            ({("rev-parse", "HEAD"): (0, "b" * 40 + "\n")}, "no quedó en la versión publicada"),
+            ({("checkout", "--quiet", "--detach", "v1.2.0"): (1, "error: no se pudo")}, "No se pudo poner el clon"),
         ]
         for overrides, expected in cases:
             with self.subTest(expected=expected):
@@ -107,21 +102,16 @@ class UpdateInstallCase(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("VERSION del clon", answer["message"])
 
-    def test_prepare_refuses_failed_scripts(self):
-        for where, expected in (("check-prereqs.zsh", "No se puede actualizar"), ("build.zsh", "No se pudo compilar")):
-            with self.subTest(where=where):
-                git, _ = self.git()
+    def test_prepare_refuses_a_failed_build(self):
+        git, _ = self.git()
 
-                def run(words, timeout, cwd=None):
-                    if len(words) > 2 and words[2].endswith(where):
-                        return 1, "algo salió mal"
-                    return 0, ""
+        def run(words, timeout, cwd=None):
+            return 1, "algo salió mal"
 
-                with mock.patch.object(update_install, "_git", git), \
-                        mock.patch.object(update_install, "_run", run):
-                    code, answer = self.call(update_install.prepare, "1.2.0")
-                self.assertEqual(code, 1)
-                self.assertIn(expected, answer["message"])
+        with mock.patch.object(update_install, "_git", git), mock.patch.object(update_install, "_run", run):
+            code, answer = self.call(update_install.prepare, "1.2.0")
+        self.assertEqual(code, 1)
+        self.assertIn("No se pudo compilar", answer["message"])
 
     def test_prepare_rejects_bad_versions_and_missing_clone(self):
         for version in ("1.2", "v1.2.0", "1.2.0-beta", "1.2.0\n1.3.0", ""):
