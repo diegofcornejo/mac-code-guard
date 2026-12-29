@@ -132,8 +132,8 @@ def analyze(request: Request, services: Services) -> Report:
         # Antes de empezar otro análisis, retirar los restos del anterior (solo los propios).
         recovery = recover(engine)
         if not isinstance(recovery, Receipt) or recovery.destroyed is not True:
-            missing.append("Quedó una máquina de un análisis anterior que no se pudo retirar ni acreditar: "
-                           "revísala a mano antes de empezar otro.")
+            missing.append("Quedó una máquina de un análisis anterior que no se pudo retirar ni comprobar que fuera "
+                           "de mac-code-guard: revísala a mano antes de empezar otro.")
             raise _Abort()
 
         _report(services.progress, "comprobación")
@@ -143,7 +143,7 @@ def analyze(request: Request, services: Services) -> Report:
             missing.append(str(error))
             raise _Abort()
         if not isinstance(capabilities, Capabilities):
-            missing.append("El motor no dijo qué permite, y no se pudo usar.")
+            missing.append("El motor no indicó qué permite, y no se pudo usar.")
             raise _Abort()
 
         # La instalación se reserva desde el inicio, antes de crear la máquina, para que el motor
@@ -183,7 +183,7 @@ def analyze(request: Request, services: Services) -> Report:
         raws = tuple(read_batch.data) if isinstance(read_batch, Batch) else ()
         read_complete = isinstance(read_batch, Batch) and not read_batch.missing
         if not isinstance(read_batch, Batch):
-            missing.append("La lectura no se recibió como corresponde.")
+            missing.append("La lectura no llegó completa.")
         else:
             missing.extend(read_batch.missing)
             if read_complete:
@@ -222,7 +222,7 @@ def analyze(request: Request, services: Services) -> Report:
             found.extend(findings.explain(assessment.raws, package_notes))
             packages_ok = True
         except Exception:
-            missing.append("El análisis no se completó.")
+            missing.append("El análisis no terminó.")
 
         # La instalación no puede alterar lo ya encontrado: se agrega aparte.
         if request.install:
@@ -234,7 +234,7 @@ def analyze(request: Request, services: Services) -> Report:
             elif not read_complete or not packages_ok:
                 found.append(findings.Finding(
                     "info", "install_not_authorized", "No se instalaron las dependencias",
-                    "No se autorizó la instalación: faltó terminar de recibir la lectura o de revisar "
+                    "No se autorizó la instalación: faltó recibir la lectura completa o terminar de revisar "
                     "los paquetes.", "", ""))
             else:
                 plan = install_roots(inventory)
@@ -276,14 +276,14 @@ def analyze(request: Request, services: Services) -> Report:
                         missing.extend(changed.missing)
                 else:
                     found.append(findings.Finding(
-                        "info", "install_not_applicable", "No aplica: no se instaló nada",
-                        "El proyecto no es de JavaScript, así que no hay dependencias que instalar.", "", ""))
+                        "info", "install_not_applicable", "No hay dependencias que instalar",
+                        "El proyecto no es de JavaScript: no hay nada que instalar.", "", ""))
 
         _report(services.progress, "limpieza")
     except _Abort:
         pass
     except Exception:
-        missing.append("El análisis no se completó.")
+        missing.append("El análisis no terminó.")
     finally:
         if gateway is not None:
             with contextlib.suppress(Exception):

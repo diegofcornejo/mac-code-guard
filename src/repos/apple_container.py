@@ -121,7 +121,7 @@ class AppleContainer:
     def probe(self) -> Capabilities:
         version = self._backend.version()
         if _comparable(version) is None or _comparable(version) < _comparable(MIN_VERSION):
-            raise Unusable("Apple container no está disponible en una versión suficiente.")
+            raise Unusable("Apple container no está instalado, o es anterior a la versión mínima.")
         return Capabilities(True)
 
     def create(self, run: Run, image: Image) -> Machine:

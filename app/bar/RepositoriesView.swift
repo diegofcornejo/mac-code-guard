@@ -41,14 +41,14 @@ struct RepositoriesView: View {
       HStack(spacing: 12) {
         RowText(
           name: "Falta el sandbox",
-          detail: "Es una máquina virtual sin carpetas de tu Mac, que se borra al terminar. Apple container es gratis, "
+          detail: "Es una máquina virtual que no ve tus carpetas ni tu red, y se borra al terminar. Apple container es gratis, "
             + "y macOS te pedirá la contraseña para instalarlo.")
         Button("Descargar…", action: download).buttonStyle(.borderedProminent)
       }
       HStack(spacing: 12) {
         RowText(
           name: "¿Ya usas otro?",
-          detail: "También sirven Colima y Docker Sandboxes. Con Docker Desktop u OrbStack solo se lee el "
+          detail: "También sirven Colima y Docker Sandboxes. Con Docker Desktop u OrbStack solo se puede leer el "
             + "repositorio.")
         Button("Buscar otra vez", action: find)
       }

@@ -222,7 +222,7 @@ class Evidence(unittest.TestCase):
         self.assertEqual(findings.conclude(result.found, result.missing), "nothing")
         text = findings.as_text("simulado", "0", result.found, (), False, ())
         self.assertLess(text.index("High risk"), text.index("Low risk"))
-        self.assertEqual(text.count("Fallos de seguridad"), 1)
+        self.assertEqual(text.count("Vulnerabilidades"), 1)
         self.assertEqual(text.count("https://osv.dev/vulnerability/"), 2)
 
     def test_common_faults_of_other_languages(self):

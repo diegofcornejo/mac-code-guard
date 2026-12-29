@@ -51,7 +51,7 @@ class UsualTest(ReaderCase):
                 found = explain(self.read({HOOK: "husky", "lib/package.json": "{}"}), [])
                 self.assertEqual({one.code for one in found}, {"autorun", "limit"})
                 self.assertEqual(conclude(found, []), "review")
-                self.assertNotIn("LO QUE CORRE SOLO", as_text("a", "b", found, [], False, []))
+                self.assertNotIn("SE EJECUTA SOLO", as_text("a", "b", found, [], False, []))
 
     def test_mixed_stages_from_reader_to_terminal(self):
         text = package(prepare="husky", postinstall="node scripts/prepara.js")
@@ -64,7 +64,7 @@ class UsualTest(ReaderCase):
         self.assertEqual([one.level for one in found], ["aviso", "solo", "solo"])
         for colors in (True, False):
             report = re.sub(r"\033\[[\d;]+m", "", as_text("a", "b", found, [], False, [], colors))
-            before, after = report.split("LO QUE CORRE SOLO, y no cambia la conclusión")
+            before, after = report.split("SE EJECUTA SOLO, que no cambia la conclusión")
             self.assertIn('│ "postinstall": "node scripts/prepara.js"', before)
             self.assertIn(".vscode/tasks.json", before)
             self.assertIn('│ package.json, línea 4\n    │ "prepare": "husky",', after)
@@ -158,11 +158,11 @@ class UsualTest(ReaderCase):
             self.assertEqual(len(found), 3 + bool(extra))
             text, color = (as_text("a", "b", found, [], False, [], paint) for paint in (False, True))
             self.assertEqual(re.sub(r"\033\[[\d;]+m", "", color), text)
-            self.assertIn("\033[1mLO QUE CORRE SOLO\033[0m, y no cambia la conclusión", color)
+            self.assertIn("\033[1mSE EJECUTA SOLO\033[0m, que no cambia la conclusión", color)
             self.assertIn('  · Al instalar las dependencias\n    │ package.json, línea 4\n    │ "prepare": "husky"\n'
                           '  · Al hacer un commit\n    │ .husky/pre-commit, línea 1\n    │ npx lint-staged\n'
                           '  · Al usar git\n    │ .husky/pre-push, línea 1\n    │ true\n'
-                          '    Solo llama herramientas conocidas. Muchos proyectos normales lo tienen.', text)
+                          '    Solo usa herramientas conocidas. Muchos proyectos normales lo tienen.', text)
             if end == "review":
                 self.assertIn("1 aviso\n", text)
                 self.assertIn("también en b, línea 5", text)
@@ -186,14 +186,14 @@ class UsualTest(ReaderCase):
     def test_terminal_examples(self):
         install = Raw("autorun_usual", "package.json", 4, '"prepare": "husky"', "")
         commit = Raw("autorun_usual", HOOK, 1, "npx lint-staged", "")
-        head = "\033[1mLO QUE CORRE SOLO\033[0m, y no cambia la conclusión\n"
+        head = "\033[1mSE EJECUTA SOLO\033[0m, que no cambia la conclusión\n"
         first = ('\033[2m  · \033[0mAl instalar las dependencias\n'
                  '\033[2m    │ \033[0mpackage.json, línea 4\n'
                  '\033[2m    │ \033[0m"prepare": "husky"\n')
         second = ('\033[2m  · \033[0mAl hacer un commit\n'
                   '\033[2m    │ \033[0m.husky/pre-commit, línea 1\n'
                   '\033[2m    │ \033[0mnpx lint-staged\n')
-        last = "\033[2m    Solo llama herramientas conocidas. Muchos proyectos normales lo tienen.\033[0m"
+        last = "\033[2m    Solo usa herramientas conocidas. Muchos proyectos normales lo tienen.\033[0m"
         for given, title in (
             ([install, Raw("autorun_malicious", ".vscode/tasks.json", 7, PIPE, ""),
               Raw("compiled", "bin/tool", 0, "", ""), Raw("runs_download", "src/config.js", 1, "eval(x)", "")],

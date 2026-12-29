@@ -12,10 +12,10 @@ MAX_MESSAGE = 64 * 1024
 MAX_MESSAGES = 50_000
 MAX_BYTES = 16 * 1024 * 1024
 INCOMPLETE = {
-    "fetch": "No se completó la descarga del repositorio.",
-    "read": "No se completó la lectura del repositorio.",
-    "packages": "No se completó la revisión de los paquetes.",
-    "install": "No se completó la instalación vigilada.",
+    "fetch": "No se terminó de descargar el repositorio.",
+    "read": "No se terminó de leer el repositorio.",
+    "packages": "No se terminó de revisar los paquetes.",
+    "install": "No se terminó de instalar.",
 }
 
 

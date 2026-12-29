@@ -284,7 +284,7 @@ class MainTest(ToolCase):
         for group, count in zip(groups, (2, 0, 0)):
             self.assertRegex(group, rf"(?m)^ *{count}  «Revisa antes» por algo más que compiled, not_text, too_big, "
                                     r"submodule, limit$")
-        self.assertRegex(groups[0], r"(?m)^ *1  aviso +autorun +Algo corre solo, sin que lo pidas$")
+        self.assertRegex(groups[0], r"(?m)^ *1  aviso +autorun +Algo se ejecuta solo, sin que lo pidas$")
         self.assertRegex(said, r"(?m)^Lo que más tardó: (?:\S+ \(\d+\.\d s, [1-9]\d* MB\)(?:, |$)){3}")
         self.assertIn("No se preguntó la fecha de ningún dominio", said)
 

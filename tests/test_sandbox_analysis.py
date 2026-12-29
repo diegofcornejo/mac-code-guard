@@ -89,11 +89,11 @@ class Alerts(unittest.TestCase):
         self.assertTrue(any(f.code == "trap_read" for f in report.found))
 
     def test_incomplete_read_preserves_alert(self):
-        session = fake.FakeSession(raws=(ALERT,), read_missing=("No se completó la lectura del repositorio.",))
+        session = fake.FakeSession(raws=(ALERT,), read_missing=("No se terminó de leer el repositorio.",))
         _, session, svc = fake.services(session=session)
         report = analyze(Request(ADDRESS, False), svc)
         self.assertEqual(conclude(report.found, report.missing), "no")
-        self.assertIn("No se completó la lectura del repositorio.", report.missing)
+        self.assertIn("No se terminó de leer el repositorio.", report.missing)
 
     def test_error_after_alert(self):
         session = fake.FakeSession(raws=(ALERT,), adv_batch=advisories.Batch((), (), (), False))
@@ -112,7 +112,7 @@ class Alerts(unittest.TestCase):
         report = analyze(Request(ADDRESS, False), svc)
         self.assertEqual(conclude(report.found, report.missing), "no")
         self.assertTrue(any(f.code == "runs_download" for f in report.found))
-        self.assertIn("El análisis no se completó.", report.missing)
+        self.assertIn("El análisis no terminó.", report.missing)
 
 
 class Capabilities(unittest.TestCase):
@@ -144,12 +144,12 @@ class Install(unittest.TestCase):
 
     def test_no_fin_reliable_blocks_install(self):
         # una lectura cortada (sin fin fiable) no autoriza la instalación
-        session = fake.FakeSession(inventory=JS, read_missing=("No se completó la lectura del repositorio.",),
+        session = fake.FakeSession(inventory=JS, read_missing=("No se terminó de leer el repositorio.",),
                                    observe_batch=clean_install())
         _, session, svc = fake.services(session=session)
         report = analyze(Request(ADDRESS, True), svc)
         self.assertFalse(report.installed)
-        self.assertIn("No se completó la lectura del repositorio.", report.missing)
+        self.assertIn("No se terminó de leer el repositorio.", report.missing)
 
     def test_install_keeps_package_coverage(self):
         # coverage sigue siendo paquetes comprobados/total, no raíces instaladas/previstas
@@ -194,7 +194,7 @@ class Errors(unittest.TestCase):
         engine.capabilities = object()
         engine, session, svc = fake.services(engine=engine)
         report = analyze(Request(ADDRESS, False), svc)
-        self.assertIn("El motor no dijo qué permite", report.missing[0])
+        self.assertIn("El motor no indicó qué permite", report.missing[0])
         self.assertFalse(session.names())
 
     def test_fetch_error_before_alert(self):

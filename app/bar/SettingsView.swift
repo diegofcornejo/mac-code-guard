@@ -85,7 +85,7 @@ struct SettingsView: View {
           title: "Ajustes",
           text: choice.settingsPart == .general
             ? "Las protecciones no se apagan desde aquí: un malware podría usar el mismo botón."
-            : "Una máquina virtual sin carpetas de tu Mac, que se borra al terminar.")
+            : "Una máquina virtual que no ve tus carpetas ni tu red, y se borra al terminar.")
         Picker("Partes de «Ajustes»", selection: $choice.settingsPart) {
           ForEach(SettingsPart.allCases, id: \.self) { Text(verbatim: $0.name).tag($0) }
         }
@@ -130,14 +130,14 @@ struct SettingsView: View {
     SwiftUI.Section {
       HStack(spacing: 12) {
         RowText(
-          name: "No hay ninguno instalado",
+          name: "No hay ningún motor instalado",
           detail: "Apple container es gratis. macOS te pedirá la contraseña para instalarlo.")
         Button("Descargar…", action: downloadSandbox).buttonStyle(.borderedProminent)
       }
       HStack(spacing: 12) {
         RowText(
           name: "¿Ya usas otro?",
-          detail: "También sirven Colima y Docker Sandboxes. Con Docker Desktop u OrbStack solo se lee el "
+          detail: "También sirven Colima y Docker Sandboxes. Con Docker Desktop u OrbStack solo se puede leer el "
             + "repositorio.")
         Button("Buscar otra vez", action: findSandbox)
       }
@@ -154,8 +154,8 @@ struct SettingsView: View {
       RowText(
         name: "Preguntar antes de cada «git clone»",
         detail: monitor.sandbox.engine == nil
-          ? "Necesita un sandbox. Se descarga en «Repositorios»."
-          : "En tu Terminal. Te deja analizarlo primero en el sandbox, clonarlo, confiar siempre en su dueño o cancelar.")
+          ? "Necesita un sandbox: se descarga en «Repositorios»."
+          : "En tu Terminal: puedes analizarlo antes en el sandbox, clonarlo, confiar siempre en su dueño o cancelar.")
     }
     .disabled(monitor.sandbox.engine == nil)
     .accessibilityLabel("Preguntar antes de cada git clone")

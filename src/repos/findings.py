@@ -87,7 +87,7 @@ LEVELS = {  # del más grave al menos
     "alerta": Level("ALERTAS", "✗", RED, "alerta", "alertas"), "aviso": Level("AVISOS", "!", YELLOW, "aviso", "avisos"),
     "no_revisado": Level("SIN REVISAR", "?", YELLOW, "sin revisar", "sin revisar"),
     "info": Level("INFORMACIÓN", "·", DIM, "de información", "de información"),
-    "solo": Level("LO QUE CORRE SOLO", "·", DIM, "habitual", "habituales"),
+    "solo": Level("SE EJECUTA SOLO", "·", DIM, "habitual", "habituales"),
 }
 RANKS = {level: rank for rank, level in enumerate(LEVELS)}
 RUN_AWAY = "No lo clones ni lo abras en el editor. Si te lo mandaron como prueba de trabajo, corta el contacto."
@@ -131,8 +131,8 @@ FROM_THERE = (
 # orden del informe, y nada más que esto decide un nivel
 CODES = {
     "autorun_malicious": Text(
-        "alerta", "Algo que corre solo descarga código y lo ejecuta, o esconde lo que hace",
-        f"Corre sin que lo pidas: {WHEN}", RUN_AWAY),
+        "alerta", "Algo que se ejecuta solo descarga código y lo ejecuta, o esconde lo que hace",
+        f"Se ejecuta sin que lo pidas: {WHEN}", RUN_AWAY),
     "indicator": Text(
         "alerta", "Usa algo que es parte de un malware conocido",
         "Ese malware ataca a desarrolladores. Ningún proyecto normal lo usa.", RUN_AWAY),
@@ -148,7 +148,7 @@ CODES = {
         "Ese código no está en el repositorio: no se puede revisar antes, y quien lo publica puede cambiarlo cuando quiera.",
         RUN_AWAY),
     "hidden_code": Text(
-        "alerta", "Tiene algo escondido después de muchos espacios",
+        "alerta", "Tiene código escondido después de muchos espacios",
         "Así no se ve al abrir el archivo. Un proyecto normal no tiene motivos para hacerlo.", RUN_AWAY),
     "domain_known aside": Text(
         "aviso", "Nombra un dominio de malware conocido",
@@ -165,11 +165,11 @@ CODES = {
         "No se pudo saber con seguridad. También puede ser algo normal, como instalar una herramienta.",
         "Mira esa línea antes de clonarlo."),
     "script_download": Text(
-        "aviso", "Descarga un programa y lo ejecuta, solo si tú lo corres", "Es usual en los instaladores.",
-        "Antes de correrlo, mira en esa línea qué descarga y de dónde."),
+        "aviso", "Descarga un programa y lo ejecuta, solo si tú lo ejecutas", "Es usual en los instaladores.",
+        "Antes de ejecutarlo, mira en esa línea qué descarga y de dónde."),
     "script_download container": Text(
         "aviso", "Un contenedor de desarrollo descarga un programa y lo ejecuta",
-        "Lo hace solo, al abrir el proyecto en ese contenedor. Es usual para instalar herramientas.",
+        "Lo hace automáticamente al abrir el proyecto en ese contenedor. Es usual para instalar herramientas.",
         "Antes de abrirlo ahí, mira en esa línea qué descarga y de dónde."),
     "domain_pass_through": Text(
         "aviso", "Nombra un servicio de paso, para recibir datos o guardar código",
@@ -184,14 +184,14 @@ CODES = {
     "obfuscated": Text(
         "aviso", "Tiene código escrito para que no se entienda",
         "Algunos proyectos protegen así su código, y también hay malware que se esconde así.",
-        "No lo corras si no sabes por qué está así."),
+        "No lo ejecutes si no sabes por qué está así."),
     "spaced_code": Text(
         "aviso", "Tiene código después de muchos espacios",
         "Al abrir el archivo no se ve esa línea. En ella no se encontró nada que descargue, ejecute o cargue algo.",
         "Mira esa línea y las que siguen antes de clonarlo."),
     "autorun": Text(
-        "aviso", "Algo corre solo, sin que lo pidas", f"Puede ser {WHEN} Muchos proyectos normales lo tienen.",
-        "Mira qué corre antes de abrir la carpeta o de instalar."),
+        "aviso", "Algo se ejecuta solo, sin que lo pidas", f"Puede ser {WHEN} Muchos proyectos normales lo tienen.",
+        "Mira qué se ejecuta antes de abrir la carpeta o de instalar."),
     "foreign_dependency": Text(
         "aviso", "Un paquete no viene del registro oficial de npm",
         "Viene de una dirección, de un repositorio o de otro registro, o no se entiende de dónde. Si es malicioso, npm no "
@@ -202,13 +202,13 @@ CODES = {
         "También sale si no se entiende a cuál. Si un paquete de ahí es malicioso, npm no puede retirarlo.",
         "Averigua de quién es ese registro antes de instalar las dependencias."),
     "compiled": Text(
-        "no_revisado", "Código ya compilado: no se puede leer lo que hace", "", "No lo corras si no confías en quien lo hizo."),
+        "no_revisado", "Código ya compilado: no se puede leer lo que hace", "", "No lo ejecutes si no confías en quien lo hizo."),
     "limit config": Text(
-        "no_revisado", "Una configuración que no se entendió, y puede correr algo solo",
+        "no_revisado", "Una configuración que no se entendió, y puede ejecutar algo sin que lo pidas",
         "Es la de un editor, de un agente o de un gestor de paquetes. Quizá ese programa sí la entienda.", LOOK_THERE),
     "limit link": Text(
         "no_revisado", "Un enlace que no se siguió: no se revisó lo que hay ahí",
-        "Puede llevar fuera del repositorio. Un editor, un agente o un gestor de paquetes puede correr lo que encuentre.",
+        "Puede llevar fuera del repositorio. Un editor, un agente o un gestor de paquetes puede ejecutar lo que encuentre.",
         LOOK_THERE),
     "limit lockfile": Text(
         "no_revisado", "Una lista de paquetes que no se pudo leer",
@@ -245,7 +245,7 @@ CODES = {
         "no_revisado", "Lleva adentro otro repositorio, y no se revisó", "Git lo descarga aparte, solo si se lo pides.",
         "Analiza también ese repositorio antes de descargarlo."),
     "lfs": Text(
-        "no_revisado", "Un archivo que está en otro lugar, y no se revisó",
+        "no_revisado", "Un archivo que se guarda aparte (Git LFS), y no se revisó",
         "Aquí solo hay una referencia. Si Git LFS está instalado, git clone descarga el archivo por su cuenta.",
         "Si no confías en quien lo hizo, no lo clones con Git LFS instalado."),
     "unknown": Text("no_revisado", "Hay un resultado que no se entiende", "Puede ser algo peligroso.", IF_TRUSTED),
@@ -254,7 +254,7 @@ CODES = {
         "Mira para qué lo usa antes de correr el proyecto."),
     "domain_young": Text("info", "Usa un dominio creado {since}", "Por sí solo no dice nada malo.", ""),
     "autorun_usual": Text("solo", "Al instalar las dependencias",
-                          "Solo llama herramientas conocidas. Muchos proyectos normales lo tienen.", ""),
+                          "Solo usa herramientas conocidas. Muchos proyectos normales lo tienen.", ""),
 }
 WHEN_SOLO = (CODES["autorun_usual"].title, "Al hacer un commit", "Al usar git")
 BY_NAME = ("domain", "indicator")  # así empiezan aquellos en los que importa el nombre, y no lo demás de la línea
@@ -788,7 +788,7 @@ def _groups(found: Sequence[Finding], missing: Sequence[str], unchecked: Sequenc
         if level == "solo":
             continue
         if level == "no_revisado" and missing:  # también es un motivo de la conclusión
-            yield [_Said("SIN COMPLETAR", said.color), *(_sentence(one, said) for one in missing)]
+            yield [_Said("ANÁLISIS INCOMPLETO", said.color), *(_sentence(one, said) for one in missing)]
         group = [one for one in found if one.level == level]
         reports = [one for one in group if one.code == "osv_vulnerability"]
         for number, one in enumerate(group):
@@ -796,15 +796,15 @@ def _groups(found: Sequence[Finding], missing: Sequence[str], unchecked: Sequenc
             if one.code != "osv_vulnerability":
                 yield head + _described(one, advice)
             elif one is reports[0]:
-                rows = [_Said("Fallos de seguridad", BOLD, "    ", "  · ", said.color)]
+                rows = [_Said("Vulnerabilidades", BOLD, "    ", "  · ", said.color)]
                 for report in reports:
                     rows.extend(_described(report, advice))
                 yield head + rows
     if unchecked:
-        yield [_Said("SIN COMPROBAR, y no cambia la conclusión", DIM), *(_sentence(one, LEVELS["info"]) for one in unchecked)]
+        yield [_Said("SIN COMPROBAR, que no cambia la conclusión", DIM), *(_sentence(one, LEVELS["info"]) for one in unchecked)]
     alone = [one for one in found if one.level == "solo"]
     if alone:
-        rows = [_Said(", y no cambia la conclusión", "", "", LEVELS["solo"].head, BOLD)]
+        rows = [_Said(", que no cambia la conclusión", "", "", LEVELS["solo"].head, BOLD)]
         for when in WHEN_SOLO:
             group = [one for one in alone if (one.title if one.title in WHEN_SOLO else WHEN_SOLO[2]) == when]
             if group:

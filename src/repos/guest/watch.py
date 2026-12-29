@@ -116,11 +116,11 @@ def observe(plan, run: Run, tools: Tools) -> Batch:
             _check(run)
         complete = True
     except TimeoutError:
-        missing.append("Se acabó el tiempo de la instalación vigilada.")
+        missing.append("Se agotó el tiempo de la instalación vigilada.")
     except ObserverLost:
         missing.append("El observador dejó de registrar: no se sabe qué hizo la instalación.")
     except Exception:
-        missing.append("La instalación no se completó.")
+        missing.append("La instalación no terminó.")
     if not complete and INCOMPLETE["install"] not in missing:
         missing.insert(0, INCOMPLETE["install"])
     return Batch(tuple(events), (len(done), len(plan.roots)), complete, tuple(dict.fromkeys(missing)), plan.left_out)

@@ -27,15 +27,15 @@ DOWNLOADS = frozenset({
 
 LOOK = "Mira a dónde se conecta antes de clonarlo."
 
-TRAP_READ = ("La instalación leyó un archivo privado de la cuenta simulada",
-             "Un proceso de la instalación abrió y leyó un archivo que no era suyo: una llave, una "
+TRAP_READ = ("La instalación leyó un archivo privado de la cuenta de pruebas",
+             "Un proceso de la instalación abrió y leyó un archivo que no era suyo: una clave, una "
              "credencial o una billetera. Un proyecto normal no lo hace.", RUN_AWAY)
-PRIVATE = ("La instalación intentó llegar a una dirección privada",
+PRIVATE = ("La instalación intentó conectarse a una dirección privada",
            "Trató de conectarse a una dirección privada, local o de la Mac. Un proyecto normal no lo hace.", RUN_AWAY)
-PERSISTENCE = ("La instalación dejó algo corriendo",
-               "Dejó un proceso activo o escribió donde algo arranca solo al terminar. Un proyecto normal no lo hace.",
+PERSISTENCE = ("La instalación dejó algo en marcha",
+               "Dejó un proceso activo o escribió en un sitio desde el que algo se inicia al terminar. Un proyecto normal no lo hace.",
                RUN_AWAY)
-UNKNOWN = ("La instalación se conectó a un servidor que no es un registro de paquetes",
+UNKNOWN = ("La instalación se conectó a un sitio que no es un registro de paquetes",
            "Se conectó a un sitio que no es un registro de paquetes ni un sitio de descargas conocido.", LOOK)
 
 
@@ -254,8 +254,8 @@ def interpret(events, traffic, *, repository: str = "", today: Optional[date] = 
         # Las carpetas de JavaScript que quedaron fuera de las tres instaladas no se revisaron: decirlo,
         # para que la conclusión no salga limpia.
         found.append(_finding("no_revisado", "left_out",
-                              "Hay carpetas de JavaScript que no se instalaron",
-                              "Quedaron fuera de la instalación y no se revisaron: no se sabe qué harían al instalarse.",
+                              "Quedaron carpetas de JavaScript sin instalar",
+                              "No se revisaron: no se sabe qué harían al instalarse.",
                               "Analízalas por separado antes de confiar en el repositorio.",
                               ", ".join(_clean(folder, 80) for folder in events.left_out)))
     return Activity(tuple(found), events.coverage, tuple(candidates), tuple(dict.fromkeys(missing)))

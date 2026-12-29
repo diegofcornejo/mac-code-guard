@@ -42,16 +42,16 @@ EXIT_CANCELLED = 130
 CONCLUSION_CODES = {"nothing": EXIT_NOTHING, "review": EXIT_REVIEW, "no": EXIT_DO_NOT_CLONE}
 
 USAGE = "Uso: mac-code-guard --analyze-repo URL [--install]. URL es la página principal de un repositorio."
-NO_MOTOR = ("No hay un motor para analizar repositorios. Instala Apple container, que es gratis (pide chip de "
-            "Apple y macOS 26 o más nueva, y macOS te pedirá la contraseña). También sirven Colima, Docker "
+NO_MOTOR = ("No hay un motor para analizar repositorios. Instala Apple container: es gratis, necesita un chip "
+            "de Apple y macOS 26 o posterior, y macOS te pedirá la contraseña. También sirven Colima, Docker "
             "Sandboxes, Docker Desktop u OrbStack, si ya los tienes. Mientras tanto, el resto de mac-code-guard "
             "sigue igual.")
 NO_TERMINAL = ("No hay una Terminal donde responder, y sin consentir no se analiza un repositorio "
                "privado. Pídeselo a la persona, o hazlo tú en una Terminal.")
-REFUSED = "No se analizó el repositorio privado."
-INSTALL_NOTICE = ("Si instalas las dependencias, su código corre dentro de una máquina desechable y "
-                  "sale a internet por tu conexión: el servidor ve tu dirección. Se le mandan a OSV "
-                  "los nombres y versiones de los paquetes, y a los registros de dominios el dominio "
+REFUSED = "No se analizó el repositorio privado: no se dio el consentimiento."
+INSTALL_NOTICE = ("Si instalas las dependencias, su código se ejecuta dentro de una máquina desechable "
+                  "y sale a internet por tu conexión: el servidor ve tu dirección. Se envían a OSV "
+                  "los nombres y versiones de los paquetes y, a los registros de dominios, el dominio "
                   "principal. No se envían credenciales.")
 
 
@@ -156,8 +156,8 @@ def _consent_ask(url: str) -> bool:
     if not _has_terminal():
         return False
     _err("Es un repositorio privado: para leerlo, mac-code-guard lo descargará en esta Mac con tus "
-         "credenciales, sin sacar los archivos, y los borrará al terminar. No se envían credenciales "
-         "a nadie.")
+         "credenciales, sin dejar copia de los archivos, y los borrará al terminar. No se envían "
+         "credenciales a nadie.")
     sys.stderr.write("¿Analizar este repositorio privado? [s/N] ")
     sys.stderr.flush()
     answer = sys.stdin.readline()
