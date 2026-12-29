@@ -16,9 +16,11 @@ El progreso y los avisos van por la salida de errores (stderr) y el informe por 
 se calcula en la Mac, con los datos ya validados, y no se rearma desde el texto; si el análisis
 entregó un informe parcial, manda la conclusión, no un código genérico.
 """
+import contextlib
 import os
 import socket
 import sys
+import tempfile
 from datetime import date
 from typing import Optional, Sequence, Tuple
 
@@ -26,12 +28,16 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 SRC = os.path.dirname(HERE)
 sys.path[:0] = [HERE, os.path.join(SRC, "lib"), os.path.join(SRC, "npm-guard")]
 
+import apple_container
 import proxy
+import proxy_server
 from address import Address, Refused, SITES, understand
 from analysis import Request, Services, analyze
+from engine import Unusable
 from findings import conclude
 from image import Image
 from protocol import effective_missing, report_text
+from session import RESERVE_DIR
 
 EXIT_NOTHING = 0
 EXIT_REVIEW = 1
@@ -44,8 +50,8 @@ CONCLUSION_CODES = {"nothing": EXIT_NOTHING, "review": EXIT_REVIEW, "no": EXIT_D
 USAGE = "Uso: mac-code-guard --analyze-repo URL [--install]. URL es la página principal de un repositorio."
 NO_MOTOR = ("No hay un motor para analizar repositorios. Instala Apple container: es gratis, necesita un chip "
             "de Apple y macOS 26 o posterior, y macOS te pedirá la contraseña. También sirven Colima, Docker "
-            "Sandboxes, Docker Desktop u OrbStack, si ya los tienes. Mientras tanto, el resto de mac-code-guard "
-            "sigue igual.")
+            "Sandboxes, Docker Desktop u OrbStack, si ya los tienes. Si ya lo tienes, falta preparar la imagen "
+            "del sandbox. Mientras tanto, el resto de mac-code-guard sigue igual.")
 NO_TERMINAL = ("No hay una Terminal donde responder, y sin consentir no se analiza un repositorio "
                "privado. Pídeselo a la persona, o hazlo tú en una Terminal.")
 REFUSED = "No se analizó el repositorio privado: no se dio el consentimiento."
@@ -61,6 +67,16 @@ def main(argv: Sequence[str], services: Services) -> int:
     `services` trae el motor, el reloj, la red, el puente con la máquina, el consentimiento y el
     progreso. La instalación y los motores reales se inyectan: aquí no se arranca nada.
     """
+    listener = getattr(services, "listener", None) if isinstance(services, Services) else None
+    try:
+        return _main(argv, services)
+    finally:
+        if listener is not None:
+            with contextlib.suppress(Exception):
+                listener.close()
+
+
+def _main(argv: Sequence[str], services: Services) -> int:
     if not isinstance(services, Services):
         return _refuse("No se pudo armar lo necesario para analizar el repositorio.")
     url_text, install = _options(argv)
@@ -172,8 +188,7 @@ class _Progress:
 
 
 class _Bridge:
-    """El puente con la máquina. Sin motor no se usa; sus métodos quedan inertes hasta que una
-    versión próxima conecte Colima y traiga los datos por el canal de control ya validado."""
+    """Lo que el análisis pide antes de crear la máquina: la imagen y la señal de cancelación."""
 
     image = Image("arm64", "0.0.0", "0" * 64)
 
@@ -181,16 +196,69 @@ class _Bridge:
         return False
 
 
+class _Listener:
+    """El proxy que escucha en la Mac: el único destino que el cortafuegos de la VM deja pasar.
+
+    Escucha desde antes de crear la máquina, porque el cortafuegos necesita su puerto; el Gateway
+    de cada análisis se ata cuando ya existe.
+    """
+
+    def __init__(self):
+        self.pins = {}
+        self._outbound = proxy_server.Outbound()
+        self._server = proxy_server.Server(outbound=self._outbound)
+        self._server.start()
+        self.port = self._server.port
+        self._closed = False
+
+    def attach(self, gateway, peer):
+        self._server.attach(gateway, peer)
+
+    def close(self):
+        if not self._closed:
+            self._closed = True
+            self._server.close()
+
+    def resolve(self, name):
+        if name in self.pins:
+            return (self.pins[name],)
+        return _resolve(name)
+
+    def connect(self, ip, port):
+        return self._outbound.connect(ip, port)
+
+
+SANDBOX_IMAGE = "mac-code-guard-sandbox:1.1.0"
+
+
+def _select_engine(port: int, pins):
+    """Apple container, si está instalado, con su imagen lista. Sin motor, el análisis lo explica y sigue el resto del guard."""
+    reference = os.environ.get("MACGUARD_SANDBOX_IMAGE") or SANDBOX_IMAGE
+    registry = os.path.join(tempfile.gettempdir(), RESERVE_DIR, "machines")
+    cli = apple_container.CLI(reference, proxy_port=port, pins=pins)
+    if not cli.image_ready(reference):
+        return None
+    engine = apple_container.AppleContainer(cli, registry)
+    try:
+        engine.probe()
+    except Unusable:
+        return None
+    return engine
+
+
 def build_services() -> Services:
-    """Los servicios reales. El motor es None: la próxima versión conecta Colima con su backend
-    real; mientras tanto, el análisis dice cómo descargarlo y el resto del guard sigue igual."""
+    """Los servicios reales: el proxy que escucha, el motor si está, y el reloj, la red y el progreso."""
+    listener = _Listener()
+    network = proxy.Network(listener.resolve, listener.connect, listener.close)
+    engine = _select_engine(listener.port, listener.pins)
     return Services(
-        engine=None,
+        engine=engine,
         clock=_Clock(),
-        network=proxy.Network(_resolve, _connect, _stop),
+        network=network,
         session=_Bridge(),
         consent=_consent_ask,
         progress=_Progress(),
+        listener=listener,
     )
 
 

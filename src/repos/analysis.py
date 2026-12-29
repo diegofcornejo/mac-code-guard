@@ -89,6 +89,16 @@ class Session(Protocol):
         ...
 
 
+class Listener(Protocol):
+    """El proxy que escucha en la Mac. Se ata al Gateway de este análisis, uno por vez."""
+
+    def attach(self, gateway: proxy.Gateway, peer: proxy.Peer) -> None:
+        ...
+
+    def close(self) -> None:
+        ...
+
+
 class Services(NamedTuple):
     engine: Engine
     clock: Clock
@@ -96,6 +106,7 @@ class Services(NamedTuple):
     session: Session
     consent: checkout.Consent
     progress: Progress
+    listener: Optional[Listener] = None
 
 
 class _Abort(Exception):
@@ -166,20 +177,38 @@ def analyze(request: Request, services: Services) -> Report:
             session = holder
         peer = proxy.Peer(run)
         gateway = proxy.serve(run, peer, services.network)
+        if services.listener is not None:
+            try:
+                services.listener.attach(gateway, peer)
+            except Exception:
+                missing.append("No se pudo abrir el proxy del sandbox.")
+                raise _Abort()
         proof = engine.isolate(machine, gateway)
         if not isinstance(proof, Proof) or proof.isolated is not True:
             missing.append("No se pudo demostrar el aislamiento de la máquina: no se descargó el repositorio.")
             raise _Abort()
 
         _report(services.progress, "descarga")
+        if not _open(gateway, "fetch"):
+            if run.cancelled():
+                missing.append("No se pudo descargar el repositorio. Copia la dirección de la página principal.")
+            else:
+                missing.append("No se pudo abrir la salida a internet del sandbox para descargar el repositorio.")
+            raise _Abort()
         try:
             revision = checkout.fetch(run, address, engine.transport(machine), services.consent)
         except checkout.CheckoutError as error:
             missing.append(str(error))
             raise _Abort()
-        branch, commit = revision.branch, revision.commit
-        missing.extend(revision.missing)
-        phases["fetch"] = True
+        except Exception:
+            missing.append("El análisis no terminó.")
+            raise _Abort()
+        else:
+            branch, commit = revision.branch, revision.commit
+            missing.extend(revision.missing)
+            phases["fetch"] = True
+        finally:
+            gateway.close()
 
         _report(services.progress, "lectura")
         read_batch = session.read(run)
@@ -210,8 +239,14 @@ def analyze(request: Request, services: Services) -> Report:
         packages_ok = False
         try:
             _report(services.progress, "paquetes")
-            inventory = session.inventory(run)
-            adv_batch = session.collect(inventory, run)
+            if not _open(gateway, "packages"):
+                missing.append("No se pudo abrir la salida a internet del sandbox para revisar los paquetes.")
+                raise _Abort()
+            try:
+                inventory = session.inventory(run)
+                adv_batch = session.collect(inventory, run)
+            finally:
+                gateway.close()
             assessment = advisories.assess(inventory, adv_batch, clock.today())
             missing.extend(assessment.missing)
             coverage = assessment.coverage
@@ -224,6 +259,8 @@ def analyze(request: Request, services: Services) -> Report:
             found.extend(assessment.found)
             found.extend(findings.explain(assessment.raws, package_notes))
             packages_ok = True
+        except _Abort:
+            pass
         except Exception:
             missing.append("El análisis no terminó.")
 
@@ -245,38 +282,55 @@ def analyze(request: Request, services: Services) -> Report:
                 if plan.applies:
                     _report(services.progress, "instalación")
                     run.deadline = time.monotonic() + INSTALL_SECONDS
-                    batch = session.observe(plan, run)
-                    phases["install"] = batch.complete
-                    installed = batch.complete
-                    connections = [event.name for event in gateway.events
+                    batch = None
+                    if not _open(gateway, "install"):
+                        missing.append("No se pudo abrir la salida a internet del sandbox para instalar las dependencias.")
+                    else:
+                        try:
+                            batch = session.observe(plan, run)
+                        finally:
+                            gateway.close()
+                    if batch is not None:
+                        phases["install"] = batch.complete
+                        installed = batch.complete
+                        connections = [event.name for event in gateway.events
+                                       if event.phase == "install" and event.result != "pending"]
+                        connection_seen = tuple(domain_checks.Seen(name, "", 0, True, False)
+                                                for name in connections)
+                        connection_notes, more_unchecked = domain_checks.check(
+                            connection_seen, today, session.get, session.folder(), budget=budget, connections=True)
+                        unchecked = _only(unchecked, more_unchecked)
+                        created = {note.name: today - timedelta(days=note.days) for note in connection_notes
+                                   if note.code == "domain_new" and note.days is not None}
+                        traffic = [activity.Traffic(event.name, event.result, created.get(event.name))
+                                   for event in gateway.events
                                    if event.phase == "install" and event.result != "pending"]
-                    connection_seen = tuple(domain_checks.Seen(name, "", 0, True, False)
-                                            for name in connections)
-                    connection_notes, more_unchecked = domain_checks.check(
-                        connection_seen, today, session.get, session.folder(), budget=budget, connections=True)
-                    unchecked = _only(unchecked, more_unchecked)
-                    created = {note.name: today - timedelta(days=note.days) for note in connection_notes
-                               if note.code == "domain_new" and note.days is not None}
-                    traffic = [activity.Traffic(event.name, event.result, created.get(event.name))
-                               for event in gateway.events
-                               if event.phase == "install" and event.result != "pending"]
-                    seen_activity = activity.interpret(batch, traffic, repository=address.shown, today=today)
-                    found.extend(seen_activity.found)
-                    missing.extend(seen_activity.missing)
-                    candidates.extend(candidate.name for candidate in seen_activity.candidates)
-                    # Comparar lo instalado con el inventario, y consultar lo añadido o cambiado.
-                    delta = session.installed(run)
-                    if delta is None:
-                        missing.append("No se pudo comparar lo instalado con el inventario del repositorio.")
-                    elif delta.entries:
-                        changed = advisories.assess(delta, session.collect(delta, run), clock.today())
-                        changed_notes, changed_unchecked = domain_checks.check(
-                            changed.domains, today, session.get, session.folder(),
-                            candidates=changed.candidates, budget=budget)
-                        unchecked = _only(unchecked, changed_unchecked)
-                        found.extend(changed.found)
-                        found.extend(findings.explain(changed.raws, changed_notes))
-                        missing.extend(changed.missing)
+                        seen_activity = activity.interpret(batch, traffic, repository=address.shown, today=today)
+                        found.extend(seen_activity.found)
+                        missing.extend(seen_activity.missing)
+                        candidates.extend(candidate.name for candidate in seen_activity.candidates)
+                        # Comparar lo instalado con el inventario, y consultar lo añadido o cambiado.
+                        delta = session.installed(run)
+                        if delta is None:
+                            missing.append("No se pudo comparar lo instalado con el inventario del repositorio.")
+                        elif delta.entries:
+                            changed_batch = None
+                            if _open(gateway, "packages"):
+                                try:
+                                    changed_batch = session.collect(delta, run)
+                                finally:
+                                    gateway.close()
+                            if changed_batch is None:
+                                missing.append("No se pudo abrir la salida a internet del sandbox para revisar lo que se instaló.")
+                            else:
+                                changed = advisories.assess(delta, changed_batch, clock.today())
+                                changed_notes, changed_unchecked = domain_checks.check(
+                                    changed.domains, today, session.get, session.folder(),
+                                    candidates=changed.candidates, budget=budget)
+                                unchecked = _only(unchecked, changed_unchecked)
+                                found.extend(changed.found)
+                                found.extend(findings.explain(changed.raws, changed_notes))
+                                missing.extend(changed.missing)
                 else:
                     found.append(findings.Finding(
                         "info", "install_not_applicable", "No hay dependencias que instalar",
@@ -291,6 +345,8 @@ def analyze(request: Request, services: Services) -> Report:
         if gateway is not None:
             with contextlib.suppress(Exception):
                 gateway.revoke()
+            if getattr(gateway, "incomplete", False):
+                missing.append("No se registró completo el tráfico del sandbox.")
         if holder is not None:
             with contextlib.suppress(Exception):
                 receipt = holder.close()
@@ -300,6 +356,13 @@ def analyze(request: Request, services: Services) -> Report:
     shown = address.https if not address.is_ssh else address.ssh
     return Report(shown, branch, commit, phases, tuple(found), tuple(dict.fromkeys(missing)),
                   tuple(dict.fromkeys(unchecked)), installed, coverage, tuple(dict.fromkeys(candidates)))
+
+
+def _open(gateway, phase: str) -> bool:
+    try:
+        return gateway.open(phase) is True
+    except Exception:
+        return False
 
 
 def _report(progress: Progress, name: str) -> None:

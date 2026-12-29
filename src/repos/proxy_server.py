@@ -26,12 +26,16 @@ class Outbound:
 
 
 class Server:
-    """Atiende las conexiones de la VM, una por vez, con el Gateway como única política."""
+    """Atiende las conexiones de la VM, una por vez, con el Gateway como única política.
 
-    def __init__(self, gateway, peer, outbound, host="0.0.0.0"):
+    El puerto se escucha desde antes de crear la máquina; el Gateway de cada análisis se ata
+    con `attach` cuando ya existe. Sin Gateway, cualquier conexión recibe 403.
+    """
+
+    def __init__(self, gateway=None, peer=None, outbound=None, host="0.0.0.0"):
         self._gateway = gateway
         self._peer = peer
-        self._outbound = outbound
+        self._outbound = outbound if outbound is not None else Outbound()
         self._sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self._sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self._sock.bind((host, 0))
@@ -39,6 +43,12 @@ class Server:
         self.port = self._sock.getsockname()[1]
         self._stop = False
         self._thread = None
+
+    def attach(self, gateway, peer):
+        if self._gateway is not None or self._peer is not None:
+            raise ValueError("el proxy ya tiene un gateway")
+        self._gateway = gateway
+        self._peer = peer
 
     def start(self):
         self._thread = threading.Thread(target=self._serve, daemon=True)
@@ -86,6 +96,9 @@ class Server:
             name, _, value = header.partition(b":")
             if name.strip().lower() == b"host":
                 host = value.strip().decode("latin-1")
+        if self._gateway is None or self._peer is None:
+            conn.sendall(b"HTTP/1.1 403 Forbidden\r\n\r\n")
+            return
         self._outbound.last = None
         tunnel = self._gateway.request(self._peer, authority, host)
         target = self._outbound.last

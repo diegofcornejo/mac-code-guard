@@ -60,6 +60,17 @@ class Packages(unittest.TestCase):
         self.assertEqual(tools.calls[-1], ("copy", "npm", {"dependencies": {"uno": "1.0.0"}}))
         self.assertEqual(tools.files, {"package.json": MANIFEST})
 
+    def test_usual_metadata_does_not_block(self):
+        """Los metadatos normales de un package.json real (autor, motores, herramientas) no impiden resolver."""
+        tools = Fake()
+        tools.files["package.json"] = (
+            b'{"name":"is-number","version":"7.0.0","author":"Alguien","engines":{"node":">=0.12"},'
+            b'"keywords":["numero"],"homepage":"https://ejemplo.example","eslintConfig":{},'
+            b'"dependencies":{"uno":"1.0.0"}}')
+        found = tools.check()
+        self.assertFalse(found.missing)
+        self.assertEqual(tools.calls[-1], ("copy", "npm", {"dependencies": {"uno": "1.0.0"}}))
+
     def test_unsafe_config(self):
         for config in (".pnpmfile.cjs", ".yarnrc.yml", ".npmrc", "bunfig.toml", "pnpm-workspace.yaml"):
             tools = Fake()

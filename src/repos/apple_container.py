@@ -528,6 +528,11 @@ class CLI:
         free, total = _memory_mb()
         return Resources(free, _disk_gb(), total)
 
+    def image_ready(self, reference: str) -> bool:
+        """Si la imagen de esa referencia ya está en el motor."""
+        code, _, _ = self._cli("image", "inspect", reference, timeout=30)
+        return code == 0
+
     def create(self, name, command, image, token):
         network = network_name(name)
         code, _, _ = self._cli("network", "create", "--internal", network)
@@ -1468,9 +1473,10 @@ class AppleGuest:
 
     def __init__(self, cli, machine, image):
         self.image = image
-        self._tools = VMSources(cli, machine)
-        self._watch = WatchTools(cli, machine, self._tools)
-        self._reader = GuestSession(cli, machine, _indicators(), image)
+        identity = machine.id if isinstance(machine, Machine) else machine
+        self._tools = VMSources(cli, identity)
+        self._watch = WatchTools(cli, identity, self._tools)
+        self._reader = GuestSession(cli, identity, _indicators(), image)
         self._inventory = None
 
     def cancelled(self) -> bool:

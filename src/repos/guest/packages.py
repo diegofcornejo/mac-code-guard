@@ -254,8 +254,14 @@ def _manifest(raw):
     return manager, version, value
 
 
+# Campos que cambian cómo se resuelven las dependencias. El resto de los metadatos (autor, palabras
+# clave, motores, configuración de herramientas) no cambia la lista, y se deja afuera de la copia.
+DANGEROUS = {"workspaces", "overrides", "resolutions", "pnpm", "peerDependenciesMeta",
+             "bundleDependencies", "bundledDependencies"}
+
+
 def _sanitize(value):
-    if value.keys() - {*GROUPS, "packageManager", "scripts", "name", "version", "private", "description", "license"}:
+    if value.keys() & DANGEROUS:
         raise ValueError
     data, requested = {}, {}
     for group in GROUPS:
