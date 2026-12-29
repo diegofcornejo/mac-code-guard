@@ -1,5 +1,24 @@
 # Registro de cambios
 
+## 1.1.0 — 2026-12-29
+
+### Qué cambia para ti
+
+mac-code-guard ahora analiza la dirección de un repositorio antes de clonarlo. Escribe la dirección en «Repositorios» o usa mac-code-guard --analyze-repo desde la Terminal: se descarga y se lee en una máquina desechable que no ve tus carpetas ni tu red, y te dice si conviene clonarlo. Si lo pides, también instala las dependencias ahí adentro para ver qué harían.
+Con Apple container o Colima puedes preparar el sandbox desde «Ajustes › Sandbox». Apple container se descarga y se verifica desde la misma ventana, y la imagen del sandbox se arma sola la primera vez, sin que tengas que volver a prepararla.
+En «Ajustes › Sandbox» también puedes hacer que la Terminal y tus agentes de programación pregunten antes de un git clone de un dueño desconocido, y guardar los dueños en los que confías.
+
+### Detalles técnicos
+
+- Motor Apple container para el sandbox: una microVM por análisis, red interna propia, cortafuegos nft dentro de la VM y comprobación de las doce señales de aislamiento antes de descargar. Si Apple container no está o no se puede usar, se usa Colima 0.10.3 o posterior con un perfil privado y el runtime containerd.
+- La imagen del sandbox se arma desde la receta fijada del guard (Debian bookworm-slim, Python, Node, npm, pnpm, yarn, bun, osv-scanner y strace), con OSV y fechas de publicación consultadas dentro de la VM y lectura del código de cada paquete; se guarda una copia privada para Colima y se carga en cada perfil nuevo.
+- Análisis completo: descarga del commit fijado, lectura del repositorio, inventario de paquetes, OSV, fechas, código de paquetes y, si se pide, instalación vigilada con observador fuera del alcance del proyecto. Se borra la máquina y sus datos al terminar.
+- `mac-code-guard --analyze-repo URL [--install] [--json]`, historial de los últimos 50 informes y conclusión con los códigos de salida 0, 1, 2, 3 y 130.
+- Ventana: sección «Repositorios», ajustes del sandbox, motores, preparación de la imagen, pregunta antes de clonar, dueños en los que confías y avisos para Claude Code, Codex, OpenCode, Copilot, Gemini y Pi.
+- `git clone` y `gh repo clone` preguntan en la Terminal antes de bajar un dueño desconocido; los dueños de confianza se guardan en la carpeta de datos. Los avisos de los agentes se agregan a su configuración con copia previa en `respaldos/` y se quitan al desinstalar.
+- Instalador de Apple container 1.8.0 descargado desde GitHub, comprobado por SHA-256 y por la firma de Apple; se abre con `open -W` y luego se prepara la imagen.
+- Textos y documentos del sandbox, la pregunta al clonar y los avisos de los agentes.
+
 ## 1.0.0 — 2026-12-28
 
 ### Qué cambia para ti
