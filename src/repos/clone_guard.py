@@ -254,11 +254,80 @@ def last_report():
     return None
 
 
+def _command_in(value, depth=0):
+    if depth > 8:
+        return ""
+    if isinstance(value, dict):
+        for key in ("command", "cmd", "script", "shell_command", "commandLine"):
+            if isinstance(value.get(key), str):
+                return value[key]
+        for key in ("tool_input", "input", "args", "arguments", "parameters", "payload", "params", "event"):
+            if key in value:
+                found = _command_in(value[key], depth + 1)
+                if found:
+                    return found
+        for one in value.values():
+            if isinstance(one, str) and "clone" in one:
+                return one
+            found = _command_in(one, depth + 1)
+            if found:
+                return found
+    elif isinstance(value, list):
+        for one in value:
+            found = _command_in(one, depth + 1)
+            if found:
+                return found
+    return ""
+
+
+def _agent_check(agent):
+    import agent_hooks
+    if agent not in agent_hooks.AGENTS:
+        return 0
+    try:
+        raw = sys.stdin.buffer.read(200_000)
+        value = json.loads(raw.decode("utf-8")) if raw.strip() else {}
+    except Exception:
+        value = {}
+    command = _command_in(value)
+    if agent == "codex":
+        agent_hooks.ensure_seen(agent)
+    if not isinstance(command, str) or "clone" not in command:
+        return 0
+    said = agent_hooks.check_command(agent, command)
+    if not said:
+        return 0
+    reason = one = said
+    if agent in ("claude", "codex"):
+        payload = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                          "permissionDecisionReason": reason},
+                   "permissionDecision": "deny", "permissionDecisionReason": reason, "reason": reason}
+        sys.stdout.write(json.dumps(payload, ensure_ascii=False) + "\n")
+        return 0
+    if agent == "copilot":
+        sys.stdout.write(json.dumps({"permissionDecision": "deny", "permissionDecisionReason": reason,
+                                     "reason": reason}, ensure_ascii=False) + "\n")
+        return 0
+    if agent == "gemini":
+        sys.stdout.write(json.dumps({"decision": "deny", "reason": reason}, ensure_ascii=False) + "\n")
+        return 0
+    sys.stdout.write(json.dumps({"block": True, "reason": reason, "permissionDecision": "deny",
+                                 "permissionDecisionReason": reason}, ensure_ascii=False) + "\n")
+    return 2
+
+
 def main(argv):
     if not argv:
         sys.stdout.write("")
         return 2
     command = argv[0]
+    if command == "agent-check" and len(argv) == 2:
+        return _agent_check(argv[1])
+    if command in ("agent-enable", "agent-disable") and len(argv) == 2:
+        import agent_hooks
+        ok, message = agent_hooks.set_agent(argv[1], command == "agent-enable")
+        sys.stdout.write(json.dumps({"ok": ok, "message": message}, ensure_ascii=False) + "\n")
+        return 0 if ok else 1
     if command == "enable":
         ok = set_flag(True)
         sys.stdout.write(json.dumps({"ok": ok, "enabled": ok}) + "\n")

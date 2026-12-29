@@ -85,6 +85,7 @@ enum Order: Equatable {
   case setClonePrompt(Bool)
   case addOwner(String, String)
   case removeOwner(String, String)
+  case setAgent(String, Bool)
 
   /// Lo que se dice si no se pudo.
   var failure: String {
@@ -109,6 +110,7 @@ enum Order: Equatable {
     case .setClonePrompt: return "No se pudo cambiar la pregunta al clonar"
     case .addOwner: return "No se agregó el dueño"
     case .removeOwner: return "No se quitó el dueño"
+    case .setAgent: return "No se pudo cambiar el aviso del agente"
     }
   }
 }
@@ -148,6 +150,8 @@ extension Place {
       return [python, "-I", "-B", code + "/repos/clone_guard.py", "trust", server, owner]
     case .removeOwner(let server, let owner):
       return [python, "-I", "-B", code + "/repos/clone_guard.py", "untrust", server, owner]
+    case .setAgent(let id, let on):
+      return [python, "-I", "-B", code + "/repos/clone_guard.py", on ? "agent-enable" : "agent-disable", id]
     }
   }
 }
@@ -282,6 +286,7 @@ func problem(_ order: Order, _ outcome: Outcome) -> String? {
   case (.setClonePrompt, _): return "No se pudo cambiar la pregunta al clonar."
   case (.addOwner, _): return "No se agregó el dueño."
   case (.removeOwner, _): return "No se quitó el dueño."
+  case (.setAgent, _): return "No se pudo cambiar el aviso del agente."
   default: return said.isEmpty ? reinstall : said
   }
 }

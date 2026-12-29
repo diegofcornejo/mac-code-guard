@@ -124,6 +124,58 @@ struct SettingsView: View {
   @ViewBuilder private var sandbox: some View {
     if monitor.sandbox.engine == nil { missingSandbox } else { installedSandbox }
     SwiftUI.Section("Al clonar") { cloneRow }
+    if monitor.sandbox.engine != nil {
+      agentsSection
+      ownersSection
+      SwiftUI.Section { Button("Buscar otra vez") { monitor.loadSandbox() } }
+    }
+  }
+
+  @ViewBuilder private var agentsSection: some View {
+    SwiftUI.Section("Agentes") {
+      ForEach(monitor.sandbox.agents, id: \.id) { agent in
+        if agent.installed {
+          Toggle(isOn: Binding(get: { agent.enabled }, set: { monitor.setAgent(agent.id, on: $0) })) {
+            RowText(name: agent.name, detail: agentDetail(agent))
+          }
+          .toggleStyle(.switch)
+          .accessibilityLabel(Text(verbatim: agent.name))
+        } else {
+          HStack {
+            Text(verbatim: agent.name)
+            Spacer(minLength: 0)
+            Text(verbatim: "No está instalado").foregroundStyle(.secondary)
+          }
+        }
+      }
+      if let problem = monitor.agentProblem {
+        RowText(name: "No se pudo cambiar el aviso", detail: problem)
+      }
+    }
+  }
+
+  private func agentDetail(_ agent: AgentStatus) -> String {
+    if agent.needsApproval { return "Falta tu aprobación: abre Codex y escribe /hooks" }
+    if agent.id == "gemini" { return "Antigravity CLI o Gemini CLI" }
+    return agent.enabled ? "Se detiene y te pregunta antes de clonar." : "Detiene los clones de dueños desconocidos."
+  }
+
+  private var ownersSection: some View {
+    SwiftUI.Section("Dueños en los que confías") {
+      if monitor.sandbox.owners.isEmpty {
+        Text(verbatim: "Todavía no confías en ningún dueño.").foregroundStyle(.secondary)
+      } else {
+        ForEach(monitor.sandbox.owners, id: \.self) { owner in
+          HStack(spacing: 12) {
+            Text(verbatim: owner).font(.callout.monospaced()).lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: 0)
+            Button("Quitar") { monitor.setOwner(owner, on: false) }
+              .accessibilityLabel(Text(verbatim: "Quitar \(owner) de los dueños en los que confías"))
+          }
+        }
+      }
+      Button("Agregar dueño…") { addOwner() }
+    }
   }
 
   private var missingSandbox: some View {
@@ -186,24 +238,6 @@ struct SettingsView: View {
       if let sandboxProblem = monitor.sandboxProblem {
         RowText(name: "No se pudo preparar la imagen", detail: sandboxProblem)
       }
-    }
-    SwiftUI.Section("Dueños en los que confías") {
-      if monitor.sandbox.owners.isEmpty {
-        Text(verbatim: "Todavía no confías en ningún dueño.").foregroundStyle(.secondary)
-      } else {
-        ForEach(monitor.sandbox.owners, id: \.self) { owner in
-          HStack(spacing: 12) {
-            Text(verbatim: owner).font(.callout.monospaced()).lineLimit(1).truncationMode(.middle)
-            Spacer(minLength: 0)
-            Button("Quitar") { monitor.setOwner(owner, on: false) }
-              .accessibilityLabel(Text(verbatim: "Quitar \(owner) de los dueños en los que confías"))
-          }
-        }
-      }
-      Button("Agregar dueño…") { addOwner() }
-    }
-    SwiftUI.Section {
-      Button("Buscar otra vez") { monitor.loadSandbox() }
     }
   }
 

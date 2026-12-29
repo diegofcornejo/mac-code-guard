@@ -4380,14 +4380,23 @@ func testRepositories() {
     ["id": "colima", "installed": true, "version": "", "usable": false, "imageReady": false],
     ["id": "podman", "installed": false, "version": "", "usable": false, "imageReady": false],
   ]
+  let agents: [[String: Any]] = [
+    ["id": "claude", "name": "Claude Code", "installed": true, "enabled": true, "needsApproval": false],
+    ["id": "codex", "name": "Codex", "installed": true, "enabled": true, "needsApproval": true],
+    ["id": "copilot", "name": "Copilot", "installed": false, "enabled": false, "needsApproval": false],
+  ]
   let good = parseSandboxState(json(["v": 1, "engines": engines, "chosen": "appleContainer", "imageReady": false,
-                                     "clonePrompt": true, "owners": ["GitHub.com/Alguien", "  "]]))
+                                     "clonePrompt": true, "owners": ["GitHub.com/Alguien", "  "], "agents": agents]))
   same(good?.engine, .appleContainer)
   same(good?.installs, true)
   same(good?.imageReady, false)
   same(good?.needsImage, true)
   same(good?.clonePrompt, true)
   same(good?.owners, ["github.com/alguien"])
+  same(good?.agents.map(\.id), ["claude", "codex", "copilot"])
+  same(good?.agents.map(\.enabled), [true, true, false])
+  same(good?.agents[1].needsApproval, true)
+  same(good?.agents[2].installed, false)
   same(good?.engines.map(\.engine), [.appleContainer, .colima, .podman])
   same(good?.engines[1].installed, true)
   same(good?.engines[1].usable, false)
@@ -4481,6 +4490,12 @@ func testRepositories() {
   ])
   same(place.words(for: .removeOwner("github.com", "alguien")), [
     python, "-I", "-B", place.code + "/repos/clone_guard.py", "untrust", "github.com", "alguien",
+  ])
+  same(place.words(for: .setAgent("claude", true)), [
+    python, "-I", "-B", place.code + "/repos/clone_guard.py", "agent-enable", "claude",
+  ])
+  same(place.words(for: .setAgent("claude", false)), [
+    python, "-I", "-B", place.code + "/repos/clone_guard.py", "agent-disable", "claude",
   ])
   same(problem(.prepareSandbox, Outcome(code: 1, output: "", error: "x")), "No se pudo preparar la imagen del sandbox. Comprueba que Apple container funcione.")
   same(problem(.analyzeRepo("github.com/a/b", false), Outcome(code: 3, output: "", error: "No hay un motor.")), "No hay un motor.")

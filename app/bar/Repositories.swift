@@ -38,6 +38,14 @@ struct SandboxEngineStatus: Equatable {
   var imageReady: Bool
 }
 
+struct AgentStatus: Equatable {
+  var id: String
+  var name: String
+  var installed: Bool
+  var enabled: Bool
+  var needsApproval: Bool
+}
+
 /// Lo que se sabe del sandbox. Sin motor, `engine` es nil y las opciones quedan apagadas.
 struct SandboxState: Equatable {
   var engines: [SandboxEngineStatus]
@@ -45,11 +53,12 @@ struct SandboxState: Equatable {
   var imageReady: Bool
   var clonePrompt: Bool
   var owners: [String]
+  var agents: [AgentStatus]
 
   init(engines: [SandboxEngineStatus] = [], chosen: SandboxEngine? = nil, imageReady: Bool = false,
-       clonePrompt: Bool = false, owners: [String] = []) {
-    (self.engines, self.chosen, self.imageReady, self.clonePrompt, self.owners) =
-      (engines, chosen, imageReady, clonePrompt, owners)
+       clonePrompt: Bool = false, owners: [String] = [], agents: [AgentStatus] = []) {
+    (self.engines, self.chosen, self.imageReady, self.clonePrompt, self.owners, self.agents) =
+      (engines, chosen, imageReady, clonePrompt, owners, agents)
   }
 
   var engine: SandboxEngine? { chosen }
@@ -81,11 +90,19 @@ func parseSandboxState(_ data: Data) -> SandboxState? {
   let clonePrompt = root["clonePrompt"] as? Bool == true
   let owners = (root["owners"] as? [String] ?? []).prefix(1000)
     .map { cleanRepoText($0, limit: 300).lowercased() }.filter { !$0.isEmpty }
+  var agents: [AgentStatus] = []
+  for raw in (root["agents"] as? [[String: Any]] ?? []).prefix(20) {
+    guard let id = raw["id"] as? String, !id.isEmpty else { continue }
+    agents.append(AgentStatus(
+      id: oneLine(visible(id), 40), name: cleanRepoText(raw["name"], limit: 80), installed: raw["installed"] as? Bool == true,
+      enabled: raw["enabled"] as? Bool == true, needsApproval: raw["needsApproval"] as? Bool == true))
+  }
   guard chosen == nil || engines.contains(where: { $0.engine == chosen && $0.usable }) else {
-    return SandboxState(engines: engines, chosen: nil, imageReady: false, clonePrompt: clonePrompt, owners: owners)
+    return SandboxState(engines: engines, chosen: nil, imageReady: false, clonePrompt: clonePrompt, owners: owners,
+                        agents: agents)
   }
   return SandboxState(engines: engines, chosen: chosen, imageReady: root["imageReady"] as? Bool == true && chosen != nil,
-                      clonePrompt: clonePrompt, owners: owners)
+                      clonePrompt: clonePrompt, owners: owners, agents: agents)
 }
 
 /// La conclusión de un análisis, como `findings.py` la calcula: «no», «review» o «nothing».

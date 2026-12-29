@@ -74,9 +74,9 @@ def run_git(args, cwd=None, timeout=600):
 
 
 def main(argv):
-    if len(argv) != 4:
+    if len(argv) not in (4, 5):
         return fail("Faltan datos para clonar el repositorio.")
-    address, branch, commit, parent = argv
+    address, branch, commit, parent = argv[:4]
     if not ADDRESS.fullmatch(address) or address.startswith("-"):
         return fail("La dirección del repositorio no sirve para clonarlo.")
     if not valid_branch(branch):
@@ -85,7 +85,14 @@ def main(argv):
         return fail("La versión analizada no sirve para clonarla. Analiza el repositorio otra vez.")
     if not os.path.isabs(parent) or not os.path.isdir(parent):
         return fail("La carpeta elegida no existe.")
-    target = os.path.join(parent, repo_name(address))
+    if len(argv) == 5:
+        target = argv[4]
+        if not os.path.isabs(target) or os.path.dirname(target) != parent.rstrip("/"):
+            return fail("La carpeta elegida no sirve para clonar el repositorio.")
+        if os.path.basename(target) in ("", ".", ".."):
+            return fail("La carpeta elegida no sirve para clonar el repositorio.")
+    else:
+        target = os.path.join(parent, repo_name(address))
     if os.path.lexists(target):
         return fail("Ya existe «" + os.path.basename(target) + "» en esa carpeta. Elige otra o quítala primero.")
 

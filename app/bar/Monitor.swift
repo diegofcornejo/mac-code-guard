@@ -117,6 +117,7 @@ final class Monitor: ObservableObject {
   @Published private(set) var sandboxInstalling = false
   @Published private(set) var sandboxInstallProblem: String?
   @Published private(set) var sandboxOffersClonePrompt = false
+  @Published private(set) var agentProblem: String?
   /// Lo que dice «Recomendaciones» de cada navegador, y lo que va en lugar de las filas. Vacío hasta la primera lectura.
   @Published private(set) var browsers: [BrowserState] = []
   @Published private(set) var browsersNote: String?
@@ -311,6 +312,19 @@ final class Monitor: ObservableObject {
   func answerClonePrompt(_ yes: Bool) {
     sandboxOffersClonePrompt = false
     if yes { setClonePrompt(true) }
+  }
+
+  /// Enciende o apaga el aviso previo de un agente, cambiando su configuración.
+  func setAgent(_ id: String, on: Bool) {
+    agentProblem = nil
+    ask(.setAgent(id, on)) { [self] outcome in
+      if outcome.code != 0 {
+        let object = try? JSONSerialization.jsonObject(with: Data(outcome.output.utf8)) as? [String: Any]
+        let message = oneLine(visible((object?["message"] as? String) ?? ""), 500)
+        agentProblem = message.isEmpty ? problem(.setAgent(id, on), outcome) : message
+      }
+      loadSandbox()
+    }
   }
 
   /// Agrega o quita un dueño en los que se confía, con la forma «servidor/dueño».
