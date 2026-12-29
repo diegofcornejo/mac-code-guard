@@ -353,7 +353,7 @@ analyze_repo() {
     print -ru2 -- 'El análisis de repositorios no está en esta instalación. Vuelve a instalar mac-code-guard.'
     return 3
   fi
-  "$PYTHON" -I -B "$program" "$@"
+  MACGUARD_SAVE_REPORT=1 "$PYTHON" -I -B "$program" "$@"
 }
 
 # change_list add|remove domain|file VALOR: la persona confirma y own-list.zsh lo hace como root, después de

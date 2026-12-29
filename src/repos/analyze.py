@@ -114,9 +114,11 @@ def _main(argv: Sequence[str], services: Services) -> int:
         return EXIT_CANCELLED
     conclusion = conclude(report.found, effective_missing(report))
     text = report_text(report, False if as_json else _colors())
-    if as_json:
+    save = as_json or os.environ.get("MACGUARD_SAVE_REPORT") == "1"
+    if save:
         payload = _report_json(report, conclusion, text)
         _save_history(payload)
+    if as_json:
         sys.stdout.write(json.dumps(payload, ensure_ascii=False) + "\n")
     else:
         sys.stdout.write(text + "\n")

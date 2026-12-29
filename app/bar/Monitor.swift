@@ -277,6 +277,11 @@ final class Monitor: ObservableObject {
     }
   }
 
+  /// Enciende o apaga la pregunta antes de cada «git clone» en la Terminal.
+  func setClonePrompt(_ on: Bool) {
+    ask(.setClonePrompt(on)) { [self] _ in loadSandbox() }
+  }
+
   /// Quita un informe del historial de «Repositorios».
   func removeReport(_ id: String, then: @escaping (Outcome) -> Void) {
     ask(.removeReport(id)) { outcome in then(outcome) }

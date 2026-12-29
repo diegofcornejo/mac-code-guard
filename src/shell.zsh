@@ -17,3 +17,7 @@ function {
 if [[ -r $MAC_CODE_GUARD/npm-guard/npm-guard.zsh ]]; then
   source "$MAC_CODE_GUARD/npm-guard/npm-guard.zsh"
 fi
+
+if [[ -r $MAC_CODE_GUARD/clone-guard.zsh ]]; then
+  source "$MAC_CODE_GUARD/clone-guard.zsh"
+fi

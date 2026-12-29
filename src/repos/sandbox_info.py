@@ -14,6 +14,7 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path[:0] = [HERE]
 
 import apple_container  # noqa: E402
+import clone_guard  # noqa: E402
 
 ORDER = ("appleContainer", "colima", "podman", "dockerSandboxes", "dockerDesktop", "orbStack")
 
@@ -44,7 +45,7 @@ def state():
                for name in ORDER}
     if os.environ.get("MACGUARD_TEST_ROOT"):
         return {"v": 1, "engines": [engines[name] for name in ORDER], "chosen": "",
-                "imageReady": False}
+                "imageReady": False, "clonePrompt": False}
     apple = _apple()
     engines["appleContainer"].update(apple)
     engines["colima"].update({"installed": bool(_find(["colima"])), "usable": False})
@@ -57,7 +58,8 @@ def state():
     if apple["usable"]:
         chosen = "appleContainer"
     return {"v": 1, "engines": [engines[name] for name in ORDER], "chosen": chosen,
-            "imageReady": bool(apple["usable"] and apple["imageReady"])}
+            "imageReady": bool(apple["usable"] and apple["imageReady"]),
+            "clonePrompt": bool(clone_guard.enabled())}
 
 
 def prepare():

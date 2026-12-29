@@ -197,14 +197,14 @@ struct SettingsView: View {
 
 
   private var cloneRow: some View {
-    Toggle(isOn: .constant(false)) {
+    Toggle(isOn: Binding(get: { monitor.sandbox.clonePrompt }, set: { monitor.setClonePrompt($0) })) {
       RowText(
         name: "Preguntar antes de cada «git clone»",
         detail: monitor.sandbox.engine == nil
           ? "Necesita un sandbox: se prepara en «Repositorios»."
-          : "Todavía no se instala la pregunta al clonar en esta versión.")
+          : "En tu Terminal: puedes analizarlo antes en el sandbox, clonarlo, confiar siempre en su dueño o cancelar.")
     }
-    .disabled(true)
+    .disabled(monitor.sandbox.engine == nil)
     .accessibilityLabel("Preguntar antes de cada git clone")
   }
 

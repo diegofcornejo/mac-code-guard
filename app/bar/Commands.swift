@@ -82,6 +82,7 @@ enum Order: Equatable {
   case analyzeRepo(String, Bool)  // la dirección y si instala también las dependencias, dentro del sandbox
   case cloneRepo(address: String, branch: String, commit: String, parent: String)
   case removeReport(String)
+  case setClonePrompt(Bool)
 
   /// Lo que se dice si no se pudo.
   var failure: String {
@@ -102,6 +103,7 @@ enum Order: Equatable {
     case .analyzeRepo: return "No se pudo analizar el repositorio"
     case .cloneRepo: return "No se pudo clonar el repositorio"
     case .removeReport: return "No se pudo quitar el análisis"
+    case .setClonePrompt: return "No se pudo cambiar la pregunta al clonar"
     }
   }
 }
@@ -134,6 +136,8 @@ extension Place {
       return [python, "-I", "-B", code + "/repos/clone_repo.py", address, branch, commit, parent]
     case .removeReport(let id):
       return [python, "-I", "-B", code + "/repos/repo_history.py", "remove", id]
+    case .setClonePrompt(let on):
+      return [python, "-I", "-B", code + "/repos/clone_guard.py", on ? "enable" : "disable"]
     }
   }
 }
@@ -263,6 +267,7 @@ func problem(_ order: Order, _ outcome: Outcome) -> String? {
   case (.analyzeRepo, _): return said.isEmpty ? reinstall : said
   case (.cloneRepo, _): return "No se pudo clonar el repositorio."
   case (.removeReport, _): return "No se pudo quitar el análisis."
+  case (.setClonePrompt, _): return "No se pudo cambiar la pregunta al clonar."
   default: return said.isEmpty ? reinstall : said
   }
 }
