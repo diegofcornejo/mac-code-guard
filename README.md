@@ -19,6 +19,7 @@ conocido, llamado «Contagious Interview».
 - Espera unos días antes de instalar una versión recién publicada (los días los eliges tú).
 - Bloquea los dominios de malware conocidos en `/etc/hosts`.
 - Analiza la dirección de un repositorio antes de clonarlo, en una máquina desechable, y te dice si conviene.
+- Antes de un `git clone` de un dueño desconocido, te pregunta si lo analizas en la máquina desechable, lo clonas una vez, confías en ese dueño o cancelas.
 
 **Lo que no hace:**
 
@@ -30,6 +31,22 @@ conocido, llamado «Contagious Interview».
 ![La ventana de mac-code-guard, con el estado de la Mac](docs/images/estado.png)
 
 ![Una alerta de mac-code-guard, con el ícono en rojo](docs/images/alerta.png)
+
+![La pregunta antes de clonar en acción: se activa en Ajustes › Sandbox, el análisis recomienda no clonar y se apaga desde la Terminal](docs/images/clone-guard.gif)
+
+### Antes de clonar
+
+Con la pregunta antes de clonar activa, un `git clone` o un `gh repo clone` de un dueño desconocido te dice primero de quién es y te deja analizarlo en la máquina desechable. El análisis revisa el repositorio antes de que bajes nada y, al terminar, te pregunta si lo clonas igual.
+
+Se activa o se apaga en «Ajustes › Sandbox», o desde la Terminal:
+
+```zsh
+mac-code-guard clone-guard enable
+mac-code-guard clone-guard disable
+mac-code-guard clone-guard status
+```
+
+Todos los comandos están en [Cómo funciona](docs/como-funciona.md#los-comandos).
 
 ## Instalar
 
@@ -127,6 +144,7 @@ developers: someone poses as a recruiter and asks you to clone a repository or i
 - Waits a few days before installing a newly published version (you choose how many).
 - Blocks known malware domains in `/etc/hosts`.
 - Analyzes a repository address before cloning it, in a disposable machine, and tells you whether to clone it.
+- Before a `git clone` from an unknown owner, asks whether to analyze it in the disposable machine, clone it once, trust that owner, or cancel.
 
 **What it doesn't do:**
 
@@ -138,6 +156,22 @@ developers: someone poses as a recruiter and asks you to clone a repository or i
 ![The mac-code-guard window, with the Mac's status](docs/images/estado.png)
 
 ![A mac-code-guard alert, with the red icon](docs/images/alerta.png)
+
+![The pre-clone prompt in action: enabled in Settings › Sandbox, the analysis recommends not cloning, and it is turned off from the Terminal](docs/images/clone-guard.gif)
+
+### Before cloning
+
+With the pre-clone prompt on, a `git clone` or `gh repo clone` from an unknown owner first tells you who it is and offers to analyze it in the disposable machine. The analysis checks the repository before anything is downloaded and, when it finishes, asks whether to clone it anyway.
+
+Turn it on or off in "Settings › Sandbox", or from the Terminal:
+
+```zsh
+mac-code-guard clone-guard enable
+mac-code-guard clone-guard disable
+mac-code-guard clone-guard status
+```
+
+All commands are in [How it works](docs/como-funciona.md#los-comandos).
 
 ### Install
 
