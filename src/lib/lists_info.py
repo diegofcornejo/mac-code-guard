@@ -9,7 +9,9 @@ instalado: solo se lee. Lo que no se entiende se deja de lado, y nunca rompe la 
 
 `search` busca un dominio en las listas que valen en esta Mac, sin red: en cuáles está, si coincide exacto o lo cubre
 una entrada o una terminación, y qué servidor RDAP le toca. La consulta se lee como la lee domains.py: en minúsculas, sin
-espacios ni camino, y con «xn--» donde hay otras letras.
+espacios ni camino, y con «xn--» donde hay otras letras. Las excepciones de suffixes.txt y shared_hosting.txt, como
+«!www.ck», dicen que ese nombre no es una terminación pública: nunca se devuelven como si cubrieran, y lo que cubre la
+consulta es la terminación que queda, la misma que da domains._suffix.
 
 Uso: lists_info.py info [--root ROOT] [--data DATA]    imprime un objeto JSON
      lists_info.py search CONSULTA [--root ROOT]      imprime un objeto JSON
@@ -291,12 +293,16 @@ def _covers(entries: List[str], name: str) -> Optional[str]:
 
 
 def _rule(rules: List[str], name: str) -> Optional[str]:
-    """La regla de terminaciones o de alojamientos que cubre la consulta, buscada como en domains._suffix."""
+    """La terminación o el alojamiento que cubre la consulta, buscada como en domains._suffix.
+
+    Una excepción como «!www.ck» dice que ese nombre no es una terminación pública, así que no se devuelve como si lo
+    cubriera: lo que cubre la consulta es la terminación que queda debajo, «ck», igual que devuelve domains._suffix.
+    """
     labels = name.split(".")
     for size in range(min(len(labels), domains.MAX_SUFFIX), 0, -1):
         end = ".".join(labels[-size:])
-        if f"!{end}" in rules:  # la excepción de un comodín
-            return f"!{end}"
+        if f"!{end}" in rules:  # la excepción de un comodín: ese nombre no es una terminación pública
+            return ".".join(labels[-(size - 1):]) if size > 1 else None
         if end in rules:
             return end
         rest = end.partition(".")[2]

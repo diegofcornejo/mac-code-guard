@@ -127,21 +127,30 @@ private func clonePromptLook(_ sandbox: SandboxState?, _ hasSignal: Bool) -> (Pr
   return (.good, "✓ Activa", detail)
 }
 
+/// Lo que dura una búsqueda de listas nuevas antes de que su ✓ deje de valer: son cada 6 horas, y como en
+/// `Update.isNewest`, una de hace dos días no demuestra nada de ahora.
+private let listsRecent = 48 * 3600.0  // segundos
+
 /// La fila de las listas de dominios: se mira lo que dijo la última búsqueda de listas nuevas, que hace el mismo agente
-/// de cada 6 horas. Sin una búsqueda reciente no hay ✓, y una hora futura no demuestra nada.
+/// de cada 6 horas. Sin una búsqueda buena y reciente no hay ✓: si falló dice por qué, y una hora futura no demuestra
+/// nada.
 private func listsLook(_ lists: ListsCheck?, _ hasSignal: Bool, now: Date) -> (Protection, String, String) {
   guard hasSignal else { return (.unknown, "No se sabe", "La vigilancia no está dando datos.") }
-  // Una lista de nombres como los que se ven en «Protecciones › Listas»: «known.txt».
+  // Los nombres como se ven en «Protecciones › Listas»: «known.txt».
   func names(_ found: [String]) -> String {
     joined(Array(found.prefix(2)) + (found.count > 2 ? ["\(found.count - 2) más"] : []))
   }
-  guard let lists, let checked = lists.checked, checked <= now else {
-    let reason = lists?.error ?? ""
-    return (
-      .unknown, "No se sabe",
-      reason.isEmpty ? "Todavía no se buscaron listas nuevas."
-        : "No se pudo buscar si hay listas nuevas: «\(oneLine(reason, 200))»."
-    )
+  let unknown = "No se sabe"
+  guard let lists else { return (.unknown, unknown, "Todavía no se buscaron listas nuevas.") }
+  // La última búsqueda falló: lo que se sabía de la anterior puede ser viejo, y lo dice.
+  if let error = lists.error {
+    return (.unknown, unknown, "No se pudo buscar si hay listas nuevas: «\(oneLine(error, 200))».")
+  }
+  guard let checked = lists.checked, checked <= now else {
+    return (.unknown, unknown, "Todavía no se buscaron listas nuevas.")
+  }
+  guard (0..<listsRecent).contains(now.timeIntervalSince(checked)) else {
+    return (.unknown, unknown, "La última búsqueda fue \(ago(checked, now: now)). Si sigue así, mira el registro.")
   }
   let when = "La última búsqueda fue \(ago(checked, now: now))."
   guard !lists.available.isEmpty else {

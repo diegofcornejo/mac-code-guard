@@ -12,6 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "src/lib"), str(ROOT / "src/npm-guard"), str(ROOT / "src/repos")]
 
+import domains  # noqa: E402
 import lists_info  # noqa: E402
 import lists_store  # noqa: E402
 from lists_store import LISTS  # noqa: E402
@@ -238,7 +239,30 @@ class SearchTest(ListsCase):
             "list": "suffixes.txt", "entry": "org.uk", "kind": "exact", "rdap": found["suffixes.txt"]["rdap"],
         })
         self.assertEqual(self.lists(self.search("a.ck"))["suffixes.txt"]["entry"], "*.ck")
-        self.assertEqual(self.lists(self.search("www.ck"))["suffixes.txt"]["entry"], "!www.ck")
+
+    def test_an_exception_says_which_suffix_covers_the_domain(self):
+        # «!www.ck» dice que www.ck no es una terminación pública: lo que lo cubre es «ck», como en domains._suffix.
+        for query, entry in (("www.ck", "ck"), ("foo.www.ck", "ck"), ("city.kawasaki.jp", "kawasaki.jp"),
+                             ("city.kobe.jp", "kobe.jp")):
+            with self.subTest(query=query):
+                found = self.lists(self.search(query))["suffixes.txt"]
+                self.assertEqual([found["entry"], found["kind"]], [entry, "covered"])
+                self.assertEqual(found["entry"].startswith("!"), False, "una excepción no cubre nada")
+
+    def test_the_suffix_search_agrees_with_domains(self):
+        rules = frozenset(raw_of("suffixes.txt").decode("utf-8").split("\n"))
+        for query in ("www.ck", "foo.www.ck", "a.ck", "ck", "city.kawasaki.jp", "otra.city.kawasaki.jp",
+                      "city.kobe.jp", "algo.org.uk", "org.uk", "ejemplo.com", "com", "a.b.c.d.e.f.g.h.i.j.k.co",
+                      "foo.ck", "x.city.yokohama.jp", "ejemplo.zzz"):
+            with self.subTest(query=query):
+                size = domains._suffix(query, rules)
+                found = self.lists(self.search(query)).get("suffixes.txt")
+                if not size:
+                    self.assertIsNone(found, "domains no lo cubre y tampoco se dice")
+                    continue
+                self.assertIsNotNone(found, "domains lo cubre con \(size) partes")
+                # Una regla comodín como «*.ck» tiene una parte más que la terminación que cubre.
+                self.assertEqual(len(found["entry"].split(".")), size)
 
     def test_search_finds_the_rdap_server_of_the_ending(self):
         found = self.lists(self.search("ejemplo.com"))

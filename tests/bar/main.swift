@@ -4712,16 +4712,30 @@ func testListsRow() {
   same(last(one)?.shown.word, "Hay listas nuevas")
   let many = ListsCheck(checked: now.addingTimeInterval(-7200), available: listNames, error: nil)
   same(row(many), ["Listas de dominios", "Hay listas nuevas", "Cambian known.txt, pass_through.txt y 3 más. \(when)"])
-  let old = ListsCheck(checked: now.addingTimeInterval(-3 * 86400), available: [], error: nil)
-  same(row(old).last, "La última búsqueda fue hace 3 días. No hay listas nuevas.")
+  // Casi dos días todavía sirve; dos días o más ya no se sabe.
+  let day = 86400.0
+  same(row(ListsCheck(checked: now.addingTimeInterval(-(2 * day - 1)), available: [], error: nil)).last,
+       "La última búsqueda fue hace 1 día. No hay listas nuevas.")
+  let old = ["Listas de dominios", "No se sabe",
+             "La última búsqueda fue hace 2 días. Si sigue así, mira el registro."]
+  same(row(ListsCheck(checked: now.addingTimeInterval(-2 * day), available: [], error: nil)), old)
+  same(row(ListsCheck(checked: now.addingTimeInterval(-3 * day), available: ["known.txt"], error: nil)),
+       ["Listas de dominios", "No se sabe",
+        "La última búsqueda fue hace 3 días. Si sigue así, mira el registro."],
+       "una búsqueda vieja tampoco dice que hay listas nuevas")
+  same(last(ListsCheck(checked: now.addingTimeInterval(-3 * day), available: [], error: nil))?.state, .unknown)
 
   // Sin una búsqueda, o si falló, no se sabe.
   same(row(nil), ["Listas de dominios", "No se sabe", "Todavía no se buscaron listas nuevas."])
   same(row(ListsCheck()), ["Listas de dominios", "No se sabe", "Todavía no se buscaron listas nuevas."])
-  let failed = ListsCheck(checked: nil, available: [], error: "No se pudo leer el manifiesto de listas del repositorio.")
-  same(row(failed), ["Listas de dominios", "No se sabe",
-                     "No se pudo buscar si hay listas nuevas: «No se pudo leer el manifiesto de listas del repositorio.»."])
-  same(last(failed)?.state, .unknown)
+  let reason = "No se pudo leer el manifiesto de listas del repositorio."
+  let failed = ["Listas de dominios", "No se sabe", "No se pudo buscar si hay listas nuevas: «\(reason)»."]
+  same(row(ListsCheck(checked: nil, available: [], error: reason)), failed)
+  same(last(ListsCheck(checked: nil, available: [], error: reason))?.state, .unknown)
+  // La búsqueda de las 10 salió bien y la de las 16 falló: lo que se sabía de las 10 no tapa el fallo.
+  same(row(ListsCheck(checked: now.addingTimeInterval(-7200), available: [], error: reason)), failed)
+  same(row(ListsCheck(checked: now.addingTimeInterval(-7200), available: ["known.txt"], error: reason)), failed)
+  same(last(ListsCheck(checked: now.addingTimeInterval(-7200), available: [], error: reason))?.state, .unknown)
   // Una hora futura no demuestra nada: el reloj pudo cambiar.
   let ahead = ListsCheck(checked: now.addingTimeInterval(600), available: ["known.txt"], error: nil)
   same(row(ahead), ["Listas de dominios", "No se sabe", "Todavía no se buscaron listas nuevas."])
