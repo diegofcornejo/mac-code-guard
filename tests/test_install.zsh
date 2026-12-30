@@ -525,6 +525,16 @@ test_wrong_use() {
   unchanged "$before"
 }
 
+test_setup_user_runs_from_the_installed_place() {
+  installed
+  CODE=0
+  OUT=$(cd "$T" && env -i HOME="$T/home" PATH="$T/bin:/usr/bin:/bin" SHELL=/bin/zsh MACGUARD_TEST_ROOT="$T" \
+    /bin/zsh -f "$INSTALLED/install/setup-user.zsh" 2>&1) || CODE=$?
+  exits 0
+  says '  Terminal: listo.'
+  [[ $OUT != *'no such file or directory'* ]]
+}
+
 test_hosts_that_cannot_be_written() {
   mac
   stage

@@ -1,5 +1,14 @@
 # Registro de cambios
 
+## 1.5.1 — 2026-12-30
+
+### Qué cambia para ti
+
+Corrige la instalación desde la ventana: después de instalar la 1.5.0, la app no terminaba de poner las protecciones y mostraba un error con «src/npm-guard/npm-guard.zsh». Ahora la actualización termina bien.
+
+### Detalles técnicos
+
+- install/setup-user.zsh busca npm-guard y wait_days.py en src/ cuando corre desde el repositorio, y en la raíz cuando corre instalado.
 ## 1.5.0 — 2026-12-29
 
 ### Qué cambia para ti

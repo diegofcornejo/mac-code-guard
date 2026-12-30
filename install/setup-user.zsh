@@ -14,6 +14,8 @@
 # una. Sale con 0 si todas quedaron, 1 si alguna no y 2 si una opción está mal escrita.
 
 REPO=${0:A:h:h}
+CODE=$REPO
+[[ -d $CODE/src ]] && CODE=$CODE/src  # en el repositorio está en src/; instalado, arriba
 PYTHON=/Library/Developer/CommandLineTools/usr/bin/python3
 WAIT_DAYS="${MACGUARD_TEST_ROOT:+$MACGUARD_TEST_ROOT/root}/Library/Application Support/MacCodeGuard/etc/wait-days"
 VERSION_SECONDS=5  # cuánto se espera a que un programa diga su versión
@@ -110,7 +112,7 @@ setopt extended_glob
 (( EUID == 0 )) && stop 1 'Corre esto sin sudo, con tu usuario: cambia los archivos de tu carpeta.'
 [[ ${HOME-} == /* && -d $HOME ]] || stop 2 'No se sabe cuál es tu carpeta: falta HOME.'
 [[ -x $PYTHON ]] || stop 1 'Faltan las herramientas de Apple. Instálalas con: xcode-select --install'
-source "$REPO/src/npm-guard/npm-guard.zsh" || exit  # sabe qué versiones sirven
+source "$CODE/npm-guard/npm-guard.zsh" || exit  # sabe qué versiones sirven
 
 config=()
 while (( $# )); do
@@ -127,7 +129,7 @@ done
 typeset -A FAILED VERSIONS
 result=0
 (( ! $#config )) || user_config config --home "$HOME" "${config[@]}" || result=1
-days=$("$PYTHON" -I -B "$REPO/src/lib/wait_days.py" "$WAIT_DAYS" show 2>/dev/null) || {
+days=$("$PYTHON" -I -B "$CODE/lib/wait_days.py" "$WAIT_DAYS" show 2>/dev/null) || {
   print -r -- "No se pudieron leer los días de espera que elegiste${days:+: $days}. Se usan 7. Elígelos otra vez en «Ajustes»."
   days=7
 }
