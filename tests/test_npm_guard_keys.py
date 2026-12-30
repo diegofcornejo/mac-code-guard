@@ -411,15 +411,18 @@ class KeysTest(unittest.TestCase):
 
     def test_orders_of_the_person(self):
         """Lo que lee npm-guard en `permitir` y en `estado` no se detiene con Ctrl-Z."""
-        for line, wanted in (("mcg npm-guard permitir a", "corre npm config set allow-scripts=a --location=user"),
-                             ("mcg npm-guard estado", "corre npm --version")):
+        def wrote_npmrc(test):
+            test.assertEqual((test.home / ".npmrc").read_text("utf-8"), "allow-scripts=a\n")
+
+        for line, ended in (("mcg npm-guard permitir a", wrote_npmrc),
+                            ("mcg npm-guard estado", lambda test: test.assertIn("corre npm --version", test.notes()))):
             with self.subTest(line=line):
                 terminal = self.open()
                 self.order(terminal, line, "lee")
                 self.press(terminal, CTRL_Z)
                 self.write("sigue", "")
                 self.assert_free(terminal)
-                self.assertIn(wanted, self.notes())
+                ended(self)
 
     def assert_not_read(self, line):
         """La Terminal no deja leer la respuesta. Es un «no», y se dice."""
