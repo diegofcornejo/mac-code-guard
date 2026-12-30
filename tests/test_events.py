@@ -899,9 +899,12 @@ class BrowserWatchOffTest(EventsCase):
         self.reconcile([blocked], sections=WHOLE, blocked="2", full=True)
         self.assertIn(key, self.open_json())
         self.assertEqual(self.status()["state"], "change")
-        self.reconcile([], sections=WHOLE, full=True, browser_watch="off")
+        before = self.log()
+        self.reconcile([], sections=WHOLE, blocked="2", full=True, browser_watch="off")
         self.assertNotIn(key, self.open_json())
         self.assertEqual(self.status()["state"], "ok")
+        self.assertEqual(self.log(), before)  # sin un «Ya no está» falso
+        self.assertEqual([event for event in self.logged(key) if event["state"] == "resolved"], [])
         self.reconcile([blocked], sections=WHOLE, full=True, browser_watch="off")
         self.assertNotIn(key, self.open_json())
         self.assertEqual(self.status()["state"], "ok")

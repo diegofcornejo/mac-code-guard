@@ -840,8 +840,10 @@ def reconcile(folder: Folder, *args: str) -> None:
             found[LOST_KEY] = PENDING_LOST
         if not browsers_watched:
             # El aviso de permiso de un navegador deja de contar al apagar la vigilancia. Lo encontrado sigue abierto.
+            browser_blocked = key_of(2, "blocked", BROWSER_FLAGS)
             for key in [key for key, entry in entries.items()
-                        if entry["code"] == "blocked" and from_browsers(entry["section"], entry["code"])]:
+                        if entry["code"] == "blocked"
+                        and (entry["section"] in BROWSER_SECTIONS or key == browser_blocked)]:
                 del entries[key]
         reviewed = load_reviewed(folder)
         found = leave_known_out(found, entries, reviewed, folder.read_log)
