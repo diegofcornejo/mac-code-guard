@@ -4765,6 +4765,17 @@ func testListsOrders() {
   same(place.words(for: .listsApply("/tmp/una carpeta")),
        ["/bin/zsh", "-f", place.code + "/apply-lists.zsh", "/tmp/una carpeta"])
 
+  // Primero se pide el permiso a macOS, sin hacer nada; después se aplica, mientras la Mac lo recuerda unos minutos.
+  let authorize = adminScript(.authorize, [])!
+  same(authorize.utf8.allSatisfy { $0 < 128 }, true, authorize)
+  same(
+    authorize,
+    #"do shell script "/usr/bin/true 2>&1; printf '\\n%s' $?" with administrator privileges without altering line endings"#)
+  same(changeResult(ScriptAnswer(text: "\n0"), .authorize), .done)
+  same(changeResult(ScriptAnswer(errorNumber: -128), .authorize), .cancelled)
+  same(changeResult(ScriptAnswer(text: "\n1"), .authorize),
+       .failed("No se pidió el permiso de administrador. Vuelve a intentarlo."))
+
   // El cuadro de contraseña corre el de la carpeta instalada, con la carpeta que preparó list_update.py.
   let script = adminScript(.lists(stage: "/tmp/una carpeta/stage"), [])!
   same(script.utf8.allSatisfy { $0 < 128 }, true, script)
@@ -4946,15 +4957,25 @@ func testListsView() {
   same(rows.map(\.date), ["Contenido del 29 dic", "Contenido del 29 dic", "No se sabe"])
   same(rows.map(\.source), ["Reportes de OSV", "Public Suffix List", nil])
   same(rows.map(\.isNew), [false, true, false])
+  same(rows.map(\.isReadable), [true, true, false])
   same(rows.map(\.canUpdate), [true, true, true])
   same(listsRows(info, isUpdating: true, now: local(29, 12)).allSatisfy { !$0.canUpdate }, true,
        "mientras se actualiza no se puede pedir otra vez")
   same(listsRows(nil, isUpdating: false, now: local(29, 12)), [])
   same(listRowDetail(rows[1]), "1 entrada · Contenido del 29 dic · Sale de Public Suffix List")
-  same(listRowDetail(rows[2]), "No se sabe · No se sabe")
-  same(missingLists(info), ["pass_through.txt", "shared_hosting.txt"])
+  same(listRowDetail(rows[2]), "No se pudo leer la lista", "no se ve como si no tuviera entradas")
+  same(unreadableLists(info), ["pass_through.txt", "shared_hosting.txt", "rdap.txt"])
+  same(unreadableListsText(["rdap.txt"]), "No se pudo leer: rdap.txt.")
+  same(unreadableListsText(["known.txt", "rdap.txt"]), "No se pudieron leer: known.txt y rdap.txt.")
   let all = ListsInfo(updated: nil, checked: nil, available: [], lists: five, allowed: [], allowedError: nil)
-  same(missingLists(all), [])
+  same(unreadableLists(all), [])
+  // lists_info.py siempre manda las cinco: una que llega sin cantidad es ilegible, no vacía.
+  let broken = ListsInfo(updated: nil, checked: nil, available: [], lists: five.map {
+    $0.name == "suffixes.txt"
+      ? list("suffixes.txt", "Terminaciones públicas", count: nil, date: nil, source: "Public Suffix List") : $0
+  }, allowed: [], allowedError: nil)
+  same(unreadableLists(broken), ["suffixes.txt"])
+  same(listRowDetail(listsRows(broken, isUpdating: false, now: local(29, 12))[2]), "No se pudo leer la lista")
   same(listDateText(parseDay("2025-12-29"), now: local(29, 12)), "Contenido del 29 dic 2025",
        "otro año lleva el año, como las demás fechas")
 
@@ -5050,7 +5071,12 @@ func testListsFlow() {
   let actions = ListsActions(
     monitor, now: { local(29, 12) },
     prepare: { name, then in prepared.append(name); then(answerPrepare(name)) },
-    apply: { stage, saving, then in applied.append(stage); saving(); then(.done) },
+    apply: { stage, phase, then in
+      applied.append(stage)
+      phase(.asking)
+      phase(.applying)
+      then(.done)
+    },
     reload: { then in reloads += 1; then() },
     search: { query, then in then(ListsSearch(query: query, matches: [])) },
     changeAllowed: { _, _, then in then(nil) })
@@ -5078,13 +5104,13 @@ func testListsFlow() {
   // El avance: preparar, pedir permiso, aplicar, y el resumen al terminar.
   var held: ((UpdateStep) -> Void)?
   var heldApply: ((ChangeResult) -> Void)?
-  var saving: (() -> Void)?
+  var applyPhase: ((ListsApplyPhase) -> Void)?
   let live = ListsActions(
     monitor, now: { local(29, 12) },
     prepare: { name, then in prepared.append(name); held = then },
-    apply: { stage, savingNow, then in
+    apply: { stage, phase, then in
       applied.append(stage)
-      saving = savingNow
+      applyPhase = phase
       heldApply = then
     },
     reload: { then in then() },
@@ -5097,8 +5123,10 @@ func testListsFlow() {
   same(live.isUpdating, true)
   same(live.progress, "Pidiendo permiso…")
   same(applied.last, "/tmp/listas")
-  saving?()
-  same(live.progress, "Aplicando listas…")
+  applyPhase?(.asking)
+  same(live.progress, "Pidiendo permiso…", "mientras macOS pide la contraseña")
+  applyPhase?(.applying)
+  same(live.progress, "Aplicando listas…", "mientras se aplican las listas")
   heldApply?(.done)
   same(live.isUpdating, false)
   same(live.progress, nil)

@@ -466,16 +466,25 @@ final class Monitor: ObservableObject {
     }
   }
 
-  /// Aplica, con la contraseña de macOS, la carpeta que preparó `prepareLists`. Si la persona cancela, no cambia nada.
-  /// Al terminar lee las listas otra vez. `saving` corre después de guardar lo nuevo y antes de releer.
+  /// Aplica, con la contraseña de macOS, la carpeta que preparó `prepareLists`. Primero pide el permiso a macOS (`asking`)
+  /// y después aplica de verdad (`applying`), mientras la Mac recuerda el permiso unos minutos. Si la persona cancela, no
+  /// cambia nada. Al terminar lee las listas otra vez.
   func applyLists(
-    _ stage: String, saving: @escaping () -> Void = {}, then: @escaping (ChangeResult) -> Void = { _ in }
+    _ stage: String, phase: @escaping (ListsApplyPhase) -> Void = { _ in },
+    then: @escaping (ChangeResult) -> Void = { _ in }
   ) {
     listsApplying = true
-    change(.lists(stage: stage), []) { [self] result in
-      listsApplying = false
-      if result == .done { saving() }
-      loadLists { then(result) }
+    phase(.asking)
+    change(.authorize, []) { [self] answer in
+      guard answer == .done else {
+        listsApplying = false
+        return then(answer)
+      }
+      phase(.applying)
+      change(.lists(stage: stage), []) { [self] result in
+        listsApplying = false
+        loadLists { then(result) }
+      }
     }
   }
 

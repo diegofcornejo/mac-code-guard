@@ -334,7 +334,7 @@ func problem(_ order: Order, _ outcome: Outcome) -> String? {
 
 /// Lo que la app corre con la contraseña de la persona. Los dos salen con 1 o 3 si no cambiaron nada, y dicen por qué.
 enum AdminProgram {
-  case ownList, waitDays
+  case ownList, waitDays, authorize
   case update(stage: String)
   case lists(stage: String)
 
@@ -343,6 +343,8 @@ enum AdminProgram {
     switch self {
     case .ownList: return "/bin/zsh -f '/Library/Application Support/MacCodeGuard/own-list.zsh'"
     case .waitDays: return "/bin/zsh -f '/Library/Application Support/MacCodeGuard/wait-days.zsh'"
+    // Solo pide la contraseña a macOS: mientras la Mac la recuerda unos minutos, el paso que aplica no la vuelve a pedir.
+    case .authorize: return "/usr/bin/true"
     case .update(let stage):
       return "/bin/zsh -f \(shellWord(stage + "/install/install-root.zsh")) \(shellWord(stage))"
     case .lists(let stage):
@@ -355,6 +357,7 @@ enum AdminProgram {
     switch self {
     case .ownList: return "No se pudo cambiar la lista. Vuelve a instalar mac-code-guard."
     case .waitDays: return "No se pudo cambiar la espera. Vuelve a instalar mac-code-guard."
+    case .authorize: return "No se pidió el permiso de administrador. Vuelve a intentarlo."
     case .update: return "No se pudo instalar la versión nueva. Vuelve a intentarlo."
     case .lists: return "No se aplicaron las listas. Vuelve a intentarlo."
     }
@@ -363,7 +366,7 @@ enum AdminProgram {
   /// Si la carpeta que lleva escrito el programa tiene un byte 0: el shell cortaría ahí lo que sigue.
   fileprivate var hasNul: Bool {
     switch self {
-    case .ownList, .waitDays: return false
+    case .ownList, .waitDays, .authorize: return false
     case .update(let stage), .lists(let stage): return stage.utf8.contains(0)
     }
   }

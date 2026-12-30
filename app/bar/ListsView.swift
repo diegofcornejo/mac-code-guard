@@ -10,7 +10,7 @@ struct ListsView: View {
   @ViewBuilder var body: some View {
     if let info = monitor.lists {
       header(info)
-      missing(info)
+      unreadable(info)
       table(info)
       domainSearch(info)
       allowed(info)
@@ -57,11 +57,11 @@ struct ListsView: View {
     }
   }
 
-  @ViewBuilder private func missing(_ info: ListsInfo) -> some View {
-    let names = missingLists(info)
+  @ViewBuilder private func unreadable(_ info: ListsInfo) -> some View {
+    let names = unreadableLists(info)
     if !names.isEmpty {
       SwiftUI.Section {
-        RowText(name: "No se pudieron leer todas las listas", detail: "Faltan \(joined(names)).")
+        RowText(name: "No se pudieron leer todas las listas", detail: unreadableListsText(names))
       }
     }
   }

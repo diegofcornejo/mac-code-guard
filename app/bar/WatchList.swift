@@ -180,6 +180,7 @@ struct ListsRow: Equatable {
   var date: String
   var source: String?  // de dónde sale la lista, si lo dice
   var isNew: Bool  // hay una versión nueva en el repositorio
+  var isReadable: Bool  // false si no se pudo leer la lista: no es lo mismo que una lista vacía
   var canUpdate: Bool  // false mientras se actualiza
 }
 
@@ -213,21 +214,29 @@ func listsRows(_ info: ListsInfo?, isUpdating: Bool, now: Date, calendar: Calend
       name: list.name, label: list.label, detail: list.detail, count: listCountText(list.count),
       date: listDateText(list.date, now: now, calendar: calendar),
       source: list.source.isEmpty ? nil : list.source, isNew: info.available.contains(list.name),
-      canUpdate: !isUpdating)
+      isReadable: list.count != nil, canUpdate: !isUpdating)
   }
 }
 
-/// Lo que va debajo de la descripción de una fila: cantidad, contenido y de dónde sale.
+/// Lo que va debajo de la descripción de una fila: cantidad, contenido y de dónde sale. Una lista que no se pudo leer lo
+/// dice, y no se ve como si no tuviera entradas.
 func listRowDetail(_ row: ListsRow) -> String {
+  guard row.isReadable else { return "No se pudo leer la lista" }
   var parts = [row.count, row.date]
   if let source = row.source, !source.isEmpty { parts.append("Sale de \(source)") }
   return parts.joined(separator: " · ")
 }
 
-/// Las listas que no vinieron cuando se leyó lists_info.py. Vacío si están las cinco.
-func missingLists(_ info: ListsInfo) -> [String] {
-  let found = Set(info.lists.map(\.name))
-  return listNames.filter { !found.contains($0) }
+/// Las listas que no se pudieron leer: las que no vinieron en lo que leyó lists_info.py o las que llegaron sin cantidad
+/// de entradas. Sin `count` no es una lista vacía: es una lista ilegible.
+func unreadableLists(_ info: ListsInfo) -> [String] {
+  let readable = Set(info.lists.filter { $0.count != nil }.map(\.name))
+  return listNames.filter { !readable.contains($0) }
+}
+
+/// «No se pudo leer: known.txt.» o «No se pudieron leer: known.txt y rdap.txt.»
+func unreadableListsText(_ names: [String]) -> String {
+  (names.count == 1 ? "No se pudo leer: " : "No se pudieron leer: ") + joined(names) + "."
 }
 
 /// «La última actualización fue hoy a las 10:15.» o «Todavía no se actualizó.»
@@ -301,6 +310,9 @@ let listsPrepareText = "Preparando listas…"
 let listsAskingText = "Pidiendo permiso…"
 let listsApplyingText = "Aplicando listas…"
 
+/// Las dos partes del paso con la contraseña de macOS: pedirla a macOS y aplicar de verdad.
+enum ListsApplyPhase: Equatable { case asking, applying }
+
 /// Qué sigue después de preparar las listas nuevas: aplicar con la contraseña de macOS, avisar que no hay nada nuevo o
 /// decir por qué no se pudo. Un error nunca pide la contraseña.
 enum ListsNext: Equatable {
@@ -355,7 +367,9 @@ func listsUpdateNote(before: ListsInfo?, after: ListsInfo?, now: Date, calendar:
 /// scripts permitidos. Las dependencias se pueden cambiar para probarla sin red ni contraseña.
 final class ListsActions: ObservableObject {
   typealias Prepare = (_ name: String, _ then: @escaping (UpdateStep) -> Void) -> Void
-  typealias Apply = (_ stage: String, _ saving: @escaping () -> Void, _ then: @escaping (ChangeResult) -> Void) -> Void
+  typealias Apply = (
+    _ stage: String, _ phase: @escaping (ListsApplyPhase) -> Void, _ then: @escaping (ChangeResult) -> Void
+  ) -> Void
   typealias Reload = (_ then: @escaping () -> Void) -> Void
   typealias Search = (_ query: String, _ then: @escaping (ListsSearch?) -> Void) -> Void
   typealias ChangeAllowed = (_ name: String, _ add: Bool, _ then: @escaping (String?) -> Void) -> Void
@@ -390,7 +404,7 @@ final class ListsActions: ObservableObject {
     self.monitor = monitor
     self.clock = now
     self.prepare = prepare ?? { name, then in monitor.prepareLists(name, then: then) }
-    self.apply = apply ?? { stage, saving, then in monitor.applyLists(stage, saving: saving, then: then) }
+    self.apply = apply ?? { stage, phase, then in monitor.applyLists(stage, phase: phase, then: then) }
     self.reload = reload ?? { then in monitor.loadLists(then: then) }
     self.searchFor = search ?? { query, then in monitor.searchLists(query, then: then) }
     self.changeAllowed = changeAllowed ?? { name, add, then in monitor.changeAllowed(name, add: add, then: then) }
@@ -417,7 +431,9 @@ final class ListsActions: ObservableObject {
         reload {}
       case .apply(let stage):
         progress = listsAskingText
-        apply(stage, { [self] in progress = listsApplyingText }) { [self] result in
+        apply(stage, { [self] phase in
+          progress = phase == .asking ? listsAskingText : listsApplyingText
+        }) { [self] result in
           isUpdating = false
           progress = nil
           if let reason = listsApplyProblem(result) {
