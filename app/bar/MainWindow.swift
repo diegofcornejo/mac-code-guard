@@ -116,15 +116,6 @@ final class MainWindow: NSObject, NSWindowDelegate {
   }
   private lazy var updates = UpdateActions(monitor) { [unowned self] title, text, buttons, then in
     ask(title, text, button: buttons.first, other: buttons.last ?? "Cancelar", in: front(choice.section), then: then)
-  } restart: {
-    // El ícono viejo es esta app: el script lo apaga y carga el nuevo. Va en su propia sesión, porque el `bootout`
-    // cierra esta app, y el reinicio sigue aunque ya no esté.
-    DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-      guard testRoot.isEmpty else { return }
-      let place = Place(testRoot: testRoot)
-      _ = spawnDetached(restartBarWords(place), environment: place.environment)
-      NSApp.terminate(nil)
-    }
   }
   private lazy var repositories = RepoActions(monitor)
   private lazy var window = makeWindow()

@@ -1,5 +1,14 @@
 # Registro de cambios
 
+## 1.6.1 — 2026-12-30
+
+### Qué cambia para ti
+
+Corrige el reinicio de la app después de actualizar: ahora lo hace la propia actualización después de verificar la versión nueva, así que el ícono no se queda con la versión anterior aunque la app que actualiza sea una más vieja.
+
+### Detalles técnicos
+
+- update_install.py finish lanza restart-bar.zsh desacoplado tras verify, con 2 segundos de espera; usa bootout y bootstrap. MainWindow ya no reinicia por su cuenta y se quitaron spawnDetached y restartBarWords.
 ## 1.6.0 — 2026-12-30
 
 ### Qué cambia para ti

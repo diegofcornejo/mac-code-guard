@@ -189,13 +189,6 @@ extension Place {
   }
 }
 
-/// Cómo se reinicia el ícono después de actualizar: un script que lo apaga con `bootout`, espera a que termine el
-/// proceso viejo y lo vuelve a cargar con `bootstrap`. No lleva `launchctl kickstart -k`: sobre un programa que cambió,
-/// macOS lo rechaza con «Launch Constraint Violation» y el ícono se queda con el proceso viejo.
-func restartBarWords(_ place: Place) -> [String] {
-  ["/bin/zsh", "-f", place.code + "/restart-bar.zsh"]
-}
-
 /// Deja a la app solo con las variables de `place` y las que macOS usa para sus servicios. Quien la abrió pudo poner
 /// otras, y las hereda hasta el shell que corre own-list.zsh como administrador.
 func cleanEnvironment(_ place: Place) {
@@ -216,14 +209,11 @@ struct Outcome: Equatable {
   var error: String
 }
 
-/// Empieza un programa en la carpeta /, sin entrada y solo con esas variables. nil si no se pudo. Sin `output` o
-/// `error`, lo que escriba se pierde. Con `session`, va en su propia sesión: no queda en el grupo de procesos de la app.
+/// Empieza un programa en la carpeta /, sin entrada y solo con esas variables. nil si no se pudo.
 ///
 /// Process no sirve: cambia la forma de escribir las tildes de los argumentos. Los programas comparan bytes, y no
 /// recibirían el nombre que la persona vio.
-private func spawn(
-  _ words: [String], _ environment: [String: String], output: Pipe?, error: Pipe?, session: Bool = false
-) -> pid_t? {
+private func spawn(_ words: [String], _ environment: [String: String], output: Pipe, error: Pipe) -> pid_t? {
   var files: posix_spawn_file_actions_t?, options: posix_spawnattr_t?
   posix_spawn_file_actions_init(&files)
   posix_spawnattr_init(&options)
@@ -232,10 +222,8 @@ private func spawn(
     posix_spawnattr_destroy(&options)
   }
   posix_spawn_file_actions_addopen(&files, 0, "/dev/null", O_RDONLY, 0)
-  if let output { posix_spawn_file_actions_adddup2(&files, output.fileHandleForWriting.fileDescriptor, 1) }
-  else { posix_spawn_file_actions_addopen(&files, 1, "/dev/null", O_WRONLY, 0) }
-  if let error { posix_spawn_file_actions_adddup2(&files, error.fileHandleForWriting.fileDescriptor, 2) }
-  else { posix_spawn_file_actions_addopen(&files, 2, "/dev/null", O_WRONLY, 0) }
+  posix_spawn_file_actions_adddup2(&files, output.fileHandleForWriting.fileDescriptor, 1)
+  posix_spawn_file_actions_adddup2(&files, error.fileHandleForWriting.fileDescriptor, 2)
   posix_spawn_file_actions_addchdir_np(&files, "/")
   // Los hilos de la app tienen señales bloqueadas, y el programa las heredaría así.
   var none = sigset_t(), all = sigset_t()
@@ -243,22 +231,13 @@ private func spawn(
   sigfillset(&all)
   posix_spawnattr_setsigmask(&options, &none)
   posix_spawnattr_setsigdefault(&options, &all)
-  var flags = POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF
-  if session { flags |= POSIX_SPAWN_SETSID }
+  let flags = POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF
   posix_spawnattr_setflags(&options, Int16(flags))
 
   let arguments = words.map { strdup($0) }, variables = environment.map { strdup("\($0)=\($1)") }
   defer { (arguments + variables).forEach { free($0) } }
   var process: pid_t = 0
   return posix_spawn(&process, words[0], &files, &options, arguments + [nil], variables + [nil]) == 0 ? process : nil
-}
-
-/// Lo deja andando desacoplado de la app: en su propia sesión, sin salida y sin esperar a que termine. Sigue aunque la
-/// app se cierre, como cuando se reinicia el ícono después de una actualización. Falso si no se pudo.
-func spawnDetached(_ words: [String], environment: [String: String]) -> Bool {
-  guard let process = spawn(words, environment, output: nil, error: nil, session: true) else { return false }
-  DispatchQueue.global().async { waitpid(process, nil, 0) }  // si termina mientras la app sigue abierta, no queda colgado
-  return true
 }
 
 /// Espera a que termine, así que no se llama desde el hilo principal. `limit` son segundos: events.py espera su turno

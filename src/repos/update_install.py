@@ -197,7 +197,29 @@ def finish(version):
     code, out = _run(["/bin/zsh", "-f", verify], 180, cwd=clone)
     if code != 0:
         return _fail("La instalación quedó, pero la comprobación falló:\n" + _fit(out))
+    if not _restart_bar():
+        return _fail(f"mac-code-guard se actualizó a la versión {version}, pero no se pudo reiniciar la app para "
+                     "mostrar la nueva. Ciérrala y vuelve a abrirla.")
     return _answer(True, f"mac-code-guard se actualizó a la versión {version}.")
+
+
+def _restart_bar():
+    """Reinicia el ícono después de actualizar, sin depender del código de la app que está corriendo.
+
+    El script nuevo se lanza desacoplado y espera 2 segundos: así la app vieja ya pudo intentar su reinicio o
+    cerrarse, y el script apaga el agente con `bootout` y lo carga con `bootstrap`. Si la app que corre es la
+    1.5.x, su `kickstart -k` no sirve sobre el binario nuevo; esto sí.
+    """
+    script = os.path.join(ROOT, "restart-bar.zsh")
+    if not os.path.isfile(script):
+        return False
+    try:
+        subprocess.Popen(["/bin/sh", "-c", 'sleep 2; exec /bin/zsh -f "$1"', "sh", script], cwd="/",
+                         env=_environment(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+        return True
+    except OSError:
+        return False
 
 
 def main(argv):

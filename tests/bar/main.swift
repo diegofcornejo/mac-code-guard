@@ -4686,25 +4686,6 @@ func testUpdateInstall() {
   same(changeResult(ScriptAnswer(errorNumber: -128), .update(stage: stage)), .cancelled)
   same(changeResult(ScriptAnswer(text: "\n0"), .update(stage: stage)), .done)
 
-  // Después de actualizar, el ícono se reinicia con el script que lo apaga y lo vuelve a cargar, no con `kickstart`:
-  // sobre un programa que cambió, macOS lo rechaza con «Launch Constraint Violation» y queda el proceso viejo.
-  let place = Place(testRoot: folder), restart = restartBarWords(place)
-  same(restart, ["/bin/zsh", "-f", place.code + "/restart-bar.zsh"])
-  same(FileManager.default.fileExists(atPath: restart[2]), true, "el script está instalado")
-  same(restart.contains { $0.contains("kickstart") || $0.contains("launchctl") }, false)
-
-  // Va en su propia sesión: el bootout cierra a la app que lo lanza, y el reinicio sigue hasta cargar el nuevo.
-  let file = folder + "/detached"
-  try? FileManager.default.removeItem(atPath: file)
-  same(spawnDetached(["/bin/sh", "-c", "echo $$ $(ps -o pgid= -p $$) > '\(file)'"], environment: ["PATH": "/usr/bin:/bin"]),
-       true)
-  same(wait(until: { FileManager.default.fileExists(atPath: file) }), true, "el programa arrancó")
-  let said = ((try? String(contentsOfFile: file, encoding: .utf8)) ?? "")
-    .split(whereSeparator: \.isWhitespace).map(String.init)
-  same(said.count, 2, said.joined(separator: " "))
-  same(said.first == said.last, true, "en su propia sesión: \(said)")
-  same(said.first == "\(getpgrp())", false, "fuera del grupo de procesos de la app")
-  same(spawnDetached(["/no/existe"], environment: ["PATH": "/usr/bin:/bin"]), false)
 }
 
 // --- Las listas de dominios ---

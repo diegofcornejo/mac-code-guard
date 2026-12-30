@@ -131,6 +131,7 @@ class UpdateInstallCase(unittest.TestCase):
         for name in ("setup-user.zsh", "start.zsh"):
             (root / "install" / name).write_text("")
         (root / "mac-code-guard.zsh").write_text("")
+        (root / "restart-bar.zsh").write_text("")
         return root
 
     def test_finish_runs_the_three_user_steps_and_verifies(self):
@@ -141,9 +142,11 @@ class UpdateInstallCase(unittest.TestCase):
             calls.append(words)
             return 0, "Listo: todo bien."
 
+        popen = []
         with mock.patch.object(update_install, "ROOT", root), \
                 mock.patch.object(update_install, "INSTALL", root / "install"), \
-                mock.patch.object(update_install, "_run", run):
+                mock.patch.object(update_install, "_run", run), \
+                mock.patch.object(update_install.subprocess, "Popen", lambda words, **kw: popen.append((words, kw))):
             code, answer = self.call(update_install.finish, "1.2.0")
         self.assertEqual((code, answer["ok"]), (0, True))
         self.assertEqual([Path(one[2]).name for one in calls], [
@@ -152,6 +155,34 @@ class UpdateInstallCase(unittest.TestCase):
         self.assertIn("--no-bar", calls[1])
         self.assertIn("--finish-install", calls[2])
         self.assertEqual(calls[0][-2:], ["--clone", str(self.clone)])
+        # El reinicio lo hace quien instala, no la app vieja: sobre la 1.5.x su kickstart fallaba y quedaba el proceso
+        # anterior. Se lanza desacoplado y con 2 s de espera para que la app vieja termine primero.
+        self.assertEqual(len(popen), 1)
+        words, options = popen[0]
+        self.assertEqual(words[:3], ["/bin/sh", "-c", 'sleep 2; exec /bin/zsh -f "$1"'])
+        self.assertEqual(words[-1], str(root / "restart-bar.zsh"))
+        self.assertTrue(options["start_new_session"])
+        self.assertEqual(options["stderr"], update_install.subprocess.DEVNULL)
+
+    def test_finish_fails_if_the_restart_cannot_be_spawned(self):
+        root = self.installed()
+        with mock.patch.object(update_install, "ROOT", root), \
+                mock.patch.object(update_install, "INSTALL", root / "install"), \
+                mock.patch.object(update_install, "_run", return_value=(0, "")), \
+                mock.patch.object(update_install.subprocess, "Popen", side_effect=OSError("sin permiso")):
+            code, answer = self.call(update_install.finish, "1.2.0")
+        self.assertEqual(code, 1)
+        self.assertIn("no se pudo reiniciar la app", answer["message"])
+
+    def test_finish_fails_if_restart_script_is_missing(self):
+        root = self.installed()
+        (root / "restart-bar.zsh").unlink()
+        with mock.patch.object(update_install, "ROOT", root), \
+                mock.patch.object(update_install, "INSTALL", root / "install"), \
+                mock.patch.object(update_install, "_run", return_value=(0, "")):
+            code, answer = self.call(update_install.finish, "1.2.0")
+        self.assertEqual(code, 1)
+        self.assertIn("no se pudo reiniciar la app", answer["message"])
 
     def test_finish_stops_if_the_installed_version_is_not_the_new_one(self):
         root = self.installed("1.1.0")

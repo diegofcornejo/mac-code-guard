@@ -60,12 +60,9 @@ final class UpdateActions: ObservableObject {
   @Published private(set) var installProblem: String?
   private let monitor: Monitor
   private let ask: Ask
-  private let restart: () -> Void
-
-  /// `ask` y `restart` son los de la ventana, menos en las pruebas.
-  init(_ monitor: Monitor, ask: @escaping Ask = { _, _, _, then in then(false) },
-       restart: @escaping () -> Void = {}) {
-    (self.monitor, self.ask, self.restart) = (monitor, ask, restart)
+  /// `ask` es la de la ventana, menos en las pruebas.
+  init(_ monitor: Monitor, ask: @escaping Ask = { _, _, _, then in then(false) }) {
+    (self.monitor, self.ask) = (monitor, ask)
   }
 
   func search() {
@@ -134,7 +131,6 @@ final class UpdateActions: ObservableObject {
       isInstalling = false
       installNote = step.message.isEmpty ? "Actualización instalada." : step.message
       installProblem = nil
-      restart()
     }
   }
 
