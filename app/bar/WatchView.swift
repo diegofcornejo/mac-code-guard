@@ -8,6 +8,7 @@ struct WatchView: View {
   @ObservedObject var choice: WindowChoice
   @ObservedObject var actions: WatchActions
   let projects: ProjectActions
+  let lists: ListsActions
 
   var body: some View {
     SectionPage {
@@ -26,7 +27,7 @@ struct WatchView: View {
       case .domains: entries("Agregar dominio…", .domain, monitor.list?.domains)
       case .files: entries("Agregar archivo…", .file, monitor.list?.files)
       case .projects: ProjectsView(monitor: monitor, actions: projects)
-      case .lists: EmptyView()  // todavía no tiene página: la pestaña existe y no muestra nada
+      case .lists: ListsView(monitor: monitor, actions: lists)
       }
     }
   }

@@ -4918,6 +4918,256 @@ func testListsMonitor() {
   same(monitor.lists?.allowed, ["sharp"], "lo último que se sabía")
 }
 
+/// La página «Protecciones › Listas»: las filas, el buscador, los estados y las fechas, sin pantalla.
+func testListsView() {
+  let day = parseDay("2026-12-29")!
+  func list(_ name: String, _ label: String, count: Int?, date: Date?, updated: Date? = nil,
+            source: String = "") -> ListInfo {
+    ListInfo(name: name, label: label, detail: "De \(label).", count: count, date: date, version: nil,
+             updated: updated, source: source)
+  }
+  let labels = [
+    "known.txt": "Dominios de malware", "pass_through.txt": "Servicios de paso",
+    "suffixes.txt": "Terminaciones públicas", "shared_hosting.txt": "Alojamientos compartidos",
+    "rdap.txt": "Servidores RDAP",
+  ]
+  let five = listNames.map { list($0, labels[$0]!, count: 1, date: day, source: "Sale de \($0)") }
+  let info = ListsInfo(
+    updated: local(29, 10, 15), checked: local(29, 11), available: ["suffixes.txt"],
+    lists: [
+      list("known.txt", "Dominios de malware", count: 162, date: day, source: "Reportes de OSV"),
+      list("suffixes.txt", "Terminaciones públicas", count: 1, date: day, source: "Public Suffix List"),
+      list("rdap.txt", "Servidores RDAP", count: nil, date: nil, source: ""),
+    ],
+    allowed: ["sharp@1.2.3", "vite"], allowedError: nil)
+  let rows = listsRows(info, isUpdating: false, now: local(29, 12))
+  same(rows.map(\.name), ["known.txt", "suffixes.txt", "rdap.txt"])
+  same(rows.map(\.count), ["162 entradas", "1 entrada", "No se sabe"])
+  same(rows.map(\.date), ["Contenido del 29 dic", "Contenido del 29 dic", "No se sabe"])
+  same(rows.map(\.source), ["Reportes de OSV", "Public Suffix List", nil])
+  same(rows.map(\.isNew), [false, true, false])
+  same(rows.map(\.canUpdate), [true, true, true])
+  same(listsRows(info, isUpdating: true, now: local(29, 12)).allSatisfy { !$0.canUpdate }, true,
+       "mientras se actualiza no se puede pedir otra vez")
+  same(listsRows(nil, isUpdating: false, now: local(29, 12)), [])
+  same(listRowDetail(rows[1]), "1 entrada · Contenido del 29 dic · Sale de Public Suffix List")
+  same(listRowDetail(rows[2]), "No se sabe · No se sabe")
+  same(missingLists(info), ["pass_through.txt", "shared_hosting.txt"])
+  let all = ListsInfo(updated: nil, checked: nil, available: [], lists: five, allowed: [], allowedError: nil)
+  same(missingLists(all), [])
+  same(listDateText(parseDay("2025-12-29"), now: local(29, 12)), "Contenido del 29 dic 2025",
+       "otro año lleva el año, como las demás fechas")
+
+  same(listsUpdatedText(nil, now: local(29, 12)), "Todavía no se actualizó.")
+  same(listsUpdatedText(local(29, 10, 15), now: local(29, 12)), "La última actualización fue hoy a las 10:15.")
+  same(listsUpdatedText(local(28, 18, 20), now: local(29, 12)), "La última actualización fue ayer a las 18:20.")
+  same(listsUpdatedText(local(20, 9), now: local(29, 12)), "La última actualización fue el 20 dic a las 09:00.")
+  same(listsCheckedText(nil, now: local(29, 12)), "No se sabe cuándo se buscaron listas nuevas.")
+  same(listsCheckedText(local(29, 11), now: local(29, 12)), "La última búsqueda fue hoy a las 11:00.")
+  same(listsAvailableText([]), nil)
+  same(listsAvailableText(["known.txt"]), "Hay listas nuevas: known.txt.")
+  same(listsAvailableText(["known.txt", "rdap.txt", "suffixes.txt"]),
+       "Hay listas nuevas: known.txt, rdap.txt y suffixes.txt.")
+
+  // El buscador de dominios.
+  let search = ListsSearch(query: "malo.com", matches: [
+    ListsMatch(list: "known.txt", entry: "malo.com", kind: .exact, rdap: "https://rdap.verisign.com/com/v1/"),
+    ListsMatch(list: "suffixes.txt", entry: "com", kind: .covered, rdap: nil),
+    ListsMatch(list: "shared_hosting.txt", entry: "*.com", kind: .covered, rdap: nil),
+    ListsMatch(list: "rdap.txt", entry: "com https://rdap.verisign.com/com/v1/", kind: .server,
+               rdap: "https://rdap.verisign.com/com/v1/"),
+  ])
+  let found = searchMatches(search, lists: all.lists)
+  same(found.map(\.label), ["Dominios de malware", "Terminaciones públicas", "Alojamientos compartidos", "Servidores RDAP"])
+  same(found.map(\.kind), [
+    "Coincide con una entrada", "La cubre una terminación pública", "La cubre un alojamiento compartido",
+    "Es el servidor RDAP de su terminación",
+  ])
+  same(found.first?.rdap, "https://rdap.verisign.com/com/v1/")
+  same(searchNote(search, matches: found), nil)
+  let none = ListsSearch(query: "ejemplo.zzz", matches: [])
+  same(searchNote(none, matches: searchMatches(none, lists: all.lists)),
+       "«ejemplo.zzz» no está en ninguna de las cinco listas.")
+  same(searchNote(ListsSearch(query: "", matches: []), matches: []),
+       "Escribe un dominio para buscar en las listas.")
+
+  // Los scripts permitidos: el filtro no distingue mayúsculas ni tildes.
+  same(allowedMatches(["sharp", "sharp@1.2.3", "vite", "Ñandú"], query: ""),
+       ["sharp", "sharp@1.2.3", "vite", "Ñandú"])
+  same(allowedMatches(["sharp", "sharp@1.2.3", "vite", "Ñandú"], query: " SHARP "), ["sharp", "sharp@1.2.3"])
+  same(allowedMatches(["sharp", "vite", "Ñandú"], query: "nandu"), ["Ñandú"])
+  same(allowedMatches(["sharp"], query: "otro"), [])
+
+  // Después de preparar: aplicar, avisar que no hay nada nuevo o decir el error.
+  same(listsNext(UpdateStep(ok: true, message: "Hay listas nuevas: known.txt.", stage: "/tmp/x")),
+       .apply(stage: "/tmp/x"))
+  same(listsNext(UpdateStep(ok: true, message: "No hay listas nuevas.", stage: "")),
+       .done(message: "No hay listas nuevas."))
+  same(listsNext(UpdateStep(ok: true, message: "", stage: "")), .done(message: "No hay listas nuevas."))
+  same(listsNext(UpdateStep(ok: false, message: "No se pudo bajar known.txt.", stage: "")),
+       .failed(message: "No se pudo bajar known.txt."), "un error no pide la contraseña")
+  same(listsNext(UpdateStep(ok: false, message: "", stage: "")),
+       .failed(message: "No se pudo preparar la actualización de las listas."))
+  same(listsApplyProblem(.done), nil)
+  same(listsApplyProblem(.cancelled), "No se actualizaron las listas: se canceló la contraseña.")
+  same(listsApplyProblem(.failed("No se pudo guardar.")), "No se pudo guardar.")
+  same(listsApplyProblem(.partly("Lo demás quedó.")), "Lo demás quedó.")
+
+  // El resumen de lo que cambió, con la fecha nueva.
+  let before = ListsInfo(updated: local(20, 9), checked: nil, available: [], lists: [
+    list("known.txt", "Dominios de malware", count: 162, date: day, updated: local(20, 9)),
+    list("suffixes.txt", "Terminaciones públicas", count: 10, date: day, updated: local(20, 9)),
+    list("rdap.txt", "Servidores RDAP", count: nil, date: nil),
+  ], allowed: [], allowedError: nil)
+  let after = ListsInfo(updated: local(29, 10, 15), checked: nil, available: [], lists: [
+    list("known.txt", "Dominios de malware", count: 170, date: day, updated: local(29, 10, 15)),
+    list("suffixes.txt", "Terminaciones públicas", count: 8, date: day, updated: local(29, 10, 15)),
+    list("rdap.txt", "Servidores RDAP", count: 4, date: day, updated: local(29, 10, 15)),
+  ], allowed: [], allowedError: nil)
+  same(listsUpdateNote(before: before, after: after, now: local(29, 12)),
+       "known.txt: 8 entradas nuevas y suffixes.txt: 2 entradas menos. La última actualización fue hoy a las 10:15.")
+  let sameCounts = ListsInfo(updated: local(29, 10, 15), checked: nil, available: [], lists: [
+    list("known.txt", "Dominios de malware", count: 162, date: day, updated: local(29, 10, 15)),
+  ], allowed: [], allowedError: nil)
+  same(listsUpdateNote(before: before, after: sameCounts, now: local(29, 12)),
+       "Se actualizaron las listas. La última actualización fue hoy a las 10:15.")
+  same(listsUpdateNote(before: nil, after: after, now: local(29, 12)),
+       "Se actualizaron las listas. La última actualización fue hoy a las 10:15.",
+       "sin lo de antes no inventa cuántas cambiaron")
+}
+
+/// Actualizar las listas de verdad, sin red ni contraseña: progreso, cuándo se pide permiso y qué queda al terminar.
+func testListsFlow() {
+  let monitor = Monitor(place: Place(testRoot: folder))
+  func step(_ ok: Bool, _ message: String = "", stage: String = "") -> UpdateStep {
+    UpdateStep(ok: ok, message: message, stage: stage)
+  }
+
+  var prepared: [String] = []
+  var applied: [String] = []
+  var reloads = 0
+  var answerPrepare: (String) -> UpdateStep = { _ in step(true, "No hay listas nuevas.") }
+  let actions = ListsActions(
+    monitor, now: { local(29, 12) },
+    prepare: { name, then in prepared.append(name); then(answerPrepare(name)) },
+    apply: { stage, saving, then in applied.append(stage); saving(); then(.done) },
+    reload: { then in reloads += 1; then() },
+    search: { query, then in then(ListsSearch(query: query, matches: [])) },
+    changeAllowed: { _, _, then in then(nil) })
+
+  // Un error al preparar no pide la contraseña ni aplica nada, y conserva lo que decían las fechas.
+  answerPrepare = { _ in step(false, "No se pudo bajar known.txt.") }
+  actions.update()
+  same(prepared, [""], "«Actualizar ahora» pide las cinco")
+  same(applied, [], "un error de preparación no llama a aplicar")
+  same(actions.isUpdating, false)
+  same(actions.progress, nil)
+  same(actions.problem, "No se pudo bajar known.txt.")
+  same(actions.note, nil)
+  same(reloads, 0, "lo que había sigue valiendo")
+
+  // Sin listas nuevas no pide la contraseña.
+  answerPrepare = { _ in step(true, "No hay listas nuevas.") }
+  actions.update("known.txt")
+  same(prepared.last, "known.txt", "«Actualizar» de una fila pide esa lista")
+  same(applied, [], "sin cambios no pide contraseña")
+  same(actions.problem, nil)
+  same(actions.note, "No hay listas nuevas.")
+  same(reloads, 1)
+
+  // El avance: preparar, pedir permiso, aplicar, y el resumen al terminar.
+  var held: ((UpdateStep) -> Void)?
+  var heldApply: ((ChangeResult) -> Void)?
+  var saving: (() -> Void)?
+  let live = ListsActions(
+    monitor, now: { local(29, 12) },
+    prepare: { name, then in prepared.append(name); held = then },
+    apply: { stage, savingNow, then in
+      applied.append(stage)
+      saving = savingNow
+      heldApply = then
+    },
+    reload: { then in then() },
+    search: { _, then in then(nil) })
+  live.update()
+  same(live.isUpdating, true)
+  same(live.progress, "Preparando listas…")
+  same(applied.count, 0)
+  held?(step(true, "Hay listas nuevas.", stage: "/tmp/listas"))
+  same(live.isUpdating, true)
+  same(live.progress, "Pidiendo permiso…")
+  same(applied.last, "/tmp/listas")
+  saving?()
+  same(live.progress, "Aplicando listas…")
+  heldApply?(.done)
+  same(live.isUpdating, false)
+  same(live.progress, nil)
+  same(live.problem, nil)
+  same(live.note, "Se actualizaron las listas.", "dice cómo quedó y con qué fecha")
+
+  // Mientras actualiza no se pide otra vez.
+  prepared = []
+  live.update()
+  live.update()
+  live.update("known.txt")
+  same(prepared, [""], "una actualización a la vez")
+  held?(step(false, "sin red"))
+  same(live.problem, "sin red")
+  same(live.note, nil)
+
+  // Cancelar la contraseña no cambia nada y dice por qué.
+  live.update()
+  held?(step(true, "Hay listas nuevas.", stage: "/tmp/listas"))
+  heldApply?(.cancelled)
+  same(live.isUpdating, false)
+  same(live.problem, "No se actualizaron las listas: se canceló la contraseña.")
+  same(live.note, nil)
+  live.update()
+  held?(step(true, "Hay listas nuevas.", stage: "/tmp/listas"))
+  heldApply?(.failed("No se pudo guardar. Todo quedó como estaba."))
+  same(live.problem, "No se pudo guardar. Todo quedó como estaba.")
+  same(live.note, nil)
+
+  // El buscador y los scripts permitidos.
+  var queries: [String] = []
+  var searchAnswer: ListsSearch? = ListsSearch(query: "malo.com", matches: [])
+  var changed: [[String]] = []
+  var changeError: String?
+  let editing = ListsActions(
+    monitor, now: { local(29, 12) },
+    prepare: { _, then in then(step(false, "x")) }, apply: { _, _, _ in }, reload: { then in then() },
+    search: { query, then in queries.append(query); then(searchAnswer) },
+    changeAllowed: { name, add, then in
+      changed.append([name, add ? "add" : "remove"])
+      then(changeError)
+    })
+  editing.find("  malo.com ")
+  same(queries, ["malo.com"])
+  same(editing.found, ListsSearch(query: "malo.com", matches: []))
+  same(editing.searchProblem, nil)
+  same(editing.isSearching, false)
+  editing.find("   ")
+  same(queries, ["malo.com"], "no busca en vacío")
+  searchAnswer = nil
+  editing.find("otro.com")
+  same(editing.found, nil)
+  same(editing.searchProblem, "No se pudo buscar en las listas")
+
+  editing.addAllowed("  sharp  ")
+  same(changed, [["sharp", "add"]])
+  same(editing.allowedProblem, nil)
+  same(editing.isBusy, false)
+  editing.addAllowed("   ")
+  same(changed, [["sharp", "add"]], "no agrega en vacío")
+  changeError = "No se cambió la lista de scripts permitidos."
+  editing.removeAllowed("sharp")
+  same(changed.last, ["sharp", "remove"])
+  same(editing.allowedProblem, "No se cambió la lista de scripts permitidos.")
+  changeError = nil
+  editing.removeAllowed("vite")
+  same(editing.allowedProblem, nil, "el error de antes no queda pegado")
+}
+
 let groups = [
   "log": testLog, "hostile": testHostileText, "filters": testFilters, "search": testSearch, "icon": testIconState,
   "cleared": testClearedLogKeepsAlert, "reading": testReading, "open": testOpenList, "summary": testSummary,
@@ -4946,6 +5196,7 @@ let groups = [
   "repositories": testRepositories, "updateinstall": testUpdateInstall,
   "listscheck": testListsCheck, "listsinfo": testListsInfo, "listsdates": testListsDates, "listsrow": testListsRow,
   "listsorders": testListsOrders, "listsreal": testListsReal, "listsmonitor": testListsMonitor,
+  "listsview": testListsView, "listsflow": testListsFlow,
 ]
 
 guard CommandLine.arguments.count > 1, let group = groups[CommandLine.arguments[1]] else {

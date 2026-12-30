@@ -1,6 +1,7 @@
 // «Protecciones»: lo que se bloquea y se vigila, lo que la persona agrega o quita, los proyectos en que confía y las
 // listas de dominios. Las vistas están en WatchView.swift, ProjectsView.swift y ListsView.swift.
 
+import Combine
 import Foundation
 
 struct WatchEntry: Codable, Equatable {
@@ -166,6 +167,309 @@ func parseListsSearch(_ data: Data) -> ListsSearch? {
     return ListsMatch(list: name, entry: entry, kind: kind, rdap: server(row["rdap"]))
   }
   return ListsSearch(query: text(raw["query"]) ?? "", matches: matches)
+}
+
+// --- «Protecciones › Listas»: lo que se ve ---
+
+/// Una fila de la tabla de las cinco listas.
+struct ListsRow: Equatable {
+  var name: String
+  var label: String
+  var detail: String
+  var count: String
+  var date: String
+  var source: String?  // de dónde sale la lista, si lo dice
+  var isNew: Bool  // hay una versión nueva en el repositorio
+  var canUpdate: Bool  // false mientras se actualiza
+}
+
+/// «162 entradas», «1 entrada» o «No se sabe». Sin cantidad no es una lista vacía.
+func listCountText(_ count: Int?) -> String {
+  guard let count else { return "No se sabe" }
+  return count == 1 ? "1 entrada" : "\(count) entradas"
+}
+
+/// Un día sin hora, como «29 dic» o «29 dic 2025», con el mismo formato local del resto de la app.
+func listDay(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
+  let formatter = DateFormatter()
+  formatter.locale = Locale(identifier: "es")
+  formatter.calendar = calendar
+  formatter.timeZone = calendar.timeZone
+  formatter.dateFormat = calendar.isDate(date, equalTo: now, toGranularity: .year) ? "d MMM" : "d MMM yyyy"
+  return formatter.string(from: date)
+}
+
+/// «Contenido del 29 dic» o «No se sabe».
+func listDateText(_ date: Date?, now: Date, calendar: Calendar = .current) -> String {
+  date.map { "Contenido del \(listDay($0, now: now, calendar: calendar))" } ?? "No se sabe"
+}
+
+/// Las filas de la tabla, en el orden en que las leyó lists_info.py. Mientras se actualiza, ninguna se puede volver a
+/// pedir.
+func listsRows(_ info: ListsInfo?, isUpdating: Bool, now: Date, calendar: Calendar = .current) -> [ListsRow] {
+  guard let info else { return [] }
+  return info.lists.map { list in
+    ListsRow(
+      name: list.name, label: list.label, detail: list.detail, count: listCountText(list.count),
+      date: listDateText(list.date, now: now, calendar: calendar),
+      source: list.source.isEmpty ? nil : list.source, isNew: info.available.contains(list.name),
+      canUpdate: !isUpdating)
+  }
+}
+
+/// Lo que va debajo de la descripción de una fila: cantidad, contenido y de dónde sale.
+func listRowDetail(_ row: ListsRow) -> String {
+  var parts = [row.count, row.date]
+  if let source = row.source, !source.isEmpty { parts.append("Sale de \(source)") }
+  return parts.joined(separator: " · ")
+}
+
+/// Las listas que no vinieron cuando se leyó lists_info.py. Vacío si están las cinco.
+func missingLists(_ info: ListsInfo) -> [String] {
+  let found = Set(info.lists.map(\.name))
+  return listNames.filter { !found.contains($0) }
+}
+
+/// «La última actualización fue hoy a las 10:15.» o «Todavía no se actualizó.»
+func listsUpdatedText(_ date: Date?, now: Date, calendar: Calendar = .current) -> String {
+  guard let date else { return "Todavía no se actualizó." }
+  return "La última actualización fue \(dayAndTime(date, now: now, calendar: calendar))."
+}
+
+/// «La última búsqueda fue hoy a las 11:00.» o «No se sabe cuándo se buscaron listas nuevas.»
+func listsCheckedText(_ date: Date?, now: Date, calendar: Calendar = .current) -> String {
+  guard let date else { return "No se sabe cuándo se buscaron listas nuevas." }
+  return "La última búsqueda fue \(dayAndTime(date, now: now, calendar: calendar))."
+}
+
+/// «Hay listas nuevas: known.txt.» nil si no hay.
+func listsAvailableText(_ available: [String]) -> String? {
+  available.isEmpty ? nil : "Hay listas nuevas: \(joined(available))."
+}
+
+/// Un resultado del buscador de dominios, como se ve.
+struct ListsSearchRow: Equatable {
+  var list: String
+  var label: String
+  var entry: String
+  var kind: String
+  var rdap: String?
+}
+
+/// Cómo se dice que ese dominio está en esa lista.
+func searchKindText(_ kind: ListsMatch.Kind, list: String) -> String {
+  switch kind {
+  case .exact: return "Coincide con una entrada"
+  case .covered:
+    switch list {
+    case "suffixes.txt": return "La cubre una terminación pública"
+    case "shared_hosting.txt": return "La cubre un alojamiento compartido"
+    default: return "La cubre una entrada de esta lista"
+    }
+  case .server: return "Es el servidor RDAP de su terminación"
+  }
+}
+
+/// Los resultados del buscador con el nombre de su lista, como se muestra cada uno.
+func searchMatches(_ result: ListsSearch, lists: [ListInfo]) -> [ListsSearchRow] {
+  let labels = Dictionary(lists.map { ($0.name, $0.label) }, uniquingKeysWith: { first, _ in first })
+  return result.matches.map { match in
+    ListsSearchRow(
+      list: match.list, label: labels[match.list] ?? match.list, entry: match.entry,
+      kind: searchKindText(match.kind, list: match.list), rdap: match.rdap)
+  }
+}
+
+/// Lo que dice el buscador cuando no hay resultados, o nil si hay.
+func searchNote(_ result: ListsSearch, matches: [ListsSearchRow]) -> String? {
+  guard matches.isEmpty else { return nil }
+  return result.query.isEmpty
+    ? "Escribe un dominio para buscar en las listas."
+    : "«\(result.query)» no está en ninguna de las cinco listas."
+}
+
+/// Los scripts permitidos que coinciden con lo escrito, sin distinguir mayúsculas ni tildes.
+func allowedMatches(_ allowed: [String], query: String) -> [String] {
+  let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
+  guard !words.isEmpty else { return allowed }
+  return allowed.filter { $0.range(of: words, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+}
+
+// --- Actualizar las listas ---
+
+let listsPrepareText = "Preparando listas…"
+let listsAskingText = "Pidiendo permiso…"
+let listsApplyingText = "Aplicando listas…"
+
+/// Qué sigue después de preparar las listas nuevas: aplicar con la contraseña de macOS, avisar que no hay nada nuevo o
+/// decir por qué no se pudo. Un error nunca pide la contraseña.
+enum ListsNext: Equatable {
+  case apply(stage: String)
+  case done(message: String)
+  case failed(message: String)
+}
+
+func listsNext(_ step: UpdateStep) -> ListsNext {
+  guard step.ok else {
+    return .failed(message: step.message.isEmpty ? "No se pudo preparar la actualización de las listas." : step.message)
+  }
+  guard !step.stage.isEmpty else {
+    return .done(message: step.message.isEmpty ? "No hay listas nuevas." : step.message)
+  }
+  return .apply(stage: step.stage)
+}
+
+/// Lo que se dice si no se aplicaron las listas. nil si salió bien.
+func listsApplyProblem(_ result: ChangeResult) -> String? {
+  switch result {
+  case .done: return nil
+  case .cancelled: return "No se actualizaron las listas: se canceló la contraseña."
+  case .failed(let reason), .partly(let reason): return reason
+  }
+}
+
+/// «1 entrada» o «8 entradas».
+private func listsEntries(_ count: Int) -> String { count == 1 ? "1 entrada" : "\(count) entradas" }
+
+/// El resumen de lo que cambió al actualizar: entradas nuevas y quitadas, y la fecha nueva.
+func listsUpdateNote(before: ListsInfo?, after: ListsInfo?, now: Date, calendar: Calendar = .current) -> String {
+  var old: [String: Int] = [:]
+  for list in before?.lists ?? [] {
+    if let count = list.count { old[list.name] = count }
+  }
+  let changes: [String] = (after?.lists ?? []).compactMap { list in
+    guard let count = list.count, let was = old[list.name], was != count else { return nil }
+    let delta = count - was
+    return delta > 0
+      ? "\(list.name): \(listsEntries(delta)) \(delta == 1 ? "nueva" : "nuevas")"
+      : "\(list.name): \(listsEntries(-delta)) menos"
+  }
+  let when = (after?.updated ?? before?.updated).map {
+    "La última actualización fue \(dayAndTime($0, now: now, calendar: calendar))."
+  }
+  let head = changes.isEmpty ? "Se actualizaron las listas." : joined(changes) + "."
+  return [head, when].compactMap { $0 }.joined(separator: " ")
+}
+
+/// Lo que hace la página «Listas»: actualizar las listas con la contraseña de macOS, buscar un dominio y agregar o quitar
+/// scripts permitidos. Las dependencias se pueden cambiar para probarla sin red ni contraseña.
+final class ListsActions: ObservableObject {
+  typealias Prepare = (_ name: String, _ then: @escaping (UpdateStep) -> Void) -> Void
+  typealias Apply = (_ stage: String, _ saving: @escaping () -> Void, _ then: @escaping (ChangeResult) -> Void) -> Void
+  typealias Reload = (_ then: @escaping () -> Void) -> Void
+  typealias Search = (_ query: String, _ then: @escaping (ListsSearch?) -> Void) -> Void
+  typealias ChangeAllowed = (_ name: String, _ add: Bool, _ then: @escaping (String?) -> Void) -> Void
+
+  @Published private(set) var isUpdating = false
+  @Published private(set) var progress: String?
+  @Published private(set) var note: String?
+  @Published private(set) var problem: String?
+  @Published private(set) var isSearching = false
+  @Published private(set) var found: ListsSearch?
+  @Published private(set) var searchProblem: String?
+  @Published private(set) var isBusy = false
+  @Published private(set) var allowedProblem: String?
+  /// Lo que la persona escribió en los dos buscadores y en el campo para agregar un permiso.
+  @Published var query = ""
+  @Published var scriptQuery = ""
+  @Published var newScript = ""
+
+  private let monitor: Monitor
+  private let clock: () -> Date
+  private let prepare: Prepare
+  private let apply: Apply
+  private let reload: Reload
+  private let searchFor: Search
+  private let changeAllowed: ChangeAllowed
+
+  /// Los closures son los del Monitor, menos en las pruebas.
+  init(
+    _ monitor: Monitor, now: @escaping () -> Date = { Date() }, prepare: Prepare? = nil, apply: Apply? = nil,
+    reload: Reload? = nil, search: Search? = nil, changeAllowed: ChangeAllowed? = nil
+  ) {
+    self.monitor = monitor
+    self.clock = now
+    self.prepare = prepare ?? { name, then in monitor.prepareLists(name, then: then) }
+    self.apply = apply ?? { stage, saving, then in monitor.applyLists(stage, saving: saving, then: then) }
+    self.reload = reload ?? { then in monitor.loadLists(then: then) }
+    self.searchFor = search ?? { query, then in monitor.searchLists(query, then: then) }
+    self.changeAllowed = changeAllowed ?? { name, add, then in monitor.changeAllowed(name, add: add, then: then) }
+  }
+
+  /// Actualiza las cinco listas, o una sola: primero prepara sin permisos y, si hay cambios, pide la contraseña de macOS.
+  func update(_ name: String = "") {
+    guard !isUpdating else { return }
+    let before = monitor.lists
+    isUpdating = true
+    problem = nil
+    note = nil
+    progress = listsPrepareText
+    prepare(name) { [self] step in
+      switch listsNext(step) {
+      case .failed(let message):
+        isUpdating = false
+        progress = nil
+        problem = message
+      case .done(let message):
+        isUpdating = false
+        progress = nil
+        note = message
+        reload {}
+      case .apply(let stage):
+        progress = listsAskingText
+        apply(stage, { [self] in progress = listsApplyingText }) { [self] result in
+          isUpdating = false
+          progress = nil
+          if let reason = listsApplyProblem(result) {
+            problem = reason
+          } else {
+            note = listsUpdateNote(before: before, after: monitor.lists, now: clock())
+          }
+        }
+      }
+    }
+  }
+
+  /// Busca un dominio en las listas de esta Mac, sin red.
+  func find(_ query: String) {
+    let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !words.isEmpty, !isSearching else { return }
+    isSearching = true
+    searchProblem = nil
+    searchFor(words) { [self] result in
+      isSearching = false
+      found = result
+      if result == nil { searchProblem = Order.listsSearch(words).failure }
+    }
+  }
+
+  /// Agrega un paquete a los scripts de instalación permitidos. Sin contraseña.
+  func addAllowed(_ name: String) {
+    let value = name.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !value.isEmpty else { return }
+    change(value, add: true)
+  }
+
+  /// Agrega lo que está escrito en el campo y lo deja vacío.
+  func addTyped() {
+    let value = newScript.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !value.isEmpty else { return }
+    addAllowed(value)
+    newScript = ""
+  }
+
+  /// Quita un paquete de los scripts de instalación permitidos. Sin contraseña.
+  func removeAllowed(_ name: String) { change(name, add: false) }
+
+  private func change(_ name: String, add: Bool) {
+    guard !isBusy else { return }
+    isBusy = true
+    allowedProblem = nil
+    changeAllowed(name, add) { [self] reason in
+      isBusy = false
+      allowedProblem = reason
+    }
+  }
 }
 
 // --- Lo que la persona agrega o quita ---

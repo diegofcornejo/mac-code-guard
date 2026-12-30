@@ -14,6 +14,7 @@ struct MainView: View {
   let log: LogActions
   let watch: WatchActions
   let projects: ProjectActions
+  let lists: ListsActions
   let wait: WaitActions
   let updates: UpdateActions
   let repositories: RepoActions
@@ -66,10 +67,11 @@ struct MainView: View {
       OverviewView(monitor: monitor, updates: updates, check: log.check, open: open, showDomains: {
         (choice.part, choice.section) = (.domains, .watch)
       }, showLists: {
-        (choice.part, choice.section) = (.lists, .watch)
+        choice.section = .watch
+        choice.part = .lists
       })
     case .log: LogView(monitor: monitor, choice: choice.log, actions: log)
-    case .watch: WatchView(monitor: monitor, choice: choice, actions: watch, projects: projects)
+    case .watch: WatchView(monitor: monitor, choice: choice, actions: watch, projects: projects, lists: lists)
     case .repositories:
       RepositoriesView(
         monitor: monitor, actions: repositories,
@@ -105,6 +107,7 @@ final class MainWindow: NSObject, NSWindowDelegate {
   private let choice = WindowChoice()
   private lazy var watch = WatchActions(monitor) { [unowned self] in front(.watch) }
   private lazy var projects = ProjectActions(monitor) { [unowned self] in ask($0, $1, in: front(.watch)) }
+  private lazy var lists = ListsActions(monitor)
   private lazy var wait = WaitActions(monitor) { [unowned self] title, text, buttons, then in
     ask(title, text, button: buttons.first, other: buttons.last ?? "Cancelar", in: front(.settings), then: then)
   }
@@ -220,7 +223,7 @@ final class MainWindow: NSObject, NSWindowDelegate {
     window.delegate = self
     let host = NSHostingView(rootView: MainView(
       monitor: monitor, choice: choice, notifier: notifier, icon: icon, reminder: reminder, log: log, watch: watch,
-      projects: projects, wait: wait, updates: updates, repositories: repositories,
+      projects: projects, lists: lists, wait: wait, updates: updates, repositories: repositories,
       showIcon: { [unowned self] in showIcon($0, window) }, open: { [unowned self] in show($0) }))
     host.sizingOptions = []  // el tamaño lo eligen la persona y el mínimo
     window.contentView = host
