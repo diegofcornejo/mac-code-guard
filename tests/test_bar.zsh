@@ -97,8 +97,9 @@ test_overview() { in_swift protections protectiontexts unseennames combinations 
 test_window() { in_swift dates times advice choice tablenote clicks protectionnames areas settings statewords; }
 test_notices_and_menu() { in_swift notify announcer blocked hiddenalert version menu; }
 test_recommendations() { in_swift texts firewall slowfirewall reminder afterfirewall wrongdates; }
-test_browsers() { in_swift browserstates browserthings browsersdiffer browserdoubts browsersfile browsernotes marks; }
+test_browsers() { in_swift browserstates browserthings browsersdiffer browserdoubts browsersfile browsernotes marks pending; }
 test_browsers_and_what_is_open() { in_swift browserowners sharednames lyingbrowsers browsersreadlate; }
+test_browser_watch() { in_swift browserwatch; }
 test_reading_never_stops() { in_swift monitor; }
 test_what_it_runs() { in_swift place environment run problems script watchlist projectrows build repositories updateinstall; }
 test_wait() { in_swift wait waitchange seenwait; }
@@ -112,6 +113,7 @@ test_log_rows_say_all() { in_window drawn years ended behind; }
 test_what_to_do_is_always_in_view() { in_window tight; }
 test_recommendations_are_seen() { in_window recommend; }
 test_browsers_are_seen() { in_window browsers; }
+test_browser_watch_is_in_the_card() { in_window watchcard watchrow; }
 test_wait_is_chosen_in_settings() { in_window choose nochange; }
 test_trusted_projects_are_shown() { in_window projects; }
 test_lists_warning_is_seen_in_the_window() { in_window listswarning; }

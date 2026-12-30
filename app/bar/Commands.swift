@@ -85,6 +85,7 @@ enum Order: Equatable {
   case updatePrepare(String)
   case updateFinish(String)
   case setClonePrompt(Bool)
+  case browserWatch, setBrowserWatch(Bool)  // si se vigila tu navegador. No pide contraseña de administrador
   case addOwner(String, String)
   case removeOwner(String, String)
   case setAgent(String, Bool)
@@ -118,6 +119,8 @@ enum Order: Equatable {
     case .updatePrepare: return "No se pudo preparar la actualización"
     case .updateFinish: return "La actualización quedó instalada, pero no se terminó de configurar"
     case .setClonePrompt: return "No se pudo cambiar la pregunta al clonar"
+    case .browserWatch: return "No se pudo leer si se vigilan tus navegadores"
+    case .setBrowserWatch: return "No se pudo cambiar la vigilancia de tu navegador"
     case .addOwner: return "No se agregó el dueño"
     case .removeOwner: return "No se quitó el dueño"
     case .setAgent: return "No se pudo cambiar el aviso del agente"
@@ -168,6 +171,8 @@ extension Place {
       return [python, "-I", "-B", code + "/repos/update_install.py", "finish", version]
     case .setClonePrompt(let on):
       return [python, "-I", "-B", code + "/repos/clone_guard.py", on ? "enable" : "disable"]
+    case .browserWatch: return library("browser_watch.py") + ["state"]
+    case .setBrowserWatch(let on): return library("browser_watch.py") + [on ? "enable" : "disable"]
     case .addOwner(let server, let owner):
       return [python, "-I", "-B", code + "/repos/clone_guard.py", "trust", server, owner]
     case .removeOwner(let server, let owner):
@@ -182,6 +187,13 @@ extension Place {
     case .listsApply(let stage): return ["/bin/zsh", "-f", code + "/apply-lists.zsh", stage]
     }
   }
+}
+
+/// Cómo se reinicia el ícono después de actualizar: un script que lo apaga con `bootout`, espera a que termine el
+/// proceso viejo y lo vuelve a cargar con `bootstrap`. No lleva `launchctl kickstart -k`: sobre un programa que cambió,
+/// macOS lo rechaza con «Launch Constraint Violation» y el ícono se queda con el proceso viejo.
+func restartBarWords(_ place: Place) -> [String] {
+  ["/bin/zsh", "-f", place.code + "/restart-bar.zsh"]
 }
 
 /// Deja a la app solo con las variables de `place` y las que macOS usa para sus servicios. Quien la abrió pudo poner
@@ -204,11 +216,14 @@ struct Outcome: Equatable {
   var error: String
 }
 
-/// Empieza un programa en la carpeta /, sin entrada y solo con esas variables. nil si no se pudo.
+/// Empieza un programa en la carpeta /, sin entrada y solo con esas variables. nil si no se pudo. Sin `output` o
+/// `error`, lo que escriba se pierde. Con `session`, va en su propia sesión: no queda en el grupo de procesos de la app.
 ///
 /// Process no sirve: cambia la forma de escribir las tildes de los argumentos. Los programas comparan bytes, y no
 /// recibirían el nombre que la persona vio.
-private func spawn(_ words: [String], _ environment: [String: String], output: Pipe, error: Pipe) -> pid_t? {
+private func spawn(
+  _ words: [String], _ environment: [String: String], output: Pipe?, error: Pipe?, session: Bool = false
+) -> pid_t? {
   var files: posix_spawn_file_actions_t?, options: posix_spawnattr_t?
   posix_spawn_file_actions_init(&files)
   posix_spawnattr_init(&options)
@@ -217,8 +232,10 @@ private func spawn(_ words: [String], _ environment: [String: String], output: P
     posix_spawnattr_destroy(&options)
   }
   posix_spawn_file_actions_addopen(&files, 0, "/dev/null", O_RDONLY, 0)
-  posix_spawn_file_actions_adddup2(&files, output.fileHandleForWriting.fileDescriptor, 1)
-  posix_spawn_file_actions_adddup2(&files, error.fileHandleForWriting.fileDescriptor, 2)
+  if let output { posix_spawn_file_actions_adddup2(&files, output.fileHandleForWriting.fileDescriptor, 1) }
+  else { posix_spawn_file_actions_addopen(&files, 1, "/dev/null", O_WRONLY, 0) }
+  if let error { posix_spawn_file_actions_adddup2(&files, error.fileHandleForWriting.fileDescriptor, 2) }
+  else { posix_spawn_file_actions_addopen(&files, 2, "/dev/null", O_WRONLY, 0) }
   posix_spawn_file_actions_addchdir_np(&files, "/")
   // Los hilos de la app tienen señales bloqueadas, y el programa las heredaría así.
   var none = sigset_t(), all = sigset_t()
@@ -226,13 +243,22 @@ private func spawn(_ words: [String], _ environment: [String: String], output: P
   sigfillset(&all)
   posix_spawnattr_setsigmask(&options, &none)
   posix_spawnattr_setsigdefault(&options, &all)
-  let flags = POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF
+  var flags = POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF
+  if session { flags |= POSIX_SPAWN_SETSID }
   posix_spawnattr_setflags(&options, Int16(flags))
 
   let arguments = words.map { strdup($0) }, variables = environment.map { strdup("\($0)=\($1)") }
   defer { (arguments + variables).forEach { free($0) } }
   var process: pid_t = 0
   return posix_spawn(&process, words[0], &files, &options, arguments + [nil], variables + [nil]) == 0 ? process : nil
+}
+
+/// Lo deja andando desacoplado de la app: en su propia sesión, sin salida y sin esperar a que termine. Sigue aunque la
+/// app se cierre, como cuando se reinicia el ícono después de una actualización. Falso si no se pudo.
+func spawnDetached(_ words: [String], environment: [String: String]) -> Bool {
+  guard let process = spawn(words, environment, output: nil, error: nil, session: true) else { return false }
+  DispatchQueue.global().async { waitpid(process, nil, 0) }  // si termina mientras la app sigue abierta, no queda colgado
+  return true
 }
 
 /// Espera a que termine, así que no se llama desde el hilo principal. `limit` son segundos: events.py espera su turno
@@ -315,6 +341,14 @@ func problem(_ order: Order, _ outcome: Outcome) -> String? {
   case (.cloneRepo, _): return "No se pudo clonar el repositorio."
   case (.removeReport, _): return "No se pudo quitar el análisis."
   case (.setClonePrompt, _): return "No se pudo cambiar la pregunta al clonar."
+  case (.browserWatch, _): return "No se pudo leer si se vigilan tus navegadores. \(reinstall)"
+  case (.setBrowserWatch, _):
+    // browser_watch.py dice en una línea por qué no se pudo, y es para la persona. Lo que diga Python, no.
+    let mark = "browser_watch.py: ", reason = said.hasPrefix(mark) ? String(said.dropFirst(mark.count)) : ""
+    if reason.isEmpty {
+      return "No se pudo cambiar la vigilancia de tu navegador." + (said.isEmpty ? "" : " \(reinstall)")
+    }
+    return "No se pudo cambiar la vigilancia de tu navegador: «\(oneLine(reason, 600))»."
   case (.addOwner, _): return "No se agregó el dueño."
   case (.removeOwner, _): return "No se quitó el dueño."
   case (.setAgent, _): return "No se pudo cambiar el aviso del agente."

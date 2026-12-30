@@ -14,15 +14,15 @@ test_install_layout_and_modes() {
   chmod +a "everyone allow read,file_inherit,directory_inherit" "$SUPPORT"  # lo heredaría la carpeta nueva
   install_root
   exits 0
-  says 'Quedó instalada la versión' 'quedaron bloqueados' 'hay que darle el permiso' LAUNCHER=replaced
+  says 'Quedó instalada la versión' 'quedaron bloqueados' 'si quieres vigilar tu navegador' 'Recomendaciones' LAUNCHER=replaced
   only_ours_is_there
   same "$(cd "$INSTALLED" && LC_ALL=C && print -r -- *(DN) etc/*(DN))" "MacCodeGuard.app MacCodeGuard.srchash \
 MacCodeGuardBar.app MacCodeGuardBar.srchash VERSION apply-lists.zsh check-update.zsh clone-guard.zsh etc install lib \
-mac-code-guard.zsh npm-guard own-list.zsh repos shell.zsh wait-days.zsh etc/own-list.lock etc/python"
+mac-code-guard.zsh npm-guard own-list.zsh repos restart-bar.zsh shell.zsh wait-days.zsh etc/own-list.lock etc/python"
   same "$(<"$INSTALLED/etc/python")" "$APPLE_PYTHON"
   local name
   for name in lib npm-guard repos apply-lists.zsh check-update.zsh clone-guard.zsh own-list.zsh mac-code-guard.zsh \
-    shell.zsh wait-days.zsh; do
+    restart-bar.zsh shell.zsh wait-days.zsh; do
     diff -r "$REPO/src/$name" "$INSTALLED/$name"
   done
   diff -r -x build.zsh "$REPO/install" "$INSTALLED/install"  # el compilador es simulado
@@ -83,7 +83,7 @@ test_changed_launcher_is_replaced() {
   new_app
   install_root
   exits 0
-  says LAUNCHER=replaced 'hay que darle el permiso'
+  says LAUNCHER=replaced 'si quieres vigilar tu navegador'
   not same "$(inode "$INSTALLED/MacCodeGuard.app")" "$before"
   diff -r "$STAGE/MacCodeGuard.app" "$INSTALLED/MacCodeGuard.app"
   cmp "$STAGE/MacCodeGuard.srchash" "$INSTALLED/MacCodeGuard.srchash"
@@ -264,7 +264,9 @@ test_stage_that_is_not_what_was_built() {
     'touch install/state.pyc' "Python compilado, 'install/state.pyc'" \
     'touch src/npm-guard/x.PYC' 'tiene Python compilado' \
     'rm src/wait-days.zsh' wait-days.zsh \
+    'rm src/restart-bar.zsh' restart-bar.zsh \
     'rm src/lib/wait_days.py' wait_days.py \
+    'rm src/lib/browser_watch.py' browser_watch.py \
     'rm src/lib/own_list.py' own_list.py \
     'rm src/lib/config_readers.py' config_readers.py \
     'rm src/lib/lists_store.py' lists_store.py \

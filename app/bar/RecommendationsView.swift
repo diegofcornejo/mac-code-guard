@@ -50,9 +50,40 @@ struct RecommendationsView: View {
       }
       SwiftUI.Section {
         Card(name: "Cuida tu navegador") {
-          BrowsersView(states: monitor.browsers, note: monitor.browsersNote, copy: copy)
+          Toggle("Vigilar tu navegador", isOn: Binding(
+            get: { monitor.browserWatch }, set: { monitor.setBrowserWatch($0) }))
+            .toggleStyle(.checkbox)
+          if let problem = monitor.browserWatchProblem {
+            Text(verbatim: problem).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+          }
+          browserCard
           Bullets(texts: browserAdvice)
         }
+      }
+    }
+  }
+
+  /// Lo que se ve de los navegadores: con el permiso, sus filas; sin él, el paso a paso; apagada, la línea que dice que
+  /// no se lee ninguno. Apagada no muestra estados viejos: la vigilancia los guarda, y aquí no se ven.
+  @ViewBuilder private var browserCard: some View {
+    let texts = browserWatchTexts(browserWatchCard(browserWatch: monitor.browserWatch, fda: monitor.fda))
+    if texts.rows {
+      BrowsersView(states: monitor.browsers, note: monitor.browsersNote, copy: copy)
+    } else {
+      if let note = texts.note {
+        Text(verbatim: note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+      }
+      if !texts.steps.isEmpty { Bullets(texts: texts.steps) }
+      if texts.buttons {
+        HStack(spacing: 16) {
+          PageButton(
+            title: "Abrir Ajustes…", spoken: "Abrir Ajustes de Acceso total al disco", page: .privacy
+          ).buttonStyle(.borderedProminent)
+          // Lee la opción y, al terminar, refresh: así ve el permiso que la persona acaba de dar en Ajustes.
+          Button("Revisar otra vez") { monitor.loadBrowserWatch() }
+          Spacer(minLength: 0)
+        }
+        .padding(.top, 4)
       }
     }
   }

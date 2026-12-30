@@ -415,7 +415,7 @@ class Preparation(unittest.TestCase):
 
     def test_prepare_builds_only_when_missing(self):
         class Backend:
-            _reference = "imagen"
+            _reference = "mac-code-guard-sandbox:1.1.0"
 
             def __init__(self):
                 self.ready = False
@@ -435,13 +435,56 @@ class Preparation(unittest.TestCase):
             engine = AppleContainer(backend, registry)
             said = []
             self.assertTrue(engine.prepare(said.append))
-            self.assertEqual((len(said), backend.built), (1, [True]))
+            self.assertEqual(backend.built, [True])
+            self.assertEqual(len(said), 2)
+            self.assertIn("No se encontró la imagen del sandbox", said[0])
+            self.assertIn("Imagen del sandbox lista", said[1])
             self.assertTrue(engine.prepare(said.append))
-            self.assertEqual((len(said), len(backend.built)), (1, 1))
+            self.assertEqual((len(said), len(backend.built)), (2, 1))
         finally:
             shutil.rmtree(registry, ignore_errors=True)
 
-    def test_prepare_rebuilds_the_image_when_the_effective_lists_change(self):
+    def test_prepare_says_when_the_image_failed(self):
+        class Backend:
+            _reference = "mac-code-guard-sandbox:1.1.0"
+
+            def image_ready(self, reference):
+                return False
+
+            def build_image(self, context):
+                return False
+
+        backend = Backend()
+        registry = tempfile.mkdtemp(prefix="mcg-reg-")
+        self.addCleanup(shutil.rmtree, registry, True)
+        engine = AppleContainer(backend, registry)
+        said = []
+        self.assertFalse(engine.prepare(said.append))
+        self.assertIn("No se pudo generar la imagen del sandbox", said[-1])
+
+    def test_prepare_cleans_the_staging_folder_when_cancelled(self):
+        built = {}
+
+        class Backend:
+            _reference = "mac-code-guard-sandbox:1.1.0"
+
+            def image_ready(self, reference):
+                return False
+
+            def build_image(self, context):
+                built["context"] = context
+                raise KeyboardInterrupt
+
+        backend = Backend()
+        registry = tempfile.mkdtemp(prefix="mcg-reg-")
+        self.addCleanup(shutil.rmtree, registry, True)
+        engine = AppleContainer(backend, registry)
+        with self.assertRaises(KeyboardInterrupt):
+            engine.prepare(lambda text: None)
+        self.assertTrue(built["context"])
+        self.assertFalse(os.path.exists(built["context"]))
+
+    def test_prepare_reuses_the_same_reference_when_the_lists_change(self):
         import domains
 
         class Backend:
@@ -470,15 +513,52 @@ class Preparation(unittest.TestCase):
         self.addCleanup(shutil.rmtree, registry, True)
         engine = AppleContainer(backend, registry)
         self.assertTrue(engine.prepare())
-        self.assertEqual(len(backend.built), 1)
-        self.assertTrue(backend.built[0].startswith("mac-code-guard-sandbox:1.1.0-"))
-        self.assertEqual(len(backend.built[0].rpartition("-")[2]), 16)
+        self.assertEqual(backend.built, ["mac-code-guard-sandbox:1.1.0"])
         self.assertTrue(engine.prepare())
         self.assertEqual(len(backend.built), 1)
         (Path(folder) / "known.txt").write_text("dos.example\n", "utf-8")
         self.assertTrue(engine.prepare())
-        self.assertEqual(len(backend.built), 2)
-        self.assertNotEqual(backend.built[0], backend.built[1])
+        self.assertEqual(len(backend.built), 1)
+        self.assertEqual(AppleContainer.NAME, "Apple container")
+
+
+class SandboxInfoImage(unittest.TestCase):
+    def test_window_info_checks_the_fixed_image_reference(self):
+        import domains
+        import sandbox_info
+
+        folder = tempfile.mkdtemp(prefix="mcg-lists-")
+        self.addCleanup(shutil.rmtree, folder, True)
+        (Path(folder) / "known.txt").write_text("uno.example\n", "utf-8")
+        previous = domains.OVERLAY
+        domains.OVERLAY = folder
+        self.addCleanup(setattr, domains, "OVERLAY", previous)
+        asked = []
+        seen = []
+
+        class FakeCLI:
+            def __init__(self, reference, version):
+                seen.append(reference)
+                self.version_value = version
+
+            def version(self):
+                return self.version_value
+
+            def image_ready(self, reference):
+                asked.append(reference)
+                return reference == "mac-code-guard-sandbox:1.1.0"
+
+        with mock.patch.object(sandbox_info.apple_container, "CLI",
+                               side_effect=lambda reference: FakeCLI(reference, "1.8.0")), \
+             mock.patch.object(sandbox_info.colima, "CLI",
+                               side_effect=lambda reference: FakeCLI(reference, "0.10.3")), \
+             mock.patch.object(sandbox_info, "_find", return_value="/opt/homebrew/bin/colima"):
+            apple = sandbox_info._apple()
+            colima_engine = sandbox_info._colima()
+        self.assertEqual(seen, ["mac-code-guard-sandbox:1.1.0", "mac-code-guard-sandbox:1.1.0"])
+        self.assertEqual(asked, ["mac-code-guard-sandbox:1.1.0", "mac-code-guard-sandbox:1.1.0"])
+        self.assertTrue(apple["imageReady"])
+        self.assertTrue(colima_engine["imageReady"])
 
 
 class Ahead(unittest.TestCase):

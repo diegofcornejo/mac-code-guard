@@ -65,10 +65,11 @@ class EventsCase(unittest.TestCase):
         self.assertEqual(result.returncode, code, result.stderr.decode())
         return result
 
-    def reconcile(self, findings=(), sections=ALL, blocked="", full=False, fda=None, code=0):
+    def reconcile(self, findings=(), sections=ALL, blocked="", full=False, fda=None, browser_watch=None, code=0):
         args = ["reconcile", "--sections", sections, "--blocked", blocked]
         args += ["--full"] if full else []
         args += ["--fda", fda] if fda else []
+        args += ["--browser-watch", browser_watch] if browser_watch else []
         return self.run_events(*args, stdin=encode(findings), code=code)
 
     def run_inside(self, *args, stdin=b"", now=None):
@@ -764,6 +765,16 @@ class UncheckedTest(EventsCase):
         self.run_events("clear")
         self.assertEqual({**self.status(), "unchecked": []}, {**clean, "message": UNSEEN})
 
+    def test_browser_sections_are_not_unchecked_when_their_watch_is_off(self):
+        self.assertEqual(self.check(browser_watch="off"), [])
+        self.assertEqual(self.check(blocked="9"), [9])
+        self.assertEqual(self.check(blocked="9,12", browser_watch="off"), [9])
+        self.set_old([2, 5, 6, 7, 12, 13])
+        self.reconcile(sections="1,2,4", browser_watch="off")
+        self.assertEqual(self.status()["unchecked"], [13])
+        self.set_old([2, 5, 6, 7, 12, 13])
+        self.assertEqual(self.check(blocked="5,6,7,12"), [5, 6, 7, 12])
+
 
 UNSEEN = "Nada nuevo: hay partes que no se pudieron revisar"
 
@@ -828,6 +839,83 @@ class UnseenPartTest(EventsCase):
                 self.assertEqual(self.says(), ("ok", UNSEEN))
         self.look()
         self.assertEqual(self.says(), ("ok", "Todo limpio"))
+
+
+class BrowserWatchOffTest(EventsCase):
+    """Sin vigilar el navegador, sus secciones no dejan nada pendiente ni cierran lo que ya se había encontrado."""
+
+    def blocked(self, section):
+        return finding("aviso", section, "blocked", f"lugar {section}", f"No se pudo leer {section}")
+
+    def test_blocked_browser_warnings_stop_counting_when_watch_is_off(self):
+        for section in (5, 6, 7, 12):
+            with self.subTest(section):
+                self.use_folder(f"blocked {section}")
+                self.reconcile([self.blocked(section)], sections=WHOLE, blocked=str(section), full=True)
+                key = key_of(section, "blocked", f"lugar {section}")
+                self.assertIn(key, self.open_json())
+                self.assertEqual(self.status()["state"], "change")
+                self.reconcile([], sections=WHOLE, full=True, browser_watch="off")
+                self.assertNotIn(key, self.open_json())
+                self.assertEqual(json.loads(self.run_events("pending").stdout), [])
+                self.assertEqual((self.status()["state"], self.status()["unchecked"]), ("ok", []))
+                self.assertEqual(self.run_events("verdict", "0").stdout, b"clean\n")
+
+    def test_real_browser_alert_stays_open_when_watch_is_off(self):
+        for section in (5, 6, 7, 12):
+            with self.subTest(section):
+                self.use_folder(f"real {section}")
+                alert = finding("alerta", section, "real", "x")
+                self.reconcile([alert], sections=WHOLE, full=True)
+                key = key_of(section, "real", "x")
+                self.reconcile([], sections=WHOLE, full=True, browser_watch="off")
+                self.assertEqual(self.open_json()[key]["state"], "open")
+                self.assertEqual(self.states(), ["open"])
+                self.assertEqual((self.status()["state"], self.status()["unchecked"]), ("alert", []))
+
+    def test_no_new_browser_finding_is_recorded_when_watch_is_off(self):
+        for section in (5, 6, 7, 12):
+            with self.subTest(section):
+                self.use_folder(f"new {section}")
+                self.reconcile([finding("alerta", section, "real", "x")], sections=WHOLE, full=True,
+                               browser_watch="off")
+                self.assertEqual(self.open_json(), {})
+                self.assertEqual(self.status()["state"], "ok")
+
+    def test_section_2_browser_findings_follow_the_watch_option(self):
+        flags = finding("alerta", 2, "real_profile_debug", "Browser", "Otro programa", "usa tu perfil real")
+        other = finding("aviso", 2, "malware_mentioned", "x", "Un programa menciona un archivo", "x")
+        self.reconcile([flags, other], sections=WHOLE, full=True)
+        self.reconcile([], sections=WHOLE, full=True, browser_watch="off")
+        self.assertEqual(set(self.open_json()), {key_of(2, "real_profile_debug", "Browser")})
+        self.assertEqual(self.open_json()[key_of(2, "real_profile_debug", "Browser")]["state"], "open")
+        new = finding("aviso", 2, "empty_profile_debug", "Chromium", "Otro programa", "perfil vacío")
+        self.reconcile([new], sections=WHOLE, full=True, browser_watch="off")
+        self.assertEqual(set(self.open_json()), {key_of(2, "real_profile_debug", "Browser")})
+
+    def test_section_2_browser_blocked_warning_follows_the_watch_option(self):
+        blocked = finding("aviso", 2, "blocked", "los navegadores abiertos", "No se pudieron revisar los navegadores")
+        key = key_of(2, "blocked", "los navegadores abiertos")
+        self.reconcile([blocked], sections=WHOLE, blocked="2", full=True)
+        self.assertIn(key, self.open_json())
+        self.assertEqual(self.status()["state"], "change")
+        before = self.log()
+        self.reconcile([], sections=WHOLE, blocked="2", full=True, browser_watch="off")
+        self.assertNotIn(key, self.open_json())
+        self.assertEqual(self.status()["state"], "ok")
+        self.assertEqual(self.log(), before)  # sin un «Ya no está» falso
+        self.assertEqual([event for event in self.logged(key) if event["state"] == "resolved"], [])
+        self.reconcile([blocked], sections=WHOLE, full=True, browser_watch="off")
+        self.assertNotIn(key, self.open_json())
+        self.assertEqual(self.status()["state"], "ok")
+
+    def test_unchecked_and_fda_while_watch_is_off(self):
+        self.reconcile([], sections=WHOLE, blocked="5,6,7,9,12", full=True, fda="0", browser_watch="off")
+        status = self.status()
+        self.assertEqual((status["unchecked"], status["fda"]), ([9], False))
+        self.reconcile([], sections=WHOLE, full=True, fda="1", browser_watch="off")
+        status = self.status()
+        self.assertEqual((status["unchecked"], status["fda"]), ([], True))
 
 
 class ChangeTest(EventsCase):

@@ -25,8 +25,9 @@
 
 ## Las partes
 
-- **La vigilancia** revisa la Mac y anota lo que encuentra. Es la única con el permiso de Acceso total al disco, porque sin
-  él macOS no deja leer los perfiles del navegador. No muestra nada en la pantalla.
+- **La vigilancia** revisa la Mac y anota lo que encuentra. No muestra nada en la pantalla. Para vigilar tu navegador
+  necesita el permiso de Acceso total al disco, porque sin él macOS no deja leer sus perfiles; es la única app que puede
+  tenerlo, y solo se usa si enciendes «Vigilar tu navegador» en «Recomendaciones». Sin ese permiso revisa todo lo demás.
 - **El ícono** de la barra de menú lee lo que anotó la vigilancia. Muestra los avisos, y abre
   [la ventana](#la-ventana) con lo que te está cuidando, el registro y tu lista.
 - **La búsqueda de versiones** pregunta en GitHub si hay una más nueva y si hay listas de dominios nuevas. No tiene permisos
@@ -101,7 +102,7 @@ Al cerrarla, la vigilancia y el ícono siguen.
 | **Registro** | Una fila por cada alerta o aviso, con lo más nuevo arriba. Debajo del título dice si ya no se ve, desde cuándo y cuánto duró, y el detalle cuenta su historia. Si vuelve a salir después de terminar, es otra fila. Puedes filtrar, buscar, exportar y borrar. Elige una fila para ver el detalle y «Qué hacer», y para marcarla como revisada. El número de al lado es cuánto hay sin revisar |
 | **Protecciones** | Qué se revisa y cada cuánto, los dominios bloqueados, los archivos de inicio, [los proyectos en que confías](#los-proyectos-en-que-confías) y [las listas](#las-listas-de-dominios). Aquí cambias [tu lista](#tu-lista), actualizas las listas de dominios y eliges [qué paquetes pueden correr scripts de instalación](#los-scripts-de-instalación-permitidos) |
 | **Repositorios** | [Analizar un repositorio antes de clonarlo](#analizar-un-repositorio-antes-de-clonarlo), ver el resultado y los análisis anteriores |
-| **Recomendaciones** | Lo que conviene hacer además de tener mac-code-guard: [LuLu](#la-recomendación-de-lulu) y [cómo está cada navegador](#tus-navegadores) |
+| **Recomendaciones** | Lo que conviene hacer además de tener mac-code-guard: [LuLu](#la-recomendación-de-lulu) y [«Vigilar tu navegador»](#tus-navegadores), con el paso a paso para darle el permiso y cómo está cada navegador. Al lado, un número amarillo dice cuántas quedan por resolver |
 | **Ajustes** | Mostrar u ocultar el ícono, [cuántos días esperar](#elegir-cuántos-días-esperar) antes de instalar una versión nueva, los permisos de macOS, el sandbox y la pregunta al clonar, la versión y el commit que tienes instalados, y cómo desinstalar |
 
 **Ningún botón apaga una protección,** porque un malware podría usar el mismo botón. Con
@@ -124,7 +125,7 @@ Cada fila de «Estado» dice lo que encontró la última revisión:
 | Espera de 7 días, o de los días que elegiste | Que esté puesta en la configuración de npm, pnpm y bun, y en la de yarn si encuentra yarn, y que nada la anule. La vigilancia mira el archivo de yarn solo si encuentra yarn en Homebrew, `/usr/local`, `~/.yarn`, Volta, nvm o corepack. Si tu único yarn es el de fnm, asdf o mise, no avisa si `~/.yarnrc.yml` pierde sus dos líneas: míralo con `mcg npm-guard estado`. No mira qué versión de cada uno tienes, y las de antes de npm 11.19, pnpm 11, bun 1.3 y yarn 4.10 no le hacen caso. yarn 1 solo espera en una Terminal con npm-guard | «Falta», con el aviso. «No se sabe» si acabas de cambiar el número y falta revisarlo, o si el número no se pudo leer |
 | Pregunta antes de clonar (clone-guard) | Que la pregunta antes de clonar esté disponible en «Ajustes › Sandbox». Con «✓ Activa» dice en qué Terminales, y si falta tu aprobación en Codex | «Apagada» no es un problema: viene así, o necesita un sandbox o «Ajustes». «No se sabe» si la vigilancia no está dando datos |
 | Dominios bloqueados | Que los de la lista sigan bloqueados en `/etc/hosts` | «Falta», con el aviso |
-| Acceso total al disco | Que la vigilancia tenga el permiso | «Falta», y un botón que abre Ajustes |
+| Vigilar tu navegador | Que la opción esté encendida y, si lo está, que la vigilancia tenga el permiso | «Apagada» no es un problema. «Falta el permiso» dice que el paso a paso está en «Recomendaciones», y no cambia el ícono ni el estado de la app |
 | Listas de dominios | Que la última búsqueda de listas nuevas, que hace la búsqueda de versiones cada 6 horas, haya salido bien y sea de hace menos de dos días | «✓ Al día» si no hay listas nuevas. «Hay listas nuevas» y cuáles, si las hay. «No se sabe» si todavía no se buscaron, si la última búsqueda falló o fue hace más de dos días, o si la vigilancia no está dando datos |
 
 **«Falta» sigue ahí aunque marques el aviso como revisado,** hasta que lo arregles.
@@ -162,21 +163,40 @@ vez, cada gestor tiene [una opción para esa orden](#no-esperar-una-vez).
 
 ### Tus navegadores
 
-En «Recomendaciones», la tarjeta «Cuida tu navegador» tiene una fila por cada navegador que tienes, con cuántos perfiles y
-extensiones tiene. No es una revisión aparte: muestra lo que ya encontraron las secciones de [Qué revisa](#qué-revisa).
+En «Recomendaciones», la tarjeta «Cuida tu navegador» tiene la casilla «Vigilar tu navegador». Encendida, mac-code-guard lee
+tus navegadores; apagada, no lee ninguno y las secciones de navegador de [Qué revisa](#qué-revisa) no se revisan ni cuentan
+como algo que faltó. Encenderla o apagarla no pide la contraseña: es un archivo de tu carpeta de datos. En una instalación
+nueva viene apagada, y al actualizar desde una versión anterior queda encendida si la vigilancia ya tenía el permiso, y
+apagada si no.
+
+| La casilla | Cuándo sale | Qué muestra |
+|---|---|---|
+| **Apagada** | La opción está apagada | Una línea que dice que no se lee ningún navegador. No muestra estados viejos |
+| **Encendida, con el permiso** | La vigilancia tiene el permiso | Una fila por cada navegador que tienes, con cuántos perfiles y extensiones tiene, y cómo está cada uno |
+| **Encendida, sin el permiso** | Falta el permiso, o no se sabe si está | El paso a paso para darlo, con los botones «Abrir Ajustes…» y «Revisar otra vez». Hasta que el permiso esté, no se lee ningún navegador |
+
+Encendida y con el permiso, la vigilancia revisa las secciones de navegador: los puentes (5), las extensiones (6), los
+contactos (7), los perfiles y políticas (12), y la parte de navegadores de la sección 2. La primera vez que los revisa
+guarda la parte de navegadores de la línea base, para que lo que ya había no salga como nuevo. Si después apagas la
+opción, lo que se encontró de tus navegadores sigue en «Registro»; deja de contar lo que solo pedía el permiso.
+
+Cada fila de navegador resume lo que ya encontraron esas secciones, y no es una revisión aparte:
 
 | Estado | Cuándo sale |
 |---|---|
 | **Cumple** | Se leyó todo lo de ese navegador, el modo desarrollador está apagado, ninguna extensión se cargó desde una carpeta, y no hay nada suyo sin revisar en ninguna sección |
 | **Revisa 1 cosa** | Dice qué es, en qué perfil y dónde se cambia. Si son más, dice cuántas |
 | **Aceptado** | Hay algo que no cumple, y ya lo marcaste como revisado. Sigue diciendo qué es |
-| **No se pudo revisar** | Falta el permiso, hay un archivo dañado, o la última revisión completa falló o es vieja. Nunca sale como «Cumple» |
+| **No se pudo revisar** | Hay un archivo dañado, o la última revisión completa falló o es vieja. Nunca sale como «Cumple» |
 | **No se revisa** | Firefox y Safari. Dice dónde mirar tú sus extensiones |
 
 - **«Copiar dirección»** copia la dirección de la página de extensiones, como `chrome://extensions`. Pégala tú en ese
   navegador: la app no lo abre.
-- **Un «!» amarillo junto a «Recomendaciones»** sale mientras un navegador diga «Revisa…». Se va cuando lo arreglas o lo
-  marcas como revisado. Lo que falta por revisar lo sigue contando «Registro».
+- **El número amarillo junto a «Recomendaciones»** cuenta las recomendaciones que quedan por resolver:
+  [LuLu](#la-recomendación-de-lulu), si no tienes LuLu ni Little Snitch y no marcaste «No me interesa, no me lo recuerdes»
+  en su tarjeta, y «Vigilar tu navegador», si está apagada o encendida sin el permiso. Cuando no queda ninguna y un
+  navegador dice «Revisa…», sale un «!» amarillo en su lugar. Los dos se van cuando lo arreglas o lo marcas como revisado, y
+  ninguno cambia el ícono ni el estado de la app. Lo que falta por revisar lo sigue contando «Registro».
 - **La app no apaga nada en un navegador,** y de esto no sale ninguna notificación nueva.
 - **Lo que se ve sale de un archivo tuyo,** `browsers.json`, que cualquier programa tuyo puede cambiar. Uno falso podría
   mostrar «Cumple» en un navegador. El «!», «Registro» y «Estado» no dependen de ese archivo.
@@ -196,7 +216,8 @@ Si haces clic en ella, se abre «Recomendaciones», con lo que conviene elegir a
   salir unos 30 días después.
 - **Espera un buen momento:** solo sale si no queda nada por revisar. Si toca justo cuando sale otro aviso, espera al día
   siguiente.
-- **No es un aviso:** no cambia el color del ícono, no cuenta como algo sin revisar y no queda en el registro.
+- **No es un aviso:** no cambia el color del ícono, no cuenta como algo sin revisar y no queda en el registro. Cuenta en el
+  número amarillo de «Recomendaciones», como dice [Tus navegadores](#tus-navegadores).
 
 ### La vigilancia parece detenida
 
@@ -212,7 +233,8 @@ Si dice «Falta terminar la instalación», pídele a tu agente que la termine, 
 
 ## Qué revisa
 
-Cada 10 segundos corren las secciones 1, 2 y 4. Cada 5 minutos corren todas.
+Cada 10 segundos corren las secciones 1, 2 y 4. Cada 5 minutos corren todas. Las de navegador (5, 6, 7 y 12, y la parte de
+navegadores de la 2) corren solo con [«Vigilar tu navegador»](#tus-navegadores) encendida y con el permiso que necesita.
 
 | Sección | Qué mira |
 |---|---|
@@ -231,7 +253,9 @@ Cada 10 segundos corren las secciones 1, 2 y 4. Cada 5 minutos corren todas.
 | 13. Proxy, DNS, acceso remoto y certificados | Lo que permite desviar o leer tu tráfico, o entrar a tu Mac |
 
 **Los navegadores** de las secciones 5, 6, 7 y 12 son Chrome, Chrome Beta, Chrome Canary, Chromium, Brave, Edge, Arc,
-Vivaldi, Opera y Dia. Firefox y Safari no están cubiertos: si los tienes, el registro lo dice como información.
+Vivaldi, Opera y Dia. Firefox y Safari no están cubiertos: si los tienes, el registro lo dice como información. Con «Vigilar
+tu navegador» apagada, o sin el permiso que necesita, esas secciones no se revisan: no dan avisos ni alertas nuevos, no
+salen como no revisadas y no cuentan como algo que faltó.
 
 **Para saber si el acceso remoto está encendido,** la vigilancia mira primero si algún programa tiene los puertos 22, 5900 y
 3283. Para eso los reserva un instante, sin atender a nadie, y los suelta. Si están libres, que es lo normal, el acceso remoto
@@ -247,7 +271,8 @@ nada y cuelga apenas contesta.
 
 **La línea base** es una foto de lo que había en tu Mac al terminar la instalación: programas de arranque, extensiones,
 perfiles, red y certificados. Con ella se sabe qué es nuevo. Lo que coincide con una señal de un malware conocido es alerta
-aunque esté en la línea base.
+aunque esté en la línea base. La parte de los navegadores se guarda solo con «Vigilar tu navegador» encendida y con el
+permiso: la primera vez que los revisa con el permiso, la vigilancia la agrega una sola vez, con lo que ya había.
 
 ## Las alertas
 
@@ -425,8 +450,8 @@ el manifiesto de las cinco. Las otras dos, `known.txt` y `pass_through.txt`, se 
 abre o actualiza un issue con los dominios de OSV que nadie revisó, para que una persona los pase a la lista o a los que
 quedaron fuera. Lo que cambia en el repositorio llega a tu Mac cuando pulsas «Actualizar» o «Actualizar ahora».
 
-**El sandbox usa las listas que valen en esta Mac.** La imagen del sandbox se arma con ellas, y si cambian se vuelve a
-armar antes del siguiente análisis.
+**El sandbox usa las listas que valen en esta Mac cuando se arma su imagen.** La imagen se hace una vez con la receta y las
+listas de ese momento; si después actualizas las listas, no se vuelve a armar.
 
 ## Los scripts de instalación permitidos
 
@@ -945,6 +970,8 @@ Hay malware que roba contraseñas con cuadros falsos. Los de mac-code-guard sale
 - Justo después de que eliges otro número de días en «Ajustes» y confirmas el cambio.
 - En la Terminal, justo después de que respondes «s» a un cambio de tu lista.
 
+Encender o apagar «Vigilar tu navegador» en «Recomendaciones» no pide la contraseña: es un archivo de tu carpeta de datos.
+
 **Si sale un cuadro, tú no pulsaste nada y tu agente no te avisó justo antes, no es de mac-code-guard. No escribas la
 contraseña** y trátalo como una [alerta](../README.md#qué-hacer-ante-una-alerta).
 
@@ -970,11 +997,11 @@ si ya lo tienes, Colima 0.10.3 o posterior. Con Colima, el guard usa un perfil p
 del perfil y del runtime que ya uses (por ejemplo, `default` con docker): no toca tus máquinas, tu configuración de ssh ni
 tu contexto de Docker. Podman todavía no se conecta: muy pronto. Si no tienes
 ningún motor, la orden lo dice y explica cómo descargarlo; mientras tanto, el resto de mac-code-guard sigue igual. La
-imagen del sandbox se arma con su receta y las listas de dominios que valen en esta Mac (la primera vez puede tardar unos
-minutos), y queda en el motor de tu Mac (con Colima, en una copia privada que se carga en cada perfil nuevo). Su etiqueta
-lleva la huella de esas listas: si las actualizas en «Protecciones › Listas», se vuelve a armar con las nuevas antes del
-siguiente análisis. Cada análisis usa tu conexión, tu memoria y tu disco por un rato, y al terminar borra la máquina y sus
-datos, que son solo de ella.
+imagen del sandbox se arma con su receta y las listas de dominios que valen en esta Mac cuando se arma (puede tardar unos
+minutos), y queda en el motor de tu Mac (con Colima, en una copia privada que se carga en cada perfil nuevo). Su etiqueta es
+siempre `mac-code-guard-sandbox:1.1.0`, y si actualizas las listas en «Protecciones › Listas», no se vuelve a armar. Cada
+análisis usa tu conexión, tu memoria y tu disco por un rato, y al terminar borra la máquina y sus datos, que son solo de
+ella.
 
 ### Preguntar antes de clonar
 
@@ -1029,8 +1056,10 @@ Funcionan en una Terminal nueva, con zsh. `mac-code-guard --help` los muestra to
 Con cualquiera de ellos, 2 significa que la opción está mal escrita. En los que la tabla no da otro significado, 3 quiere decir
 que algo no se pudo guardar. **Con `--finish-install`, 3 es una alerta.**
 
-**El 5 de `--check` no es una alerta.** Es lo normal si tu Terminal no tiene Acceso total al disco: macOS no le deja leer los
-perfiles del navegador. No hace falta dárselo, aunque el texto lo aconseje. La vigilancia tiene su propio permiso y sí los lee.
+**El 5 de `--check` no es una alerta.** Con «Vigilar tu navegador» apagada, o cuando tu Terminal no tiene Acceso total al
+disco, `--check` no lee los navegadores y no sale 5 por eso. No hace falta darle el permiso a la Terminal, aunque el texto lo
+aconseje: la vigilancia tiene su propio permiso y los lee cuando la opción está encendida. Por lo demás, 5 quiere decir que
+algo no se pudo revisar.
 
 ## Versiones nuevas
 
@@ -1139,8 +1168,8 @@ mandarlo. En lo que sale de tus archivos de inicio se pueden ver, por ejemplo:
   [Ese aviso nunca te pide pegar un comando ni escribir una contraseña.](#versiones-nuevas)
 - **Los avisos dependen del ícono.** Si esa app no corre, la vigilancia sigue anotando, pero no te enteras. macOS la abre
   otra vez si se cierra.
-- **Si se reemplaza la app de la vigilancia,** macOS olvida el permiso y hay que darlo otra vez. Solo se reemplaza cuando
-  cambia su código o su ícono.
+- **Si se reemplaza la app de la vigilancia,** macOS olvida el permiso y hay que darlo otra vez, si quieres vigilar tu
+  navegador. Solo se reemplaza cuando cambia su código o su ícono.
 - **La app de la vigilancia solo la inicia macOS.** Si otro programa la corre directamente, macOS la cierra. Pero un programa
   todavía le puede pedir a macOS que abra otra copia, y podría darle a esa copia respuestas falsas del sistema. A la de siempre
   no la afecta.
@@ -1169,7 +1198,7 @@ Se arregla repitiendo la instalación desde el clon, sin desinstalar: pasos 1 a 
 | Cada paquete que yarn 1 necesita, también las dependencias | El registro público de npm, a través del filtro | Mientras corre yarn 1 en una Terminal con npm-guard. Son los mismos que yarn pediría sin el filtro |
 | Los nombres y versiones de los paquetes de un repositorio que analizas, y el dominio principal | OSV y el registro de ese dominio | Cuando analizas un repositorio |
 | El repositorio que analizas, y las dependencias si pides instalarlas | Su servidor y el de cada paquete, por tu conexión; el servidor ve tu dirección | Cuando analizas un repositorio |
-| Lo que trae la receta del sandbox y su imagen base | Debian, python.org, nodejs.org, registry.npmjs.org, github.com y docker.io | La primera vez que se prepara la imagen del sandbox, y cuando cambian las listas de dominios |
+| Lo que trae la receta del sandbox y su imagen base | Debian, python.org, nodejs.org, registry.npmjs.org, github.com y docker.io | Cuando falta la imagen del sandbox y se prepara: una vez, o si cambia la receta |
 | Si hay listas de dominios nuevas | GitHub, con el `git fetch` de la búsqueda de versiones | Cada 6 horas |
 | El manifiesto y las listas de dominios nuevas que actualizas | GitHub (`api.github.com` y `raw.githubusercontent.com`) | Cuando pulsas «Actualizar» o «Actualizar ahora» en «Protecciones › Listas» |
 | El instalador de Apple container, cuando lo pides desde Ajustes | github.com | Al pulsar «Descargar…» |
@@ -1194,6 +1223,7 @@ Lo que encuentra en tu Mac no se le manda a nadie.
 | El registro, la línea base y las copias de tus archivos de inicio | `~/Library/Application Support/MacCodeGuard/` | Tú y tus programas |
 | Cuándo se buscaron listas nuevas y cuáles hay | `lists-check.json`, dentro de la carpeta anterior | Tú y tus programas |
 | Cómo está cada navegador, para «Recomendaciones». Guarda los nombres de tus perfiles, y no los de tus extensiones | `browsers.json`, dentro de la carpeta anterior | Tú y tus programas |
+| Si se vigila tu navegador | `browser-watch`, dentro de la carpeta anterior | Tú y tus programas |
 | Los proyectos en que confías, y los nuevos en que `node_modules` estaba vacío | `projects.json`, dentro de la carpeta anterior | Tú y tus programas |
 | Lo que contestó el registro público de los paquetes que tú permitiste | `npm-answers.json`, ahí mismo | Tú y tus programas |
 | Las copias de tus archivos antes de cada cambio de la instalación | `respaldos`, dentro de esa misma carpeta | Tú y tus programas |

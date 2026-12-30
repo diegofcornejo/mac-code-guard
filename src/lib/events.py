@@ -32,7 +32,8 @@ from redact import redact  # noqa: E402
 from store import FileTooLarge, Store, StoreError  # noqa: E402
 
 USAGE = """Uso: events.py DATA ORDEN
-  reconcile --sections 1,2,4 [--blocked 6,7] [--full] [--fda 0|1|unknown]   (hallazgos por stdin)
+  reconcile --sections 1,2,4 [--blocked 6,7] [--full] [--fda 0|1|unknown] [--browser-watch on|off]
+                                                                              (hallazgos por stdin)
   add info|actualizacion TITLE DETAIL ACTION
   review KEY [DIGEST [ESTADO]] | accept KEY [DIGEST]   (con DIGEST y ESTADO, solo si no cambió)
   ack | pending | clear | export RUTA
@@ -53,6 +54,18 @@ MAX_RAW = 64 * 1024  # ocultar credenciales puede gastar 130 veces el tamaño de
 
 TEST_SECTION = 0  # la alerta de prueba: siempre avisa y no cuenta como revisión
 SECTIONS = set(range(1, 14))
+BROWSER_SECTIONS = {5, 6, 7, 12}  # las que no se revisan cuando no se vigila el navegador
+# La parte de navegador de la sección 2 son las opciones con que se abren los navegadores. Así la nombra checks.zsh.
+BROWSER_FLAGS = "los navegadores abiertos"
+
+
+def from_browsers(section: int, code: str, subject: str = "") -> bool:
+    """Si es de los navegadores: las secciones 5, 6, 7 y 12, o la parte de navegador de la 2."""
+    return section in BROWSER_SECTIONS or section == 2 and (
+        code.endswith("_profile_debug") or subject == BROWSER_FLAGS
+    )
+
+
 # Un archivo que no se entiende se puede aceptar, para que uno viejo no impida terminar la instalación.
 # Pero dañarlo no demuestra que lo que tenía ya no esté: mientras siga ahí, no se cierran las alertas de su sección.
 DAMAGED = "damaged_browser_file"
@@ -729,17 +742,19 @@ def unsaved_change(log: str, entry: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 
 
 def close_missing(
-    entries: Entries, found: Dict[str, Finding], checked: Set[int], now: datetime, read_log: Callable[[], str]
+    entries: Entries, found: Dict[str, Finding], checked: Set[int], now: datetime, read_log: Callable[[], str],
+    keep: Set[str],
 ) -> List[Dict[str, Any]]:
     """Cierra lo que ya no aparece en las secciones que sí se pudieron revisar.
 
     Una alerta que nadie revisó sigue en la lista, con el estado `resolved`. La de prueba no.
     Lo que se volvió a encontrar no estaba en la línea base: pierde la marca de `baseline_saved`.
+    `keep` son las claves que no se cierran aunque no aparezcan: las de los navegadores cuando no se vigilan.
     """
     damaged = {finding.section for finding in found.values() if finding.code == DAMAGED}
     gone = [
         key for key, entry in entries.items()
-        if key not in found and entry["section"] in checked
+        if key not in found and key not in keep and entry["section"] in checked
         and entry["level"] != "cambio" and entry["state"] != "resolved"
         and not (entry["level"] == "alerta" and entry["section"] in damaged)
     ]
@@ -766,29 +781,39 @@ def close_missing(
     return events
 
 
-def reconcile_options(args: List[str]) -> Tuple[Set[int], Set[int], bool, Dict[str, Optional[bool]]]:
-    """Las secciones, las que no se vieron, si es completa y lo que se sabe del permiso: vacío si nadie lo miró."""
+def reconcile_options(args: List[str]) -> Tuple[Set[int], Set[int], bool, Dict[str, Optional[bool]], bool]:
+    """Las secciones, las que no se vieron, si es completa, lo que se sabe del permiso y si se vigila el navegador."""
     answers = {"0": False, "1": True, "unknown": None}
+    watches = {"on": True, "off": False}
 
     def sections(text: str) -> Set[int]:
         return {int(number) for number in text.split(",") if number}
 
     try:
-        pairs, extra = getopt.getopt(args, "", ["sections=", "blocked=", "full", "fda="])
+        pairs, extra = getopt.getopt(args, "", ["sections=", "blocked=", "full", "fda=", "browser-watch="])
         options = dict(pairs)
         if extra:
             raise UsageError
         fda = {"fda": answers[options["--fda"]]} if "--fda" in options else {}
-        return sections(options["--sections"]), sections(options.get("--blocked", "")), "--full" in options, fda
+        browsers_watched = watches[options.get("--browser-watch", "on")]
+        return sections(options["--sections"]), sections(options.get("--blocked", "")), "--full" in options, fda, \
+            browsers_watched
     except (getopt.GetoptError, KeyError, ValueError) as error:
         raise UsageError from error
 
 
 def reconcile(folder: Folder, *args: str) -> None:
-    sections, blocked, full, fda = reconcile_options(list(args))
+    sections, blocked, full, fda, browsers_watched = reconcile_options(list(args))
+    if not browsers_watched:  # sin vigilar el navegador, sus secciones no se revisan ni se esperan
+        sections -= BROWSER_SECTIONS
+        blocked -= BROWSER_SECTIONS
     # Se lee antes de tomar el turno: las revisiones pueden tardar.
     data = sys.stdin.buffer.read(MAX_INPUT + 1)
     findings, understood = parse_findings(data[:MAX_INPUT])
+    if not browsers_watched:
+        findings = [
+            finding for finding in findings if not from_browsers(finding.section, finding.code, finding.subject)
+        ]
     real = bool(sections - {TEST_SECTION})  # la prueba no demuestra que la vigilancia esté viva
     full = full and real
     failed = any(finding.code == FAILED for finding in findings)
@@ -813,11 +838,21 @@ def reconcile(folder: Folder, *args: str) -> None:
         entries = load_open(folder, status)
         if OPEN in folder.unread and LOST_KEY not in entries:
             found[LOST_KEY] = PENDING_LOST
+        if not browsers_watched:
+            # El aviso de permiso de un navegador deja de contar al apagar la vigilancia. Lo encontrado sigue abierto.
+            browser_blocked = key_of(2, "blocked", BROWSER_FLAGS)
+            for key in [key for key, entry in entries.items()
+                        if entry["code"] == "blocked"
+                        and (entry["section"] in BROWSER_SECTIONS or key == browser_blocked)]:
+                del entries[key]
         reviewed = load_reviewed(folder)
         found = leave_known_out(found, entries, reviewed, folder.read_log)
         opened = [open_finding(entries, key, finding, reviewed, now) for key, finding in found.items()]
         events = [event for event in opened if event]
-        events += close_missing(entries, found, checked, now, folder.read_log)
+        kept = set() if browsers_watched else {
+            key for key, entry in entries.items() if from_browsers(entry["section"], entry["code"])
+        }
+        events += close_missing(entries, found, checked, now, folder.read_log, kept)
         # Cada archivo por separado: que falle uno no debe esconder la alerta en los demás.
         folder.save(REVIEWED, reviewed)
         # El registro va antes que open.json: si el proceso muere en medio, el evento se repite, no se pierde.
@@ -830,7 +865,10 @@ def reconcile(folder: Folder, *args: str) -> None:
                 update_log(folder.store, [], now, clean=True)
         # Si algo no se pudo leer o guardar, lo que se encontró puede no estar en ninguna parte.
         looked_at = set() if folder.problems else checked
-        fresh["unchecked"] = sorted((unchecked_sections(folder, status) | sections & SECTIONS) - looked_at)
+        unchecked = (unchecked_sections(folder, status) | sections & SECTIONS) - looked_at
+        if not browsers_watched:  # sin vigilar el navegador, esas secciones no se esperan revisar
+            unchecked -= BROWSER_SECTIONS
+        fresh["unchecked"] = sorted(unchecked)
         update_status(folder, status, entries, **fresh)
 
 
@@ -983,7 +1021,7 @@ def export(folder: Folder, path: str) -> None:
 
 # Cada orden, con las cantidades de argumentos que admite.
 COMMANDS = {
-    "reconcile": (reconcile, range(1, 9)), "add": (add, [4]), "review": (review, [1, 2, 3]), "accept": (accept, [1, 2]),
+    "reconcile": (reconcile, range(1, 11)), "add": (add, [4]), "review": (review, [1, 2, 3]), "accept": (accept, [1, 2]),
     "ack": (ack, [0]), "pending": (pending, [0]), "clear": (clear, [0]), "export": (export, [1]),
     "verdict": (verdict, [1]), "baseline-saved": (baseline_saved, [0]),
 }

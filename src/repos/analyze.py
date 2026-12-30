@@ -100,6 +100,9 @@ def _main(argv: Sequence[str], services: Services) -> int:
         return EXIT_CANCELLED
     if services.engine is None:
         return _refuse(NO_MOTOR)
+    name = getattr(services.engine, "NAME", "")
+    if type(name) is str and name:
+        _err(f"Usando {name}.")
     if install:
         _err(INSTALL_NOTICE)
     consent = services.consent

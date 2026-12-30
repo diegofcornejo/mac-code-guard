@@ -1,19 +1,22 @@
 """Muestra en la Terminal los hallazgos de una revisión hecha a mano, o lo que se vigila, sin guardar nada.
 
-Uso: report.py SECCIONES         (los hallazgos por stdin; SECCIONES son las que no se vieron completas)
+Uso: report.py SECCIONES [--browser-watch on|off]
+                                 (los hallazgos por stdin; SECCIONES son las que no se vieron completas)
      report.py --list [--json]   lo que se bloquea y se vigila, y de dónde viene cada cosa
 Sale con 1 si hay alertas y con 5 si no las hay pero faltó algo por ver, o si la lista propia no se puede leer.
+Con --browser-watch off, las secciones de navegador no cuentan como algo que faltó ver.
 """
 import json
 import os
 import sys
 from pathlib import Path
-from typing import Any, Dict, Iterable, List
+from typing import Any, Dict, Iterable, List, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # con -I, Python no busca en la carpeta del programa
 
 from events import (  # noqa: E402
-    MAX_TEXT, PLURALS, SEVERITY, Finding, group_by_key, parse_findings, safe_text, visible,
+    BROWSER_SECTIONS, MAX_TEXT, PLURALS, SEVERITY, Finding, from_browsers, group_by_key, parse_findings, safe_text,
+    visible,
 )
 from own_list import FISH_FOLDER, DamagedList, OwnList, indicator, is_from_repository, load  # noqa: E402
 
@@ -86,20 +89,44 @@ def describe_things(things: Dict[str, Any]) -> str:
     return "\n\n".join(blocks)
 
 
+def take_watch(args: List[str]) -> Tuple[List[str], bool]:
+    """Los argumentos sin --browser-watch on|off, y si se vigila el navegador. Sin él, se vigila."""
+    if "--browser-watch" not in args:
+        return args, True
+    position = args.index("--browser-watch")
+    value = args[position + 1:position + 2]
+    if value not in (["on"], ["off"]):
+        return [], True
+    return args[:position] + args[position + 2:], value == ["on"]
+
+
+def unseen_sections(text: str, watched: bool) -> bool:
+    """Si quedó algo por ver en las secciones que no se revisaron completas."""
+    return any(
+        watched or not part.isdigit() or int(part) not in BROWSER_SECTIONS
+        for part in text.split(",") if part
+    )
+
+
 def main() -> int:
-    if sys.argv[1:] in (["--list"], ["--list", "--json"]):
+    args, watched = take_watch(sys.argv[1:])
+    if args in (["--list"], ["--list", "--json"]):
         things = watched_things()
-        text = describe_things(things) if len(sys.argv) == 2 else json.dumps(things, ensure_ascii=False)
+        text = describe_things(things) if len(args) == 1 else json.dumps(things, ensure_ascii=False)
         sys.stdout.buffer.write((text + "\n").encode("utf-8", "replace"))
         return 5 if things["error"] else 0
-    if len(sys.argv) != 2:
+    if len(args) != 1:
         print(__doc__[__doc__.index("Uso:"):], end="", file=sys.stderr)
         return 2
     findings, understood = parse_findings(sys.stdin.buffer.read())
     grouped = sorted(group_by_key(findings).values(), key=lambda item: (SEVERITY[item.level], item.section))
-    unseen = [finding for finding in grouped if finding.code == "blocked"]
+    unseen = [
+        finding for finding in grouped
+        if finding.code == "blocked"
+        and (watched or not from_browsers(finding.section, finding.code, finding.subject))
+    ]
     seen = [finding for finding in grouped if finding.code != "blocked"]
-    incomplete = bool(sys.argv[1]) or not understood
+    incomplete = unseen_sections(args[0], watched) or not understood
 
     blocks = [describe(finding) for finding in seen]
     if unseen:

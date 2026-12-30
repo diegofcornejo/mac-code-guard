@@ -1,4 +1,4 @@
-# Pruebas de install/start.zsh. launchd, Ajustes y Finder son simulados.
+# Pruebas de install/start.zsh. launchd, `open` y `defaults` son simulados.
 
 source "$REPO/tests/install.zsh"
 
@@ -45,31 +45,35 @@ test_start_when_one_does_not_end() {
   not grep bootstrap "$T/asked"
 }
 
-test_start_without_the_permission_opens_settings() {
+# Sin Acceso total al disco la instalación no se detiene: la vigilancia contesta y no se abre nada.
+test_start_without_the_permission_says_the_watch_answers() {
   installed
   session
   watch_says 0
   person "$REPO/install/start.zsh"
-  exits 3
-  # El nombre que sale en la pantalla depende del idioma de la Mac.
-  says 'Falta el permiso de Acceso total al disco (Full Disk Access).' 'Acceso completo al disco' \
-    'Eludir protecciones del sistema' 'Invalidar protecciones del sistema' '(Bypass System Protections)' \
-    'Activar acceso total al disco' 'Activar acceso completo al disco' '(Turn On Full Disk Access)' \
-    '(Modify Settings)' '(Quit & Reopen)' 'Corre esto otra vez'
-  (( $(print -r -- "$OUT" | sed -n '/Falta el permiso/,$p' | wc -l) <= 12 ))  # corto: es lo que se lee con prisa
-  same "$(asked | grep open)" "open x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles
-open -R ROOT/MacCodeGuard.app"
-  watch_says 1  # la persona lo dio
-  : > "$T/asked"
+  exits 0
+  says 'Bien: la vigilancia cargó.' 'Bien: el ícono cargó.' 'la vigilancia contesta' \
+    'El permiso de Acceso total al disco no hace falta para el resto' 'solo para vigilar tu navegador, que está apagado' \
+    'Recomendaciones' 'muestra el paso a paso para darlo' 'Terminales'
+  lacks 'Falta el permiso' 'Acceso completo al disco' 'Eludir protecciones' 'Mal:' 'no tiene el permiso'
+  not grep '^open' "$T/asked"
+  same "$(<"$DATA/browser-watch")" off
+}
+
+# Con la vigilancia de navegadores encendida y sin el permiso, la instalación no falla: el paso a paso está en Recomendaciones.
+test_start_with_browser_watch_on_and_without_the_permission() {
+  installed
+  session
+  mkdir -p "$DATA"
+  print on > "$DATA/browser-watch"
+  watch_says 0
   person "$REPO/install/start.zsh"
   exits 0
+  says 'la vigilancia contesta' 'no tiene el permiso de Acceso total al disco, que hace falta para vigilar tu navegador' \
+    'Recomendaciones' 'está el paso a paso para darlo'
+  lacks 'Mal:' 'que está apagado'
   not grep '^open' "$T/asked"
-  watch_says 0
-  script open 'exit 1'
-  person "$REPO/install/start.zsh"
-  exits 3
-  says 'no se pudieron abrir las ventanas' '(System Settings → Privacy & Security → Full Disk Access)' \
-    "$INSTALLED/MacCodeGuard.app"
+  same "$(<"$DATA/browser-watch")" on
 }
 
 # Lo que dijo la vigilancia antes de detenerla no cuenta.
@@ -111,10 +115,10 @@ test_start_when_the_watch_cannot_tell_the_permission() {
   watch_says unknown
   : > "$T/asked"
   person "$REPO/install/start.zsh"
-  exits 1
-  says 'Bien: la vigilancia cargó.' 'Mal: la vigilancia contesta, pero no pudo saber si tiene el permiso.' \
-    'Mira en Ajustes → Privacidad y seguridad → Acceso total al disco (Full Disk Access)' "$OUR_FAULT"
-  lacks 'no contesta' 'Falta el permiso' 'Bien: la vigilancia tiene'
+  exits 0
+  says 'Bien: la vigilancia cargó.' 'la vigilancia contesta, pero no pudo saber si tiene el permiso de Acceso total al disco' \
+    'que solo hace falta para vigilar tu navegador' 'Recomendaciones' 'está el paso a paso para darlo' "$OUR_FAULT"
+  lacks 'no contesta' 'Falta el permiso' 'Mal:' 'Bien: la vigilancia contesta y tiene'
   not grep '^open' "$T/asked"
 }
 
@@ -180,4 +184,58 @@ test_start_wrong_use_and_not_installed() {
   exits 1
   says 'install-root.zsh'
   same "$(<"$T/asked")" ''
+}
+
+# La primera vez que arranca deja elegido si se vigila el navegador, según el permiso que tiene la vigilancia.
+test_start_chooses_browser_watch_once() {
+  installed
+  session
+  person "$REPO/install/start.zsh"
+  exits 0
+  same "$(<"$DATA/browser-watch")" on
+  same "$(/usr/bin/stat -f %Lp "$DATA/browser-watch")" 600
+  same "$(/usr/bin/stat -f %Lp "$DATA")" 700
+  # Ya está elegida: correrlo otra vez no la vuelve a escribir.
+  local before=$(inode "$DATA/browser-watch")
+  person "$REPO/install/start.zsh"
+  exits 0
+  same "$(inode "$DATA/browser-watch")" "$before"
+  # Sin permiso queda apagada; y si la vigilancia no lo sabe, también.
+  rm "$DATA/browser-watch"
+  watch_says 0
+  person "$REPO/install/start.zsh"
+  exits 0
+  same "$(<"$DATA/browser-watch")" off
+  rm "$DATA/browser-watch"
+  watch_says unknown
+  person "$REPO/install/start.zsh"
+  exits 0
+  same "$(<"$DATA/browser-watch")" off
+  # Si la vigilancia no contesta, no se inventa nada.
+  rm "$DATA/browser-watch"
+  print ':' > "$T/watch"
+  person "$REPO/install/start.zsh"
+  exits 1
+  says 'no contesta'
+  [[ ! -e $DATA/browser-watch && ! -L $DATA/browser-watch ]]
+}
+
+# Lo que la persona ya eligió no lo cambia una actualización, ni con permiso ni sin él.
+test_start_does_not_change_an_existing_browser_watch() {
+  installed
+  session
+  mkdir -p "$DATA"
+  print off > "$DATA/browser-watch"
+  local before=$(inode "$DATA/browser-watch")
+  person "$REPO/install/start.zsh"
+  exits 0
+  same "$(<"$DATA/browser-watch")" off
+  same "$(inode "$DATA/browser-watch")" "$before"
+  print on > "$DATA/browser-watch"
+  before=$(inode "$DATA/browser-watch")
+  watch_says 0
+  person "$REPO/install/start.zsh"
+  exits 0
+  same "$(<"$DATA/browser-watch")" on
+  same "$(inode "$DATA/browser-watch")" "$before"
 }

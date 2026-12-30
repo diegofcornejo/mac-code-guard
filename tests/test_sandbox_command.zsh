@@ -10,6 +10,17 @@ test_analyze_repo_without_motor() {
   says 'No hay un motor para analizar repositorios'
 }
 
+test_analyze_repo_without_motor_names_no_engine() {
+  make_home
+  guard --analyze-repo github.com/a/b
+  exits 3
+  says 'No hay un motor para analizar repositorios'
+  if [[ $OUT == *Usando* ]]; then
+    print -r -- "Nombró un motor sin tenerlo: $OUT"
+    return 1
+  fi
+}
+
 test_analyze_repo_rejects_a_bad_address() {
   make_home
   guard --analyze-repo esto-no-es-una-dirección

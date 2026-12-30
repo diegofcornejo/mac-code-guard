@@ -36,3 +36,6 @@ otro equipo. Y que sin internet puede que tú dejes de responder. Después sigue
 7. **No muestres secretos.** `~/.npmrc` y la carpeta `respaldos` pueden tener contraseñas de npm: no los imprimas.
 8. **Si te piden instalar, actualizar o desinstalar, no cambies ningún archivo del repositorio.**
 9. **No corras los scripts de `install/` para probarlos.** Cambian la Mac de verdad. Las pruebas usan una carpeta inventada.
+10. **No pidas el permiso de Acceso total al disco** al instalar ni al actualizar: la instalación y `verify.zsh` terminan sin
+    él. Solo hace falta para «Vigilar tu navegador», que es opcional y lo enciende la persona en «Recomendaciones», en la
+    ventana que abre el ícono, donde está el paso a paso. No enciendas ni apagues esa opción por ella.

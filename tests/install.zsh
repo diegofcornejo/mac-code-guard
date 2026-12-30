@@ -141,7 +141,8 @@ refuses() {
 
 # --- La sesión de la persona ---
 
-# session: launchd, `open` y `defaults` simulados. Anotan lo que les piden en $T/asked.
+# session: launchd, `open` y `defaults` simulados. Anotan lo que les piden en $T/asked. `open` sigue simulado para que
+# ninguna prueba abra ventanas de verdad, aunque los programas ya no lo usen.
 #   $T/loaded/NOMBRE    ese agente está cargado. Tiene su pid
 #   $T/off              los agentes que la persona apagó en Ajustes
 #   $T/fails            cuántas veces más falla bootstrap

@@ -62,21 +62,12 @@ def _find(names):
     return ""
 
 
-def _image_reference():
-    """La imagen del sandbox que corresponde a las listas efectivas en esta Mac, o "" si no se pueden leer."""
-    try:
-        return apple_container.image_reference(apple_container.IMAGE)
-    except (OSError, ValueError):
-        return ""
-
-
 def _apple():
     cli = apple_container.CLI(apple_container.IMAGE)
     version = cli.version()
     comparable = apple_container._comparable(version)
     usable = comparable is not None and comparable >= apple_container._comparable(apple_container.MIN_VERSION)
-    reference = _image_reference()
-    image_ready = bool(usable and reference and cli.image_ready(reference))
+    image_ready = bool(usable and cli.image_ready(apple_container.IMAGE))
     return {"installed": bool(version), "version": version, "usable": bool(usable), "imageReady": image_ready}
 
 
@@ -86,8 +77,7 @@ def _colima():
     version = cli.version() if path else ""
     comparable = colima._comparable(version)
     usable = comparable is not None and comparable >= colima._comparable(colima.MIN_VERSION)
-    reference = _image_reference()
-    image_ready = bool(usable and reference and cli.image_ready(reference))
+    image_ready = bool(usable and cli.image_ready(apple_container.IMAGE))
     return {"installed": bool(path), "version": version, "usable": bool(usable), "imageReady": image_ready}
 
 

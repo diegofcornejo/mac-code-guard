@@ -155,8 +155,10 @@ struct RepositoriesView: View {
       }
       if monitor.sandbox.needsImage {
         RowText(
-          name: "La primera vez se genera la imagen del sandbox",
-          detail: "Se arma desde la receta del guard; puede tardar unos minutos y solo sucede esta vez.")
+          name: "Falta generar la imagen del sandbox",
+          detail: "Se arma desde la receta del guard con las listas de dominios que valen en esta Mac; puede tardar "
+            + "unos minutos. Su etiqueta es siempre mac-code-guard-sandbox:1.1.0; si cambias las listas, no se vuelve "
+            + "a armar.")
       }
       if let failure = actions.failure {
         RowText(name: "No se pudo analizar", detail: failure)

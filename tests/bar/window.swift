@@ -46,6 +46,8 @@ final class Stage {
       atPath: place.data, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     try? FileManager.default.removeItem(atPath: place.data + "/events.jsonl")
     write("open.json", [String: Any]())
+    // La opción de vigilar el navegador empieza encendida, como en una Mac que ya tenía el permiso al actualizar.
+    try! Data("on\n".utf8).write(to: URL(fileURLWithPath: place.data + "/browser-watch"))
     review(fullAgo: 60)  // antes de cualquier cosa que pida la prueba
     add(events)
     monitor.onRead = { [unowned self] _ in
@@ -65,10 +67,11 @@ final class Stage {
   func iso(_ date: Date) -> String { date.ISO8601Format().replacingOccurrences(of: "Z", with: "+00:00") }
 
   /// La vigilancia acaba de revisar. `fullAgo`: hace cuántos segundos terminó una revisión completa. nil: ninguna.
-  func review(incomplete: Bool = false, fullAgo: Double? = 0) {
+  /// `fda`: si tiene el Acceso total al disco.
+  func review(incomplete: Bool = false, fullAgo: Double? = 0, fda: Bool = true) {
     let now = Date().addingTimeInterval(late)
     write("status.json", [
-      "state": "ok", "ts": iso(now), "full_ts": fullAgo.map { iso(now.addingTimeInterval(-$0)) } ?? NSNull(), "fda": true,
+      "state": "ok", "ts": iso(now), "full_ts": fullAgo.map { iso(now.addingTimeInterval(-$0)) } ?? NSNull(), "fda": fda,
       "incomplete": incomplete, "unchecked": [Int](),
     ] as [String: Any])
   }
@@ -701,6 +704,9 @@ func testRecommendations() {
 /// el estado en palabras.
 func testBrowsers() {
   turnOnReader()
+  // Con LuLu instalado no queda ninguna recomendación pendiente: la marca de la lista es solo por lo que falta revisar.
+  try! FileManager.default.createDirectory(
+    atPath: folder + "/root/Applications/LuLu.app", withIntermediateDirectories: true)
   let stage = Stage(), intro = "Así están hoy los navegadores de esta Mac. Se revisan cada 5 minutos."
   let mark = "Recomendaciones, hay algo por revisar", button = "Copiar la dirección de las extensiones de"
   let isOn = "El modo desarrollador está encendido", there = "Se apaga en chrome://extensions, arriba a la derecha."
@@ -782,6 +788,180 @@ func testBrowsers() {
   let address = "`chrome://extensions`", alone = size(address)
   let lines = size("x \(address) x", width: alone.width + 1).height / alone.height
   check(lines.rounded() == 3, "ocupa \(lines) líneas")
+}
+
+/// El interruptor de «Cuida tu navegador»: apagado no muestra los estados de los navegadores; encendido sin el permiso
+/// muestra el paso a paso y los dos botones; con el permiso, las filas de siempre. Aquí nunca se pulsa «Abrir Ajustes…»:
+/// abriría los Ajustes del Sistema de quien corre las pruebas.
+func testBrowserWatchCard() {
+  turnOnReader()
+  let stage = Stage(), place = Place(testRoot: folder), toggle = "Vigilar tu navegador"
+  let intro = "Así están hoy los navegadores de esta Mac. Se revisan cada 5 minutos."
+  let row = "Chrome, Revisa 1 cosa", settings = "Abrir Ajustes de Acceso total al disco", again = "Revisar otra vez"
+  let off = browserWatchTexts(.off).note!, needs = browserWatchTexts(.needsPermission).note!
+  let steps = browserWatchSteps
+  func checkbox() -> NSObject? {
+    elements(stage.window.contentView).first {
+      ask($0, "accessibilityRole") as? String == "AXCheckBox" && ask($0, "accessibilityLabel") as? String == toggle
+    }
+  }
+  func isWatched() -> Bool? { (checkbox().flatMap { ask($0, "accessibilityValue") } as? NSNumber)?.boolValue }
+  func pressToggle() { _ = (checkbox() as AnyObject?)?.accessibilityPerformPress?() }
+  func button(_ name: String) -> NSObject? {
+    elements(stage.window.contentView).first {
+      ask($0, "accessibilityRole") as? String == "AXButton" && ask($0, "accessibilityLabel") as? String == name
+    }
+  }
+  func canPress(_ name: String) -> Bool { (button(name) as AnyObject?)?.isAccessibilityEnabled?() == true }
+  func press(_ name: String) { _ = (button(name) as AnyObject?)?.accessibilityPerformPress?() }
+  func shows(_ parts: [String], not others: [String], _ step: String, line: UInt = #line) {
+    func said() -> String { spoken(stage.window.contentView) }
+    func isRight() -> Bool {
+      let text = said()
+      return parts.allSatisfy(text.contains) && !others.contains(where: text.contains)
+    }
+    check(wait(until: isRight), "\(step) dice: \(said())", line: line)
+  }
+
+  stage.see([("Chrome", true)])
+  stage.open(.recommendations)
+  shows([toggle, intro, row], not: [off, needs, settings, again], "encendida con el permiso")
+  check(isWatched() == true, "el interruptor está apagado")
+  check(button(settings) == nil && button(again) == nil, "botones de más con el permiso")
+
+  // Encendida sin el permiso: el paso a paso, y los dos botones se pueden pulsar.
+  stage.review(fda: false)
+  stage.read()
+  shows([toggle, needs] + steps + [settings, again], not: [intro, row, off], "encendida sin el permiso")
+  check(wait { canPress(settings) && canPress(again) }, "los botones no se pueden usar")
+
+  // Al aparecer el permiso, «Revisar otra vez» lo lee y vuelven las filas.
+  stage.review(fda: true)
+  press(again)
+  shows([intro, row], not: [needs, settings, again, steps[0]], "después de revisar otra vez")
+
+  // Apagada: la línea dice qué revisa y que no lee ninguno, sin los estados viejos de los navegadores.
+  pressToggle()
+  check(wait { isWatched() == false }, "no se apagó")
+  shows([toggle, off], not: [intro, row, needs, settings, again, "No se pudo revisar"], "apagada")
+  check(stage.monitor.browsers.map(\.name) == ["Chrome"], "se borraron los navegadores de la vigilancia")
+
+  // Encendida otra vez sin el permiso: vuelve el paso a paso.
+  stage.review(fda: false)
+  stage.read()
+  pressToggle()
+  check(wait { isWatched() == true }, "no se encendió")
+  shows([needs, settings], not: [intro, row], "encendida otra vez sin el permiso")
+
+  // Si no se puede cambiar, se dice por qué y el interruptor queda como estaba.
+  try! FileManager.default.removeItem(atPath: place.code + "/lib/browser_watch.py")
+  let failed = "No se pudo cambiar la vigilancia de tu navegador. Vuelve a instalar mac-code-guard."
+  pressToggle()
+  shows([failed, toggle, needs], not: [off], "sin browser_watch.py")
+  check(isWatched() == true, "cambió visualmente")
+}
+
+/// El número amarillo de «Recomendaciones» y la fila «Vigilar tu navegador» de «Estado» y de «Ajustes › General». Ni el
+/// número ni la fila cambian el candado ni el estado de la app.
+func testBrowserWatchRow() {
+  turnOnReader()
+  let reminder = SavedReminder(Reminder(next: nil, isOff: false)) { _ in }
+  let stage = Stage(reminder: reminder), name = "Vigilar tu navegador"
+  let off = "No lee tus navegadores. Se enciende en «Recomendaciones»."
+  let on = "Revisa las extensiones y el modo desarrollador de tus navegadores."
+  let needs = "Necesita el Acceso total al disco, y el paso a paso está en «Recomendaciones»."
+  let lulu = "No me interesa, no me lo recuerdes", permission = "Falta el permiso de Acceso total al disco."
+  /// Lo que dice la lista de secciones.
+  func list() -> String {
+    guard let list = walk(stage.window.contentView!).compactMap({ $0 as? NSTableView }).first else { return "" }
+    return (0..<list.numberOfRows).map { spoken(list.view(atColumn: 0, row: $0, makeIfNecessary: true)) }
+      .joined(separator: "; ")
+  }
+  func shows(_ parts: [String], not others: [String], _ step: String, line: UInt = #line) {
+    func isRight() -> Bool {
+      let said = spoken(stage.window.contentView)
+      return parts.allSatisfy(said.contains) && !others.contains(where: said.contains)
+    }
+    check(wait(until: isRight), "\(step) dice: \(spoken(stage.window.contentView))", line: line)
+  }
+  func mark(_ text: String, _ step: String, line: UInt = #line) {
+    check(wait { list().contains("Recomendaciones, " + text) }, "\(step), la lista dice: \(list())", line: line)
+  }
+  func checkbox(_ label: String) -> NSObject? {
+    elements(stage.window.contentView).first {
+      ask($0, "accessibilityRole") as? String == "AXCheckBox" && ask($0, "accessibilityLabel") as? String == label
+    }
+  }
+  func press(_ label: String, _ step: String, line: UInt = #line) {
+    check(wait { checkbox(label) != nil }, "\(step): falta «\(label)»", line: line)
+    _ = (checkbox(label) as AnyObject?)?.accessibilityPerformPress?()
+  }
+  /// El candado, que no depende de nada de esto.
+  func sameState(_ step: String, line: UInt = #line) {
+    check(stage.monitor.report.state == .ok, "\(step): el candado cambió a \(stage.monitor.report.state)", line: line)
+  }
+
+  // Encendida con su permiso, y con LuLu pendiente: el número es uno, la fila dice que está activa, y nada es urgente.
+  stage.open(.overview)
+  mark("1 recomendación pendiente", "sin LuLu")
+  shows(["Todo limpio", "\(name), Activa, \(on)"], not: [permission, "Acceso total al disco", "Se da en Ajustes del Sistema"],
+    "encendida con el permiso")
+  sameState("encendida con el permiso")
+  check(stage.monitor.report.urgent == nil, "no hay nada urgente")
+
+  // Al quedarse sin el permiso, la fila lo dice y el aviso pide abrir Ajustes. El número pasa a dos: la opción está pendiente.
+  stage.review(fda: false)
+  stage.read()
+  mark("2 recomendaciones pendientes", "encendida sin el permiso")
+  shows([permission, "\(name), Falta el permiso, \(needs)"], not: [off], "sin el permiso")
+  sameState("sin el permiso")
+
+  // «Ajustes › General» muestra la misma fila, con su botón. «Notificaciones» sigue debajo.
+  stage.pick(.settings)
+  shows(["\(name), Falta el permiso, \(needs)", "Abrir Ajustes de \(name)", "Notificaciones,"], not: [], "en Ajustes")
+
+  // Si la persona dice que LuLu no le interesa, el número baja a uno: queda la opción.
+  stage.pick(.recommendations)
+  press(lulu, "en «Recomendaciones»")
+  check(wait { reminder.current.isOff }, "no se marcó la casilla de LuLu")
+  mark("1 recomendación pendiente", "con LuLu descartado")
+
+  // Con el permiso de vuelta y LuLu descartado no queda ninguna; sin nada de navegador por revisar, no hay marca.
+  stage.review(fda: true)
+  stage.read()
+  check(wait { list() == "Estado; Registro; Protecciones; Repositorios; Recomendaciones; Ajustes" },
+    "sin recomendaciones pendientes, la lista dice: \(list())")
+
+  // Con algo de un navegador sin revisar y ninguna recomendación pendiente, queda el «!».
+  let finding: [String: Any] = ["code": "developer_mode", "section": 12, "detail": "Chrome «Perfil 1» permite."]
+  stage.keepOpen(1, reviewed: false, finding)
+  stage.see([("Chrome", true)])
+  stage.read()
+  check(
+    wait { list() == "Estado; Registro, 1 sin revisar; Protecciones; Repositorios; "
+      + "Recomendaciones, hay algo por revisar; Ajustes" }, "con algo por revisar, la lista dice: \(list())")
+  stage.keepOpen(1, reviewed: true, finding)
+  stage.read()
+  check(
+    wait { list() == "Estado; Registro; Protecciones; Repositorios; Recomendaciones; Ajustes" },
+    "revisado, la lista dice: \(list())")
+
+  // Apagada: la fila dice que está apagada, y sin el permiso no hay ningún aviso urgente ni falta nada.
+  stage.pick(.recommendations)
+  press(name, "la opción")
+  stage.review(fda: false)
+  stage.read()
+  stage.pick(.overview)
+  shows(["Todo limpio", "\(name), Apagada, \(off)"],
+    not: [permission, "Acceso total al disco", "Se da en Ajustes del Sistema"], "apagada sin el permiso")
+  sameState("apagada sin el permiso")
+  check(stage.monitor.report.urgent == nil, "apagada, no hay nada urgente")
+  mark("1 recomendación pendiente", "apagada: la opción sigue pendiente")
+
+  // Y en «Ajustes» no hay botón: no falta ningún permiso.
+  stage.pick(.settings)
+  shows(["\(name), Apagada, \(off)"], not: ["Abrir Ajustes de \(name)"], "en Ajustes, apagada")
+  stage.close()
 }
 
 // --- La espera ---
@@ -1073,7 +1253,9 @@ let groups = [
   "choose": testWaitIsChosen, "nochange": testTestAppChangesNothing,
   "projects": testProjectsAreShown,
   "whole": testLogComesBackWhole,
-  "recommend": testRecommendations, "browsers": testBrowsers, "tight": testTightWindow, "reads": testReadsOnlyInTheLog,
+  "recommend": testRecommendations, "browsers": testBrowsers, "watchcard": testBrowserWatchCard,
+  "watchrow": testBrowserWatchRow, "tight": testTightWindow,
+  "reads": testReadsOnlyInTheLog,
   "stops": testStopLeavesCleanEvent, "listswarning": testListsWarning,
 ]
 

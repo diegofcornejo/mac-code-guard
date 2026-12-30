@@ -154,6 +154,67 @@ class ColorContract(unittest.TestCase):
         self.assertNotIn("\033[", out)
 
 
+class EngineProgress(unittest.TestCase):
+    def test_names_the_engine_and_shows_the_preparation_steps(self):
+        class Engine(fake.FakeEngine):
+            NAME = "Colima"
+
+            def prepare(self, say):
+                say("No se encontró la imagen del sandbox; se genera ahora. Puede tardar unos minutos.")
+                say("Imagen del sandbox lista.")
+                return True
+
+        code, out, err = run_main(["github.com/a/b"], services(engine=Engine()))
+        self.assertEqual(code, 0)
+        self.assertEqual(err.splitlines()[0], "Usando Colima.")
+        self.assertLess(err.index("Usando Colima"), err.index("No se encontró la imagen del sandbox"))
+        self.assertIn("Imagen del sandbox lista.", err)
+        self.assertNotIn("Usando", out)
+
+    def test_json_keeps_the_progress_out_of_stdout(self):
+        import json
+        import tempfile
+
+        class Engine(fake.FakeEngine):
+            NAME = "Apple container"
+
+            def prepare(self, say):
+                say("No se encontró la imagen del sandbox; se genera ahora. Puede tardar unos minutos.")
+                say("Imagen del sandbox lista.")
+                return True
+
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {"HOME": folder}):
+            code, out, err = run_main(["github.com/a/b", "--json"], services(engine=Engine()))
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)["conclusion"], "nothing")
+        self.assertIn("Usando Apple container.", err)
+        self.assertIn("No se encontró la imagen del sandbox", err)
+        self.assertIn("Imagen del sandbox lista.", err)
+
+    def test_failed_image_stops_with_a_visible_error(self):
+        class Engine(fake.FakeEngine):
+            NAME = "Colima"
+
+            def prepare(self, say):
+                say("No se pudo generar la imagen del sandbox.")
+                return False
+
+        code, out, err = run_main(["github.com/a/b"], services(engine=Engine()))
+        self.assertEqual(code, 3)
+        self.assertEqual(out, "")
+        self.assertIn("No se pudo preparar la imagen del sandbox", err)
+        self.assertIn("No se pudo generar la imagen del sandbox", err)
+
+    def test_cancelled_while_preparing_returns_cancelled_without_report(self):
+        class Engine(fake.FakeEngine):
+            def prepare(self, say):
+                raise KeyboardInterrupt
+
+        code, out, err = run_main(["github.com/a/b"], services(engine=Engine()))
+        self.assertEqual(code, 130)
+        self.assertEqual(out, "")
+
+
 class PreviousTasks(unittest.TestCase):
     def test_install_reserves_memory_before_create(self):
         engine = fake.FakeEngine()

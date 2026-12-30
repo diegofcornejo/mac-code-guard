@@ -10,7 +10,7 @@ struct MainView: View {
   @ObservedObject var choice: WindowChoice
   let notifier: Notifier
   let icon: IconSwitch
-  let reminder: SavedReminder
+  @ObservedObject var reminder: SavedReminder  // el número de «Recomendaciones» depende de su casilla
   let log: LogActions
   let watch: WatchActions
   let projects: ProjectActions
@@ -41,9 +41,12 @@ struct MainView: View {
   }
 
   private var list: some View {
-    List(selection: Binding(get: { choice.section }, set: { if let section = $0 { choice.section = section } })) {
+    // Las recomendaciones que faltan, para el número amarillo de la sección. No cambia el ícono ni el estado.
+    let pending = pendingRecommendations(
+      firewall: monitor.firewall, isOff: reminder.current.isOff, browserWatch: monitor.browserWatch, fda: monitor.fda)
+    return List(selection: Binding(get: { choice.section }, set: { if let section = $0 { choice.section = section } })) {
       ForEach(Section.allCases, id: \.self) { section in
-        let mark = mark(of: section, monitor.open, monitor.browsers)
+        let mark = mark(of: section, monitor.open, monitor.browsers, pending: pending)
         HStack {
           Label(section.name, systemImage: section.symbol)
           Spacer(minLength: 0)
@@ -114,10 +117,12 @@ final class MainWindow: NSObject, NSWindowDelegate {
   private lazy var updates = UpdateActions(monitor) { [unowned self] title, text, buttons, then in
     ask(title, text, button: buttons.first, other: buttons.last ?? "Cancelar", in: front(choice.section), then: then)
   } restart: {
+    // El ícono viejo es esta app: el script lo apaga y carga el nuevo. Va en su propia sesión, porque el `bootout`
+    // cierra esta app, y el reinicio sigue aunque ya no esté.
     DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
       guard testRoot.isEmpty else { return }
-      _ = run(["/bin/launchctl", "kickstart", "-k", "gui/\(getuid())/dev.maccodeguard.bar"],
-              environment: Place(testRoot: testRoot).environment, limit: 10)
+      let place = Place(testRoot: testRoot)
+      _ = spawnDetached(restartBarWords(place), environment: place.environment)
       NSApp.terminate(nil)
     }
   }

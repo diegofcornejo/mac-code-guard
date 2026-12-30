@@ -401,7 +401,7 @@ class NoForeignProfile(ColimaCase):
 
 
 class Preparation(unittest.TestCase):
-    def test_prepare_rebuilds_the_image_when_the_effective_lists_change(self):
+    def test_prepare_reuses_the_same_reference_when_the_lists_change(self):
         import domains
 
         class Backend:
@@ -410,11 +410,6 @@ class Preparation(unittest.TestCase):
             def __init__(self):
                 self.ready = set()
                 self.built = []
-                self.references = []
-
-            def set_reference(self, reference):
-                self._reference = reference
-                self.references.append(reference)
 
             def image_ready(self, reference):
                 return reference in self.ready
@@ -434,15 +429,32 @@ class Preparation(unittest.TestCase):
         registry = tempfile.mkdtemp(prefix="mcg-reg-")
         self.addCleanup(shutil.rmtree, registry, True)
         engine = Colima(backend, registry)
-        self.assertTrue(engine.prepare())
-        self.assertEqual(len(backend.built), 1)
-        self.assertTrue(backend.built[0].startswith("mac-code-guard-sandbox:1.1.0-"))
-        self.assertTrue(engine.prepare())
-        self.assertEqual(len(backend.built), 1)
+        said = []
+        self.assertTrue(engine.prepare(said.append))
+        self.assertEqual(backend.built, ["mac-code-guard-sandbox:1.1.0"])
+        self.assertEqual(len(said), 2)
+        self.assertIn("No se encontró la imagen del sandbox", said[0])
+        self.assertIn("Imagen del sandbox lista", said[1])
+        self.assertTrue(engine.prepare(said.append))
+        self.assertEqual((len(backend.built), len(said)), (1, 2))
         (Path(folder) / "known.txt").write_text("dos.example\n", "utf-8")
-        self.assertTrue(engine.prepare())
-        self.assertEqual(len(backend.built), 2)
-        self.assertNotEqual(backend.built[0], backend.built[1])
+        self.assertTrue(engine.prepare(said.append))
+        self.assertEqual(len(backend.built), 1)
+        self.assertEqual(Colima.NAME, "Colima")
+
+    def test_prepare_without_a_reference_does_nothing(self):
+        class Backend:
+            _reference = ""
+
+            def image_ready(self, reference):
+                return False
+
+            def build_image(self, context):
+                raise AssertionError("no debía construir")
+
+        registry = tempfile.mkdtemp(prefix="mcg-reg-")
+        self.addCleanup(shutil.rmtree, registry, True)
+        self.assertFalse(Colima(Backend(), registry).prepare())
 
 
 class RealBackend(unittest.TestCase):
@@ -455,15 +467,30 @@ class RealBackend(unittest.TestCase):
         self.cli = CLI("mac-code-guard-sandbox:1.1.0", proxy_port=47831,
                        colima_path="/nonexistent/colima", cache=os.path.join(self.root, "image.tar"))
 
-    def test_set_reference_moves_the_private_cache_with_the_tag(self):
+    def test_private_cache_uses_the_fixed_reference_and_respects_the_passed_path(self):
         with mock.patch.dict(os.environ, {"HOME": self.root}):
             cli = CLI("mac-code-guard-sandbox:1.1.0", colima_path="/nonexistent/colima")
             self.assertEqual(cli._cache, colima.cache_path("mac-code-guard-sandbox:1.1.0"))
-            cli.set_reference("mac-code-guard-sandbox:1.1.0-" + "a" * 16)
-            self.assertEqual(cli._cache, colima.cache_path("mac-code-guard-sandbox:1.1.0-" + "a" * 16))
         self.assertEqual(self.cli._cache, os.path.join(self.root, "image.tar"))
-        self.cli.set_reference("mac-code-guard-sandbox:1.1.0-" + "b" * 16)
-        self.assertEqual(self.cli._cache, os.path.join(self.root, "image.tar"))
+
+    def test_build_image_deletes_the_build_profile_when_cancelled(self):
+        context = tempfile.mkdtemp(prefix="mcg-build-")
+        self.addCleanup(shutil.rmtree, context, True)
+        recipe = Path(context) / colima.CONTAINERFILE
+        recipe.parent.mkdir(parents=True, exist_ok=True)
+        recipe.write_text("FROM debian\n", "utf-8")
+        calls = []
+
+        def fake_run(words, **kwargs):
+            calls.append(list(words))
+            if "start" in words:
+                raise KeyboardInterrupt
+            return 0, "", ""
+
+        with mock.patch.object(colima, "_run", side_effect=fake_run):
+            with self.assertRaises(KeyboardInterrupt):
+                self.cli.build_image(context)
+        self.assertTrue(any("delete" in words and words[2].startswith("mcg-build-") for words in calls))
 
     def test_version_comes_from_colima(self):
         with mock.patch.object(colima, "_run",

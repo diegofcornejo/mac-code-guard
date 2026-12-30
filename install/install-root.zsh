@@ -17,7 +17,8 @@
 # apaga a la mitad, correrlo otra vez lo arregla.
 #
 # Sale con:
-#   0  quedó instalado. Una línea dice LAUNCHER=kept o, si hay que dar otra vez el permiso, LAUNCHER=replaced
+#   0  quedó instalado. Una línea dice LAUNCHER=kept o LAUNCHER=replaced si la app es nueva y hay que darle otra vez el
+#      permiso para vigilar tu navegador
 #   1  no se instaló nada: lo que había quedó como estaba
 #   2  la orden está mal escrita
 #   3  quedó instalado, pero algo no se pudo hacer. Dice qué
@@ -377,8 +378,8 @@ prepare_copy() {
     /bin/mv -- "$item" "$NEXT/${item:t}" || fail "no se pudo escribir en $NEXT."
   done
   /bin/rmdir -- "$NEXT/src"
-  for name in {mac-code-guard.zsh,check-update.zsh,own-list.zsh,wait-days.zsh,apply-lists.zsh,shell.zsh,clone-guard.zsh} \
-    lib/{common.zsh,indicators.zsh,{own_list,wait_days,config_readers,lists_store,list_update,lists_state,lists_info,store,download,advice,tasks}.py} \
+  for name in {mac-code-guard.zsh,check-update.zsh,own-list.zsh,wait-days.zsh,apply-lists.zsh,shell.zsh,clone-guard.zsh,restart-bar.zsh} \
+    lib/{common.zsh,indicators.zsh,{own_list,wait_days,browser_watch,config_readers,lists_store,list_update,lists_state,lists_info,store,download,advice,tasks}.py} \
     npm-guard/{npm-guard.{zsh,py},{allow_list,in_force,workspaces,project,lockfiles,asked,answers,names,specs,options,yaml_text}.py} \
     npm-guard/{script_words,seals,trusted}.py \
     npm-guard/{yarn{,_run,_order,_plan,_own,_brings,_after,_scripts,_installed,_published,_project},filter}.py \
@@ -506,7 +507,7 @@ change_version() {
     print -r -- 'La app lanzadora no cambió: si ya tenía el permiso de Acceso total al disco, lo conserva.'
     print -r -- 'LAUNCHER=kept'
   else
-    print -r -- 'La app lanzadora es nueva: hay que darle el permiso de Acceso total al disco, aunque la anterior lo tuviera.'
+    print -r -- 'La app lanzadora es nueva: si quieres vigilar tu navegador, hay que darle otra vez el permiso de Acceso total al disco. En Recomendaciones está el paso a paso.'
     print -r -- 'LAUNCHER=replaced'
   fi
   exit result
