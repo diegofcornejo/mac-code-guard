@@ -27,7 +27,7 @@ from typing import NamedTuple, Protocol, Tuple
 
 from apple_container import (
     GuestTransport, HOME as GUEST_HOME, INIT, PROBE_NAMES, PROBE_SCRIPT, _Listener, _disk_gb,
-    _lan_address, _memory_mb, _use_reference, image_reference, parse_probe, stage_context)
+    _lan_address, _memory_mb, parse_probe, stage_context)
 from checkout import Transport
 from engine import Capabilities, Machine, Ownership, Proof, Receipt, Unusable
 from guest.isolation import Probes, Result, verify_isolation
@@ -153,10 +153,11 @@ def _enough(resources, memory_gb: int) -> bool:
 class Colima:
     """Adaptador de Colima para el contrato `Engine`."""
 
+    NAME = "Colima"
+
     def __init__(self, backend: Backend, registry: str):
         self._backend = backend
         self._registry = registry
-        self._base_reference = getattr(backend, "_reference", "")
 
     # --- el contrato Engine ---
 
@@ -217,29 +218,30 @@ class Colima:
         return AppleGuest(self._backend, machine, image)
 
     def prepare(self, say=None) -> bool:
-        """Deja lista la imagen del sandbox en la caché privada: si falta o cambiaron las listas, la arma en una VM temporal."""
+        """Deja lista la imagen del sandbox en la caché privada: si falta la de esta versión de la app, la arma en una VM temporal."""
         image_ready = getattr(self._backend, "image_ready", None)
         build_image = getattr(self._backend, "build_image", None)
         if not callable(image_ready) or not callable(build_image):
             return False
-        if not self._base_reference:
+        reference = getattr(self._backend, "_reference", "")
+        if not reference:
             return False
-        try:
-            reference = image_reference(self._base_reference)
-        except (OSError, ValueError):
-            return False
-        _use_reference(self._backend, reference)
         if image_ready(reference):
             return True
         if callable(say):
-            say("La primera vez se genera la imagen del sandbox; puede tardar unos minutos. Solo sucede esta vez.")
+            say("No se encontró la imagen del sandbox; se genera ahora. Puede tardar unos minutos.")
         context = stage_context()
         if context is None:
+            if callable(say):
+                say("No se encontró la receta del sandbox en esta instalación.")
             return False
         try:
-            return build_image(context) is True
+            built = build_image(context) is True
         finally:
             shutil.rmtree(context, ignore_errors=True)
+        if callable(say):
+            say("Imagen del sandbox lista." if built else "No se pudo generar la imagen del sandbox.")
+        return built
 
     def cancel(self, machine: Machine) -> None:
         if isinstance(machine, Machine) and PROFILE.fullmatch(machine.id) is not None:
@@ -434,13 +436,7 @@ class CLI:
         self._proxy_port = proxy_port if isinstance(proxy_port, int) else 0
         self._pins = pins if pins is not None else {}
         self._colima = colima_path or find_colima()
-        self._fixed_cache = cache
         self._cache = cache or cache_path(reference)
-
-    def set_reference(self, reference: str) -> None:
-        self._reference = reference
-        if not self._fixed_cache:
-            self._cache = cache_path(reference)
 
     # --- el CLI de Colima y la sesión con la VM ---
 

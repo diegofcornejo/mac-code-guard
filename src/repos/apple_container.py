@@ -11,7 +11,6 @@ interrumpe, el siguiente `create` reclama las suyas. `inspect` acredita el nombr
 etiqueta del contenedor, no solo el prefijo.
 """
 import base64
-import hashlib
 import json
 import os
 import re
@@ -141,10 +140,11 @@ def _enough(resources, memory_gb):
 class AppleContainer:
     """Adaptador de Apple `container` para el contrato `Engine`."""
 
+    NAME = "Apple container"
+
     def __init__(self, backend: Backend, registry: str):
         self._backend = backend
         self._registry = registry
-        self._base_reference = getattr(backend, "_reference", IMAGE)
 
     # --- el contrato Engine ---
 
@@ -194,27 +194,28 @@ class AppleContainer:
         return AppleGuest(self._backend, machine, image)
 
     def prepare(self, say=None) -> bool:
-        """Deja lista la imagen del sandbox: si falta o cambiaron las listas, la arma desde la receta del guard."""
+        """Deja lista la imagen del sandbox: si falta la de esta versión de la app, la arma desde la receta del guard."""
         image_ready = getattr(self._backend, "image_ready", None)
         build_image = getattr(self._backend, "build_image", None)
         if not callable(image_ready) or not callable(build_image):
             return False
-        try:
-            reference = image_reference(self._base_reference)
-        except (OSError, ValueError):
-            return False
-        _use_reference(self._backend, reference)
+        reference = getattr(self._backend, "_reference", IMAGE)
         if image_ready(reference):
             return True
         if callable(say):
-            say("La primera vez se genera la imagen del sandbox; puede tardar unos minutos. Solo sucede esta vez.")
+            say("No se encontró la imagen del sandbox; se genera ahora. Puede tardar unos minutos.")
         context = stage_context()
         if context is None:
+            if callable(say):
+                say("No se encontró la receta del sandbox en esta instalación.")
             return False
         try:
-            return build_image(context) is True
+            built = build_image(context) is True
         finally:
             shutil.rmtree(context, ignore_errors=True)
+        if callable(say):
+            say("Imagen del sandbox lista." if built else "No se pudo generar la imagen del sandbox.")
+        return built
 
     def cancel(self, machine: Machine) -> None:
         self._backend.stop(machine)
@@ -282,36 +283,6 @@ class AppleContainer:
         if not isinstance(receipt, Receipt) or receipt.destroyed is not True:
             raise Unusable("Quedó una máquina de un análisis anterior que no se pudo retirar.")
         self._unregister(machine_id)
-
-
-def lists_digest() -> str:
-    """Una huella corta de las cinco listas efectivas en esta Mac."""
-    digest = hashlib.sha256()
-    for name in lists_store.LISTS:
-        raw = lists_store.read(name, domains.DATA, domains.OVERLAY)
-        digest.update(name.encode("ascii") + b"\0" + str(len(raw)).encode("ascii") + b"\0" + raw)
-    return digest.hexdigest()[:16]
-
-
-def image_reference(base: str = IMAGE) -> str:
-    """La referencia de la imagen del sandbox para las listas efectivas: la etiqueta lleva su huella corta."""
-    digest = lists_digest()
-    name, sep, tag = base.rpartition(":")
-    if not sep or "/" in tag:
-        name, tag = base, ""
-    return f"{name}:{tag}-{digest}" if tag else f"{name}:{digest}"
-
-
-def _use_reference(backend, reference: str) -> None:
-    """Deja en el backend la referencia de la imagen que corresponde a las listas efectivas."""
-    setter = getattr(backend, "set_reference", None)
-    if callable(setter):
-        setter(reference)
-        return
-    try:
-        backend._reference = reference
-    except (AttributeError, TypeError):
-        pass
 
 
 def _layout_root():
@@ -631,9 +602,6 @@ class CLI:
         self._reference = reference
         self._proxy_port = proxy_port
         self._pins = pins if pins is not None else {}
-
-    def set_reference(self, reference: str) -> None:
-        self._reference = reference
 
     def _cli(self, *args, timeout=120.0, input=None, env=None):
         return _run([self._container, *args], timeout=timeout, input=input, env=env)
