@@ -378,7 +378,7 @@ prepare_copy() {
     /bin/mv -- "$item" "$NEXT/${item:t}" || fail "no se pudo escribir en $NEXT."
   done
   /bin/rmdir -- "$NEXT/src"
-  for name in {mac-code-guard.zsh,check-update.zsh,own-list.zsh,wait-days.zsh,apply-lists.zsh,shell.zsh,clone-guard.zsh} \
+  for name in {mac-code-guard.zsh,check-update.zsh,own-list.zsh,wait-days.zsh,apply-lists.zsh,shell.zsh,clone-guard.zsh,restart-bar.zsh} \
     lib/{common.zsh,indicators.zsh,{own_list,wait_days,browser_watch,config_readers,lists_store,list_update,lists_state,lists_info,store,download,advice,tasks}.py} \
     npm-guard/{npm-guard.{zsh,py},{allow_list,in_force,workspaces,project,lockfiles,asked,answers,names,specs,options,yaml_text}.py} \
     npm-guard/{script_words,seals,trusted}.py \
