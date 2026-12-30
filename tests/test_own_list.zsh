@@ -415,6 +415,7 @@ test_removed_file_leaves_no_notice() {
 
 test_unreadable_list_is_incomplete() {
   setup
+  watch_browsers  # la sección 7 solo se revisa con «Vigilar tu navegador» encendida
   mkdir -p ~/.config/zsh
   print 'alias a=b' > ~/$ALIAS
   own_list "file $ALIAS" 'domain sitio-raro.com'
