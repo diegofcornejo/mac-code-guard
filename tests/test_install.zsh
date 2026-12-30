@@ -265,6 +265,7 @@ test_stage_that_is_not_what_was_built() {
     'touch src/npm-guard/x.PYC' 'tiene Python compilado' \
     'rm src/wait-days.zsh' wait-days.zsh \
     'rm src/lib/wait_days.py' wait_days.py \
+    'rm src/lib/browser_watch.py' browser_watch.py \
     'rm src/lib/own_list.py' own_list.py \
     'rm src/lib/config_readers.py' config_readers.py \
     'rm src/lib/lists_store.py' lists_store.py \

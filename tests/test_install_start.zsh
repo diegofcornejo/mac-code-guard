@@ -181,3 +181,57 @@ test_start_wrong_use_and_not_installed() {
   says 'install-root.zsh'
   same "$(<"$T/asked")" ''
 }
+
+# La primera vez que arranca deja elegido si se vigila el navegador, según el permiso que tiene la vigilancia.
+test_start_chooses_browser_watch_once() {
+  installed
+  session
+  person "$REPO/install/start.zsh"
+  exits 0
+  same "$(<"$DATA/browser-watch")" on
+  same "$(/usr/bin/stat -f %Lp "$DATA/browser-watch")" 600
+  same "$(/usr/bin/stat -f %Lp "$DATA")" 700
+  # Ya está elegida: correrlo otra vez no la vuelve a escribir.
+  local before=$(inode "$DATA/browser-watch")
+  person "$REPO/install/start.zsh"
+  exits 0
+  same "$(inode "$DATA/browser-watch")" "$before"
+  # Sin permiso queda apagada; y si la vigilancia no lo sabe, también.
+  rm "$DATA/browser-watch"
+  watch_says 0
+  person "$REPO/install/start.zsh"
+  exits 3
+  same "$(<"$DATA/browser-watch")" off
+  rm "$DATA/browser-watch"
+  watch_says unknown
+  person "$REPO/install/start.zsh"
+  exits 1
+  same "$(<"$DATA/browser-watch")" off
+  # Si la vigilancia no contesta, no se inventa nada.
+  rm "$DATA/browser-watch"
+  print ':' > "$T/watch"
+  person "$REPO/install/start.zsh"
+  exits 1
+  says 'no contesta'
+  [[ ! -e $DATA/browser-watch && ! -L $DATA/browser-watch ]]
+}
+
+# Lo que la persona ya eligió no lo cambia una actualización, ni con permiso ni sin él.
+test_start_does_not_change_an_existing_browser_watch() {
+  installed
+  session
+  mkdir -p "$DATA"
+  print off > "$DATA/browser-watch"
+  local before=$(inode "$DATA/browser-watch")
+  person "$REPO/install/start.zsh"
+  exits 0
+  same "$(<"$DATA/browser-watch")" off
+  same "$(inode "$DATA/browser-watch")" "$before"
+  print on > "$DATA/browser-watch"
+  before=$(inode "$DATA/browser-watch")
+  watch_says 0
+  person "$REPO/install/start.zsh"
+  exits 3
+  same "$(<"$DATA/browser-watch")" on
+  same "$(inode "$DATA/browser-watch")" "$before"
+}

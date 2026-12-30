@@ -6,6 +6,8 @@
 # Si ya estaban andando, los detiene y los vuelve a cargar, para que corran con lo nuevo. Después espera a que la
 # vigilancia diga si tiene el permiso de Acceso total al disco. Solo si no lo tiene, abre Ajustes y muestra en Finder la
 # app que hay que agregar.
+# La primera vez que corre deja guardado si se vigila el navegador: encendido si la vigilancia tiene el permiso, apagado
+# si no lo tiene o no lo sabe. Si la persona ya eligió, no lo cambia.
 #
 # Sale con:
 #   0  todo está andando y con el permiso
@@ -47,6 +49,16 @@ wait_for_answer() {
   [[ -n $REPLY ]]
 }
 
+# choose_browser_watch PERMISO: si la persona todavía no eligió si se vigila su navegador, lo deja elegido según lo que
+# dijo la vigilancia: encendido si tiene el permiso, apagado si no lo tiene o no lo sabe. Si ya eligió, no lo toca.
+choose_browser_watch() {
+  [[ ! -e $DATA/browser-watch && ! -L $DATA/browser-watch ]] || return 0
+  local command=disable
+  [[ $1 == yes ]] && command=enable
+  "$PYTHON" -I -B "$CODE/lib/browser_watch.py" $command > /dev/null 2>&1 ||
+    note 'no se pudo guardar si se vigila tu navegador. Puedes encenderlo o apagarlo en Recomendaciones.'
+}
+
 NO_BAR=0
 if [[ $# == 1 && $1 == --no-bar ]]; then
   NO_BAR=1
@@ -80,6 +92,7 @@ if ! wait_for_answer $since; then
   bad 'la vigilancia no contesta. Espera un minuto y corre install/verify.zsh, que dice qué pasa.'
   exit 1
 fi
+choose_browser_watch "$REPLY"
 case $REPLY in
   yes)
     good 'la vigilancia tiene el permiso de Acceso total al disco.'
