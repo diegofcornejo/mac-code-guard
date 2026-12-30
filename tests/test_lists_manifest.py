@@ -94,6 +94,64 @@ class ManifestToolTest(unittest.TestCase):
         wanted = lists_store.manifest(str(self.data), dates)
         self.assertEqual(self.saved(), wanted)
 
+    def test_a_list_changed_after_its_commit_takes_the_date_of_today(self):
+        self.git("init", "-q")
+        empty = self.run_tool("--root", str(self.root), "--today", "2026-12-01")  # sin ningún commit todavía
+        self.assertEqual(empty.returncode, 0, empty.stderr)
+        self.assertEqual({entry["date"] for entry in self.saved()["lists"].values()}, {"2026-12-01"})
+        self.git("add", "src/repos/data/known.txt", "src/repos/data/pass_through.txt")
+        self.git("commit", "-q", "-m", "listas", GIT_AUTHOR_DATE="2026-12-20T12:00:00+00:00",
+                 GIT_COMMITTER_DATE="2026-12-20T12:00:00+00:00")
+        old = (self.data / "known.txt").read_bytes()
+        (self.data / "known.txt").write_bytes(old + b"sitio-nuevo.com\n")
+        done = self.run_tool("--root", str(self.root), "--today", TODAY)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        dates = {name: entry["date"] for name, entry in self.saved()["lists"].items()}
+        self.assertEqual(dates["known.txt"], TODAY)  # cambió después de su commit
+        self.assertEqual(dates["pass_through.txt"], "2026-12-20")  # sigue como se guardó
+
+        self.git("add", "src/repos/data/known.txt")  # en el índice, todavía sin commit
+        staged = self.run_tool("--root", str(self.root), "--today", "2026-12-30")
+        self.assertEqual(staged.returncode, 0, staged.stderr)
+        self.assertEqual(self.saved()["lists"]["known.txt"]["date"], "2026-12-30")
+
+        self.git("commit", "-q", "-m", "known", GIT_AUTHOR_DATE="2026-12-31T09:00:00+00:00",
+                 GIT_COMMITTER_DATE="2026-12-31T09:00:00+00:00")
+        committed = self.run_tool("--root", str(self.root), "--today", "2027-01-02")
+        self.assertEqual(committed.returncode, 0, committed.stderr)
+        self.assertEqual(self.saved()["lists"]["known.txt"]["date"], "2026-12-31")  # la de su contenido
+
+    def test_the_manifest_of_the_pushed_commit_agrees_with_git_the_next_day(self):
+        """Un día de trabajo del Action: cambia una lista que ya tenía commit, escribe el manifiesto y hace el commit. Al
+        día siguiente, sin cambios en las listas, el manifiesto queda igual y su fecha es la que dice git del commit."""
+        self.git("init", "-q")
+        self.git("add", *(f"src/repos/data/{name}" for name in LISTS))
+        self.git("commit", "-q", "-m", "listas", GIT_AUTHOR_DATE="2026-12-20T12:00:00+00:00",
+                 GIT_COMMITTER_DATE="2026-12-20T12:00:00+00:00")
+        new = b"# Terminaciones, versi\xc3\xb3n 2027-01-01_00-00-00_UTC.\ncom\nuk\n"
+        (self.data / "suffixes.txt").write_bytes(new)
+        first = self.run_tool("--root", str(self.root), "--today", "2026-12-30")
+        self.assertEqual(first.returncode, 0, first.stderr)
+        pushed = (self.data / "lists.json").read_bytes()
+        self.assertEqual(json.loads(pushed)["lists"]["suffixes.txt"]["date"], "2026-12-30")
+        self.git("add", "src/repos/data/suffixes.txt", "src/repos/data/shared_hosting.txt", "src/repos/data/rdap.txt",
+                 "src/repos/data/lists.json")
+        self.git("commit", "-q", "-m", "listas", GIT_AUTHOR_DATE="2026-12-30T05:18:00+00:00",
+                 GIT_COMMITTER_DATE="2026-12-30T05:18:00+00:00")
+        next_day = self.run_tool("--root", str(self.root), "--today", "2026-12-31")
+        self.assertEqual(next_day.returncode, 0, next_day.stderr)
+        self.assertEqual((self.data / "lists.json").read_bytes(), pushed)
+        dates = {name: entry["date"] for name, entry in json.loads(pushed)["lists"].items()}
+        self.assertEqual(dates["suffixes.txt"], "2026-12-30")
+        self.assertEqual(dates["known.txt"], "2026-12-20")
+        for name in LISTS:
+            done = subprocess.run(
+                ["git", "-C", str(self.root), "-c", "log.showSignature=false", "log", "-1", "--format=%cs", "--",
+                 f"src/repos/data/{name}"], capture_output=True, text=True, timeout=60, env=git_env())
+            with self.subTest(name=name):
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertEqual(dates[name], done.stdout.strip())
+
     def test_also_takes_the_options_with_an_equal_sign(self):
         done = self.run_tool(f"--root={self.root}", f"--today={TODAY}")
         self.assertEqual(done.returncode, 0, done.stderr)

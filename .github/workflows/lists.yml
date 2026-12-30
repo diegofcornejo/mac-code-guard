@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0  # la fecha de cada lista sale de su último commit
+          fetch-depth: 0  # la fecha de las listas sin cambios sale de su último commit
       - uses: actions/setup-python@v5
         with:
           python-version: "3.9"
