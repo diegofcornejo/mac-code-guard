@@ -818,3 +818,39 @@ func findEvent(_ id: String, in events: [GuardEvent]) -> GuardEvent? {
   let start = updateId("")
   return id.hasPrefix(start) ? updateEvent(in: events, String(id.dropFirst(start.count))) : nil
 }
+
+// --- Las listas de dominios ---
+
+/// lists-check.json, de check-update.zsh: cuándo se buscaron listas nuevas y cuáles hay.
+struct ListsCheck: Equatable {
+  var checked: Date?
+  var available: [String] = []  // las que cambiarían, en el orden de las cinco listas
+  var error: String?
+}
+
+/// Lo que dice lists-check.json. Sin el archivo, o dañado, no se sabe si hay listas nuevas: ni un ✓ ni una lista vacía.
+func parseListsCheck(_ contents: Contents) -> ListsCheck {
+  let raw = contents.data.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any] ?? [:]
+  func text(_ name: String) -> String? {
+    (raw[name] as? String).map { oneLine(visible(String($0.unicodeScalars.prefix(maxText))), 200) }
+  }
+  let pending = raw["available"] as? [String: Any] ?? [:]
+  return ListsCheck(
+    checked: text("checked").flatMap(parseTime),
+    available: listNames.filter { pending[$0] is [String: Any] },
+    error: text("error").flatMap { $0.isEmpty ? nil : $0 })
+}
+
+/// Una fecha como «2026-12-29», sin hora ni zona: ese día a las 0:00 en el reloj de la Mac. nil si no es una fecha.
+func parseDay(_ text: String) -> Date? {
+  let parts = text.split(separator: "-", omittingEmptySubsequences: false)
+  guard parts.count == 3, parts[0].count == 4, parts[1].count == 2, parts[2].count == 2,
+    parts.allSatisfy({ $0.allSatisfy { letter in letter.isASCII && letter.isNumber } }),
+    let year = Int(parts[0]), let month = Int(parts[1]), let day = Int(parts[2]),
+    (1...12).contains(month), (1...31).contains(day) else { return nil }
+  var calendar = Calendar(identifier: .gregorian)
+  calendar.timeZone = .current
+  guard let date = calendar.date(from: DateComponents(year: year, month: month, day: day)) else { return nil }
+  let back = calendar.dateComponents([.year, .month, .day], from: date)  // el 30 de febrero no existe
+  return back.year == year && back.month == month && back.day == day ? date : nil
+}

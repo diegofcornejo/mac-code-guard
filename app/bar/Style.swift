@@ -139,7 +139,7 @@ extension Protection {
   var color: Color {
     switch self {
     case .good: return Tone.green.text
-    case .missing, .stopped: return Tone.orange.text
+    case .missing, .stopped, .behind: return Tone.orange.text
     case .unknown: return .secondary
     }
   }

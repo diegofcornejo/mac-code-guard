@@ -1114,11 +1114,13 @@ func warning(_ number: Int, _ code: String, section: Int, ago: Double = 0, _ cha
 }
 
 func testProtections() {
+  /// Las listas nuevas que se buscaron hace un rato: al día.
+  func listsOK() -> ListsCheck { ListsCheck(checked: now.addingTimeInterval(-7200), available: [], error: nil) }
   func rows(
     _ status: GuardStatus?, _ open: OpenList = OpenList(), _ list: WatchList? = nil, _ check: CheckState = .idle,
     wait: Wait = Wait()
   ) -> [[String]] {
-    protections(status, open: open, check: check, list: list, wait: wait, now: now)
+    protections(status, open: open, check: check, list: list, wait: wait, now: now, lists: listsOK())
       .map { [$0.name, $0.label, $0.detail] }
   }
   let good = [
@@ -1135,6 +1137,7 @@ func testProtections() {
     ["Pregunta antes de clonar (clone-guard)", "Apagada", "Se enciende en Ajustes."],
     ["Dominios bloqueados", "✓ Bloqueados", "Tu Mac no abre los de la lista."],
     ["Acceso total al disco", "✓ Dado", "Permite leer los perfiles de tus navegadores."],
+    ["Listas de dominios", "✓ Al día", "La última búsqueda fue hace 2 h. No hay listas nuevas."],
   ]
   /// Las filas buenas, con otra respuesta en algunas.
   func but(_ kinds: [Kind], _ label: String, _ detail: String) -> [[String]] {
@@ -1419,7 +1422,7 @@ func testCombinations() {
       let lacking = open.sorted.first.flatMap { missingKinds[$0.code] }
       let report = overview(
         summarize(found, open: open, version: nil, wait: wait, now: now), status: found, open: open, advice: nil,
-        check: check, list: nil, wait: wait, now: now)
+        check: check, list: nil, wait: wait, now: now, lists: ListsCheck(checked: now, available: []))
       if report.title == "Todo limpio" {
         clean += 1
         // El permiso no sale de la revisión: si por él no se pudo leer algo, eso está en `unchecked`.
@@ -1437,6 +1440,7 @@ func testCombinations() {
         case .npmGuard: isGood = seen.contains(10) && !said.contains(row.kind)
         case .wait: isGood = seen.contains(10) && !said.contains(row.kind) && isSeen
         case .domains: isGood = seen.contains(9) && !said.contains(row.kind)
+        case .lists: isGood = isRunning  // se buscaron listas nuevas al día, y no hay ninguna
         }
         let looksRight = row.kind == .clonePrompt
           ? (row.state == .good ? row.label == "Apagada" : row.label == "No se sabe") && !row.detail.isEmpty
@@ -1498,7 +1502,9 @@ func testOverview() {
   ) -> Overview {
     let advice = findAdvice(status, check: check, unreadable: unreadable, now: now)
     let summary = summarize(status, open: open, version: nil, wait: Wait(), now: now)
-    return overview(summary, status: status, open: open, advice: advice, check: check, list: nil, wait: Wait(), now: now)
+    return overview(
+      summary, status: status, open: open, advice: advice, check: check, list: nil, wait: Wait(), now: now,
+      lists: ListsCheck(checked: now, available: []))
   }
   func urgent(_ status: GuardStatus?, _ open: OpenList = OpenList(), _ check: CheckState = .idle) -> [String] {
     look(status, open, check).urgent.map { ["\($0.kind)", $0.title, $0.text] } ?? []
@@ -1513,11 +1519,15 @@ func testOverview() {
   same([partly.title, partly.state.rawValue, partly.rows[0].label], [unseen, "ok", "No se sabe"])
   same([partly.urgent?.kind, look(status("ok", ["unchecked": [7]]), marked).urgent?.kind], [.permission, nil])
   same(look(before110).title, unseen)
-  same(clean.rows, protections(status(ago: 150), open: OpenList(), check: .idle, list: nil, wait: Wait(), now: now))
+  let searched = ListsCheck(checked: now, available: [])
+  same(clean.rows, protections(
+    status(ago: 150), open: OpenList(), check: .idle, list: nil, wait: Wait(), now: now, lists: searched))
   let list = WatchList(domains: [WatchEntry(value: "x", own: true)], files: [], traces: [], error: nil)
   let counted = overview(
-    Summary(), status: status(), open: OpenList(), advice: nil, check: .idle, list: list, wait: Wait(), now: now)
-  same(counted.rows, protections(status(), open: OpenList(), check: .idle, list: list, wait: Wait(), now: now))
+    Summary(), status: status(), open: OpenList(), advice: nil, check: .idle, list: list, wait: Wait(), now: now,
+    lists: searched)
+  same(counted.rows, protections(
+    status(), open: OpenList(), check: .idle, list: list, wait: Wait(), now: now, lists: searched))
 
   // Una alerta: siempre el mismo texto, diga lo que diga el evento. Es el de la vigilancia.
   let place = Place(testRoot: folder)
@@ -1565,14 +1575,14 @@ func testOverview() {
   let unread = look(status(ago: 540), OpenList(), asked, ["reviewed.json"])
   same(unread.urgent?.kind, .stopped)
   same(unread.urgent?.title, "No se puede leer «reviewed.json».")
-  same(unread.rows.filter { $0.kind != .clonePrompt }.map(\.state), Array(repeating: .unknown, count: 5),
+  same(unread.rows.filter { $0.kind != .clonePrompt }.map(\.state), Array(repeating: .unknown, count: 6),
        "ese consejo no dice que tampoco respondió")
 
   // Funciona, y está tardando: no es una vigilancia detenida.
   let late = status(ago: 5, ["full_ts": iso(300)])
   let slow = ["slow", "La revisión está tardando.", "La vigilancia sigue funcionando. Espera unos minutos."]
   same(urgent(late, OpenList(), asked), slow)
-  same(look(late, OpenList(), asked).rows.map(\.state), Array(repeating: .good, count: 6))
+  same(look(late, OpenList(), asked).rows.map(\.state), Array(repeating: .good, count: 7))
   let longer = urgent(status(ago: 5, ["full_ts": iso(300), "incomplete": true]), OpenList(), asked)
   same(Array(longer.prefix(2)), ["slow", "La revisión está tardando o quedó incompleta."])
 
@@ -2090,8 +2100,8 @@ func testSettings() {
 
 /// Ningún estado depende solo del color, y VoiceOver lee la fila entera.
 func testStateWords() {
-  let states = [Protection.good, .missing, .stopped, .unknown]
-  same(Set(states.map(\.symbol)).count, 4)
+  let states = [Protection.good, .missing, .stopped, .behind, .unknown]
+  same(Set(states.map(\.symbol)).count, 5)
   for symbol in states.map(\.symbol) {
     same(NSImage(systemSymbolName: symbol, accessibilityDescription: nil) == nil, false, symbol)
   }
@@ -2099,17 +2109,17 @@ func testStateWords() {
     protections(state, open: OpenList(), check: .idle, list: nil, wait: Wait(), now: now)
   }
   let good = rows(status())
-  same(good.map(\.shown.word), ["Activa", "Activo", "Activa", "Apagada", "Bloqueados", "Dado"],
+  same(good.map(\.shown.word), ["Activa", "Activo", "Activa", "Apagada", "Bloqueados", "Dado", "No se sabe"],
        "el ✓ es un dibujo aparte")
   same(good[1].shown.spoken,
     "npm-guard, Activo, Revisa los paquetes y los proyectos antes de instalarlos, en una Terminal con zsh.")
-  same(rows(status(ago: 700)).map(\.shown.word), ["Detenida"] + Array(repeating: "No se sabe", count: 5))
+  same(rows(status(ago: 700)).map(\.shown.word), ["Detenida"] + Array(repeating: "No se sabe", count: 6))
   same(rows(nil)[0].shown.spoken, "Vigilancia de la Mac, No se sabe, La vigilancia no está dando datos.")
 
   // «Ver la lista» siempre, y «Abrir Ajustes…» solo si se sabe que falta.
-  same(good.map(\.button), [nil, nil, nil, nil, .showDomains, nil])
-  same(rows(status("ok", ["fda": false])).map(\.button), [nil, nil, nil, nil, .showDomains, .openPrivacy])
-  same(rows(status("ok", ["fda": NSNull()])).map(\.button), [nil, nil, nil, nil, .showDomains, nil])
+  same(good.map(\.button), [nil, nil, nil, nil, .showDomains, nil, .showLists])
+  same(rows(status("ok", ["fda": false])).map(\.button), [nil, nil, nil, nil, .showDomains, .openPrivacy, .showLists])
+  same(rows(status("ok", ["fda": NSNull()])).map(\.button), [nil, nil, nil, nil, .showDomains, nil, .showLists])
 
   // «Sin revisar»: los tres primeros, y cuántos más hay.
   func more(_ count: Int) -> [String] {
@@ -3507,10 +3517,10 @@ func testOrders() {
     return protections(state, open: open, check: .idle, list: nil, wait: Wait(), now: Date())
   }
   func label(_ kind: ProtectionRow.Kind) -> String { rows().first { $0.kind == kind }!.label }
-  same(rows().map(\.state), [.good, .good, .good, .good, .good, .unknown], "nadie dijo si está el permiso")
+  same(rows().map(\.state), [.good, .good, .good, .good, .good, .unknown, .unknown], "nadie dijo si está el permiso")
   let missing = ["aviso", "10", "npm_guard_missing", "s", "La Terminal ya no revisa", "detalle", "míralo"]
   findings(missing.joined(separator: "\0"), options: fullCheck + ["--blocked", "9", "--fda", "0"])
-  same(rows().map(\.label), ["✓ Activa", "Falta", "✓ Activa", "Apagada", "No se sabe", "Falta"])
+  same(rows().map(\.label), ["✓ Activa", "Falta", "✓ Activa", "Apagada", "No se sabe", "Falta", "No se sabe"])
   let gone = parseOpen(contents("open.json")).waiting.first { $0.code == "npm_guard_missing" }!
   same(order(.review(key: gone.key, digest: gone.digest, state: gone.event.state)).code, 0)
   same(parseOpen(contents("open.json")).entries[gone.key]?.reviewed, true)
@@ -4225,7 +4235,7 @@ func testReport() {
   monitor.start()
   wait { monitor.report.title == "Todo limpio" }
   func words() -> [String] { monitor.report.rows.map(\.shown.word) }
-  same(words(), ["Activa", "Activo", "Activa", "Apagada", "Bloqueados", "Dado"])
+  same(words(), ["Activa", "Activo", "Activa", "Apagada", "Bloqueados", "Dado", "No se sabe"])
   same(monitor.report.rows[4].detail, "Tu Mac no abre los de la lista.")
 
   monitor.loadList()
@@ -4296,7 +4306,7 @@ func testReport() {
   // Un ✓ no dura más que su revisión, aunque nadie escriba nada.
   time.addTimeInterval(700)
   monitor.refresh()
-  same(words(), ["Detenida", "No se sabe", "No se sabe", "Apagada", "No se sabe", "No se sabe"])
+  same(words(), ["Detenida", "No se sabe", "No se sabe", "Apagada", "No se sabe", "No se sabe", "No se sabe"])
 
   remove(place.code + "/mac-code-guard.zsh")
   monitor.loadList()
@@ -4558,6 +4568,342 @@ func testUpdateInstall() {
   same(changeResult(ScriptAnswer(text: "\n0"), .update(stage: stage)), .done)
 }
 
+// --- Las listas de dominios ---
+
+/// lists-check.json, de check-update.zsh: cuándo se buscaron listas nuevas y cuáles hay.
+func testListsCheck() {
+  let raw = json([
+    "checked": iso(), "commit": String(repeating: "a", count: 40), "error": NSNull(),
+    "available": ["otra.txt": ["sha256": "x"], "rdap.txt": ["sha256": "y"], "known.txt": "no es un objeto"],
+  ])
+  let found = parseListsCheck(.data(raw))
+  same(found.checked, parseTime(iso()))
+  same(found.available, ["rdap.txt"], "solo las cinco, en su orden, y con lo que tiene los datos que usa la app")
+  same(found.error, nil)
+  same(parseListsCheck(.missing), ListsCheck(), "sin la búsqueda no se sabe nada")
+  same(parseListsCheck(.data(Data("{".utf8))), ListsCheck())
+  same(parseListsCheck(.unreadable), ListsCheck())
+  same(parseListsCheck(.data(json(["checked": "ayer"]))).checked, nil, "una hora que no se entiende no vale")
+  same(parseListsCheck(.data(json(["error": "  "]))).error, nil)
+  same(
+    parseListsCheck(.data(json(["error": "No se pudo leer el manifiesto de listas del repositorio.\u{1b}[2J"]))).error,
+    "No se pudo leer el manifiesto de listas del repositorio.?[2J")
+  same(parseListsCheck(.data(json(["available": ["known.txt": ["sha256": "x"], "suffixes.txt": ["sha256": "y"]]]))).available,
+       ["known.txt", "suffixes.txt"])
+}
+
+/// Lo que imprime `lists_info.py info`: las cinco listas, lo que se sabe de las nuevas y los scripts permitidos.
+func testListsInfo() {
+  let entries: [[String: Any]] = [
+    [
+      "name": "known.txt", "label": "Dominios de malware", "description": "Los de quien publicó malware en npm.",
+      "count": 162, "date": "2026-12-29", "version": NSNull(), "updated": "2026-12-29T10:15:00-03:00",
+      "source": "Reportes de OSV",
+    ],
+    [
+      "name": "suffixes.txt", "label": "Terminaciones públicas", "description": "Bajo las que cualquiera registra.",
+      "count": 0, "date": "2026-12-28", "version": "2026-12-23_14-22-00_UTC", "updated": NSNull(),
+      "source": "Public Suffix List",
+    ],
+    ["name": "otra.txt", "label": "x", "description": "x", "count": 1, "date": "ayer", "source": ""],
+  ]
+  let answer: [String: Any] = [
+    "updated": "2026-12-29T10:15:00-03:00", "checked": "2026-12-29T11:00:00-03:00",
+    "available": ["suffixes.txt", "otra.txt"], "lists": entries, "allowed": ["sharp@1.2.3", " vite "],
+    "allowedError": NSNull(),
+  ]
+  let info = parseListsInfo(json(answer))
+  same(info?.updated, parseTime("2026-12-29T10:15:00-03:00"))
+  same(info?.checked, parseTime("2026-12-29T11:00:00-03:00"))
+  same(info?.available, ["suffixes.txt"], "las que no son de las cinco no se muestran")
+  same(info?.allowed, ["sharp@1.2.3", "vite"])
+  same(info?.allowedError, nil)
+  same(info?.lists.map(\.name), ["known.txt", "suffixes.txt"])
+  let known = info?.lists.first, suffixes = info?.lists.last
+  same(known?.label, "Dominios de malware")
+  same(known?.detail, "Los de quien publicó malware en npm.")
+  same(known?.source, "Reportes de OSV")
+  same(known?.count, 162)
+  same(known?.date, parseDay("2026-12-29"))
+  same(known?.version, nil)
+  same(known?.updated, parseTime("2026-12-29T10:15:00-03:00"))
+  same(suffixes?.count, nil, "una lista sin entradas que valgan no es una lista de cero entradas")
+  same(suffixes?.version, "2026-12-23_14-22-00_UTC")
+  same(suffixes?.updated, nil)
+  same(suffixes?.date, parseDay("2026-12-28"))
+
+  // Lo que no es lo que imprime lists_info.py no se muestra como si no hubiera listas.
+  same(parseListsInfo(Data("no es json".utf8)), nil)
+  same(parseListsInfo(json(["allowed": []])), nil)
+  same(parseListsInfo(json(["lists": []]))?.lists ?? [], [])
+  same(parseListsInfo(json(["lists": entries, "allowed": [3, "vite"]])),
+       parseListsInfo(json(["lists": entries, "allowed": ["vite"]])))
+  let damaged = parseListsInfo(json(["lists": entries, "allowedError": "No se pudo leer la lista de scripts permitidos.\n"]))
+  same(damaged?.allowed ?? [], [])
+  same(damaged?.allowedError, "No se pudo leer la lista de scripts permitidos.")
+  same(parseListsInfo(json(["lists": entries, "allowedError": ""]))?.allowedError, nil)
+  same(parseListsInfo(json(["lists": entries, "updated": "ayer"]))?.updated, nil)
+
+  // El buscador: dónde está, cómo, y qué servidor le toca.
+  let search = parseListsSearch(json([
+    "query": "malo.com",
+    "matches": [
+      ["list": "known.txt", "entry": "malo.com", "kind": "exact", "rdap": "https://rdap.verisign.com/com/v1/"],
+      ["list": "suffixes.txt", "entry": "com", "kind": "covered", "rdap": NSNull()],
+      ["list": "rdap.txt", "entry": "com https://rdap.verisign.com/com/v1/", "kind": "server",
+       "rdap": "https://rdap.verisign.com/com/v1/"],
+      ["list": "otra.txt", "entry": "x", "kind": "exact", "rdap": NSNull()],
+      ["list": "known.txt", "entry": "y", "kind": "otra", "rdap": NSNull()],
+      ["list": "known.txt", "entry": "z", "kind": "exact", "rdap": "http://no.es.https/"],
+    ],
+  ]))
+  same(search?.query, "malo.com")
+  same(search?.matches, [
+    ListsMatch(list: "known.txt", entry: "malo.com", kind: .exact, rdap: "https://rdap.verisign.com/com/v1/"),
+    ListsMatch(list: "suffixes.txt", entry: "com", kind: .covered, rdap: nil),
+    ListsMatch(list: "rdap.txt", entry: "com https://rdap.verisign.com/com/v1/", kind: .server,
+               rdap: "https://rdap.verisign.com/com/v1/"),
+    ListsMatch(list: "known.txt", entry: "z", kind: .exact, rdap: nil),
+  ])
+  same(parseListsSearch(Data("no es json".utf8)), nil)
+  same(parseListsSearch(json(["query": "x"]))?.matches, nil)
+  same(parseListsSearch(json(["query": "x", "matches": []]))?.matches ?? [], [])
+}
+
+/// Las fechas de las listas: un día sin hora, como «2026-12-29».
+func testListsDates() {
+  var calendar = Calendar(identifier: .gregorian)
+  calendar.timeZone = .current
+  func day(_ text: String) -> [Int]? {
+    parseDay(text).map { date in
+      let parts = calendar.dateComponents([.year, .month, .day], from: date)
+      return [parts.year ?? 0, parts.month ?? 0, parts.day ?? 0]
+    }
+  }
+  same(day("2026-12-29"), [2026, 12, 29])
+  same(day("2024-02-29"), [2024, 2, 29], "un año bisiesto")
+  for bad in ["", "ayer", "2026-02-30", "2026-13-01", "2026-2-9", "29-12-2026", "2026-12-29T10:00:00-03:00",
+              "2026-12-29 ", " 2026-12-29", "2026/12/29", "2026-12-29\n", "x026-12-29", "2026-12-٣١", "2026-12-29."] {
+    same(parseDay(bad), nil, bad)
+  }
+}
+
+/// La fila «Listas de dominios» de «Estado»: al día, con listas nuevas, o sin saber.
+func testListsRow() {
+  func row(_ lists: ListsCheck?, _ found: GuardStatus? = status(), _ check: CheckState = .idle) -> [String] {
+    let rows = protections(found, open: OpenList(), check: check, list: nil, wait: Wait(), now: now, lists: lists)
+    return rows.last.map { [$0.name, $0.label, $0.detail] } ?? []
+  }
+  func last(_ lists: ListsCheck?, _ found: GuardStatus? = status()) -> ProtectionRow? {
+    protections(found, open: OpenList(), check: .idle, list: nil, wait: Wait(), now: now, lists: lists).last
+  }
+  same(last(nil)?.kind, .lists)
+  let when = "La última búsqueda fue hace 2 h."
+  let good = ListsCheck(checked: now.addingTimeInterval(-7200), available: [], error: nil)
+  same(row(good), ["Listas de dominios", "✓ Al día", "\(when) No hay listas nuevas."])
+  same(last(good)?.state, .good)
+  same(last(good)?.shown.word, "Al día", "el ✓ se dibuja aparte")
+  same(last(good)?.button, .showLists)
+  same(NSImage(systemSymbolName: Protection.behind.symbol, accessibilityDescription: nil) == nil, false)
+
+  let one = ListsCheck(checked: now.addingTimeInterval(-7200), available: ["known.txt"], error: nil)
+  same(row(one), ["Listas de dominios", "Hay listas nuevas", "Cambian known.txt. \(when)"])
+  same(last(one)?.state, .behind)
+  same(last(one)?.shown.word, "Hay listas nuevas")
+  let many = ListsCheck(checked: now.addingTimeInterval(-7200), available: listNames, error: nil)
+  same(row(many), ["Listas de dominios", "Hay listas nuevas", "Cambian known.txt, pass_through.txt y 3 más. \(when)"])
+  let old = ListsCheck(checked: now.addingTimeInterval(-3 * 86400), available: [], error: nil)
+  same(row(old).last, "La última búsqueda fue hace 3 días. No hay listas nuevas.")
+
+  // Sin una búsqueda, o si falló, no se sabe.
+  same(row(nil), ["Listas de dominios", "No se sabe", "Todavía no se buscaron listas nuevas."])
+  same(row(ListsCheck()), ["Listas de dominios", "No se sabe", "Todavía no se buscaron listas nuevas."])
+  let failed = ListsCheck(checked: nil, available: [], error: "No se pudo leer el manifiesto de listas del repositorio.")
+  same(row(failed), ["Listas de dominios", "No se sabe",
+                     "No se pudo buscar si hay listas nuevas: «No se pudo leer el manifiesto de listas del repositorio.»."])
+  same(last(failed)?.state, .unknown)
+  // Una hora futura no demuestra nada: el reloj pudo cambiar.
+  let ahead = ListsCheck(checked: now.addingTimeInterval(600), available: ["known.txt"], error: nil)
+  same(row(ahead), ["Listas de dominios", "No se sabe", "Todavía no se buscaron listas nuevas."])
+
+  // Sin la vigilancia tampoco: la búsqueda la hace su agente.
+  let silent = ["Listas de dominios", "No se sabe", "La vigilancia no está dando datos."]
+  same(row(good, nil), silent)
+  same(row(good, status(ago: 700)), silent)
+  same(row(good, status(), .unanswered(now.addingTimeInterval(5))), silent)
+
+  // La fila no sale de los hallazgos: no hay código que la deje en duda.
+  same(ProtectionRow.Kind.lists.source?.section, nil)
+  same(ProtectionRow.Kind.lists.unseen(in: openList(warning(1, "hosts_unblocked", section: 9))), [])
+}
+
+/// Los pedidos nuevos, por la ruta del Python instalado y con argumentos. Y la contraseña, con apply-lists.zsh.
+func testListsOrders() {
+  let place = Place(testRoot: folder), python = place.python
+  func lib(_ program: String) -> [String] { [python, "-I", "-B", place.code + "/lib/" + program] }
+  let npmGuard = [python, "-I", "-B", place.code + "/npm-guard/npm-guard.py", "npm"]
+  same(place.words(for: .listsInfo), lib("lists_info.py") + ["info", "--data", place.data])
+  same(place.words(for: .listsSearch("  Malo.com ")), lib("lists_info.py") + ["search", "  Malo.com "])
+  same(place.words(for: .allowScriptsAdd("sharp@1.2.3")), npmGuard + ["--permit", "sharp@1.2.3"])
+  same(place.words(for: .allowScriptsRemove("sharp@1.2.3")), npmGuard + ["--unpermit", "sharp@1.2.3"])
+  same(place.words(for: .listsPrepare("known.txt")), lib("list_update.py") + ["prepare", "known.txt"])
+  same(place.words(for: .listsPrepare("")), lib("list_update.py") + ["prepare"])
+  same(place.words(for: .listsApply("/tmp/una carpeta")),
+       ["/bin/zsh", "-f", place.code + "/apply-lists.zsh", "/tmp/una carpeta"])
+
+  // El cuadro de contraseña corre el de la carpeta instalada, con la carpeta que preparó list_update.py.
+  let script = adminScript(.lists(stage: "/tmp/una carpeta/stage"), [])!
+  same(script.utf8.allSatisfy { $0 < 128 }, true, script)
+  same(
+    script,
+    #"do shell script "/bin/zsh -f '/Library/Application Support/MacCodeGuard/apply-lists.zsh' "#
+      + #"$'/tmp/una\\040carpeta/stage' 2>&1; printf '\\n%s' $?" with administrator privileges without altering line endings"#)
+  same(adminScript(.lists(stage: "/tmp/a\0b"), []), nil)
+  let program = AdminProgram.lists(stage: "/tmp/x")
+  same(changeResult(ScriptAnswer(text: "Se aplicaron las listas nuevas: known.txt.\n0"), program), .done)
+  same(changeResult(ScriptAnswer(text: "No se cambió nada.\n1"), program), .failed("No se cambió nada."))
+  same(changeResult(ScriptAnswer(text: "\n3"), program),
+       .failed("No se aplicaron las listas. Vuelve a intentarlo."), "si no dijo por qué")
+  same(changeResult(ScriptAnswer(errorNumber: -128), program), .cancelled)
+
+  // Lo que se le dice a la persona cuando no se pudo.
+  same(problem(.listsInfo, Outcome(code: 2, output: "", error: "Uso: lists_info.py")),
+       "No se pudieron leer las listas. Vuelve a instalar mac-code-guard.")
+  same(problem(.listsSearch("x"), Outcome(code: 2, output: "", error: "")),
+       "No se pudo buscar en las listas. Vuelve a intentarlo.")
+  same(problem(.listsInfo, Outcome(code: 0, output: "{}", error: "")), nil)
+  same(problem(.listsSearch("x"), Outcome(code: 0, output: "{}", error: "")), nil)
+  let said = "npm-guard: no se pudo leer qué paquetes tienes permitidos, así que la lista no cambió.\n"
+  same(problem(.allowScriptsAdd("sharp"), Outcome(code: 1, output: said, error: "")),
+       "no se pudo leer qué paquetes tienes permitidos, así que la lista no cambió.")
+  same(problem(.allowScriptsRemove("sharp"), Outcome(code: 1, output: "", error: "")),
+       "No se cambió la lista de scripts permitidos.")
+  same(problem(.allowScriptsAdd("sharp"), Outcome(code: 0, output: said, error: "")), nil)
+  same(problem(.listsPrepare("known.txt"), Outcome(code: 1, output: "{\"ok\":false,\"message\":\"sin red\"}", error: "")), nil,
+       "prepare dice por qué en su JSON")
+  same(problem(.listsApply("/tmp/x"), Outcome(code: 3, output: "No se pudo guardar. Todo quedó como estaba.\n", error: "")),
+       "No se pudo guardar. Todo quedó como estaba.")
+  same(problem(.listsApply("/tmp/x"), Outcome(code: 1, output: "", error: "")), "No se aplicaron las listas.")
+}
+
+/// lists_info.py y npm-guard.py de verdad, en la carpeta instalada de la Mac simulada.
+func testListsReal() {
+  let place = Place(testRoot: folder)
+  func order(_ order: Order) -> Outcome { run(place.words(for: order), environment: place.environment) }
+  let npmrc = place.home + "/.npmrc"
+  try! Data("allow-scripts=sharp@1.2.3\n".utf8).write(to: URL(fileURLWithPath: npmrc))
+
+  let answer = order(.listsInfo)
+  same(answer.code, 0, answer.error)
+  let info = parseListsInfo(Data(answer.output.utf8))
+  same(info?.lists.map(\.name), listNames)
+  same(info?.allowed, ["sharp@1.2.3"])
+  same(info?.allowedError, nil)
+  same([info?.updated, info?.checked], [nil, nil])
+  same(info?.available, [])
+  same(info?.lists.allSatisfy { !($0.label.isEmpty) && !($0.detail.isEmpty) && ($0.count ?? 0) > 0 && $0.date != nil }, true)
+  same(Set(info?.lists.map(\.source) ?? []), Set(["Reportes de OSV", "Escrita a mano", "Public Suffix List", "IANA"]))
+  same(info?.lists.first?.updated, nil, "sin etc/lists.json no se aplicó ninguna")
+  same(info?.lists[2].version, "2026-12-23_14-22-00_UTC", "la versión de la Public Suffix List")
+
+  // Un dominio que está en known.txt, un subdominio suyo y su terminación.
+  func text(_ name: String) -> String {
+    String(decoding: readContents(place.code + "/repos/data/\(name)", limit: 1 << 20).data ?? Data(), as: UTF8.self)
+  }
+  let domain = text("known.txt").split(separator: "\n").first { !$0.hasPrefix("#") }.map(String.init) ?? ""
+  same(domain.isEmpty, false)
+  let ending = domain.split(separator: ".").last.map(String.init) ?? ""
+  let server = text("rdap.txt").split(separator: "\n").first { $0.hasPrefix("\(ending) ") }
+    .flatMap { $0.split(separator: " ").last.map(String.init) } ?? ""
+  same(server.hasPrefix("https://"), true, "la terminación \(ending) tiene servidor en rdap.txt")
+  let exact = parseListsSearch(Data(order(.listsSearch("  \(domain.uppercased()) ")).output.utf8))
+  same(exact?.query, domain)
+  same(exact?.matches.first { $0.list == "known.txt" },
+       ListsMatch(list: "known.txt", entry: domain, kind: .exact, rdap: server))
+  let covered = parseListsSearch(Data(order(.listsSearch("sub." + domain)).output.utf8))
+  same(covered?.matches.first { $0.list == "known.txt" }, 
+       ListsMatch(list: "known.txt", entry: domain, kind: .covered, rdap: server))
+  same(covered?.matches.first { $0.list == "suffixes.txt" }?.entry, ending)
+  same(covered?.matches.first { $0.list == "rdap.txt" }?.kind, .server)
+  same(parseListsSearch(Data(order(.listsSearch("no es un dominio..")).output.utf8))?.matches, [])
+  same(parseListsSearch(Data(order(.listsSearch("ejemplo.zzz")).output.utf8))?.matches, [])
+
+  // Los scripts permitidos se agregan y se quitan con la misma implementación que `mcg npm-guard permitir`.
+  let added = order(.allowScriptsAdd("vite"))
+  same(added.code, 0, added.output + added.error)
+  same(parseListsInfo(Data(order(.listsInfo).output.utf8))?.allowed, ["sharp@1.2.3", "vite"])
+  let removed = order(.allowScriptsRemove("sharp@1.2.3"))
+  same(removed.code, 0, removed.output + removed.error)
+  same(parseListsInfo(Data(order(.listsInfo).output.utf8))?.allowed, ["vite"])
+  let refused = order(.allowScriptsAdd("un nombre"))
+  same(refused.code, 1, refused.output)
+  same(problem(.allowScriptsAdd("un nombre"), refused)?.isEmpty, false)
+
+  // Un .npmrc que no se entiende: lo dice, y las listas siguen ahí.
+  try! Data("allow-scripts=${X}\n".utf8).write(to: URL(fileURLWithPath: npmrc))
+  let damaged = parseListsInfo(Data(order(.listsInfo).output.utf8))
+  same(damaged?.allowed, [])
+  same(damaged?.allowedError?.isEmpty, false)
+  same(damaged?.lists.map(\.name), listNames)
+}
+
+/// El Monitor lee lists-check.json para la fila de «Estado», y carga las listas sin bloquear la ventana.
+func testListsMonitor() {
+  let place = Place(testRoot: folder)
+  mkdir(place.data, 0o700)
+  var time = Date()
+  func write(_ name: String, _ value: Any) {
+    try! JSONSerialization.data(withJSONObject: value).write(to: URL(fileURLWithPath: place.data + "/" + name))
+  }
+  func iso(_ date: Date) -> String { date.ISO8601Format().replacingOccurrences(of: "Z", with: "+00:00") }
+  write("status.json", [
+    "state": "ok", "ts": iso(time), "full_ts": iso(time), "fda": true, "incomplete": false, "unchecked": [Int](),
+  ])
+  write("lists-check.json", [
+    "checked": iso(time), "commit": "", "error": NSNull(), "available": ["known.txt": ["sha256": "x"]],
+  ])
+  let monitor = Monitor(place: place, clock: { time })
+  monitor.start()
+  same(wait { monitor.report.rows.last?.label == "Hay listas nuevas" }, true)
+  same(monitor.report.rows.last?.detail, "Cambian known.txt. La última búsqueda fue hace un momento.")
+  same(monitor.listsCheck.available, ["known.txt"])
+
+  // Se aplicó: sin listas nuevas, y al día.
+  write("lists-check.json", ["checked": iso(time), "commit": "", "error": NSNull(), "available": [String: Any]()])
+  time.addTimeInterval(1)
+  monitor.refresh()
+  same(wait { monitor.report.rows.last?.label == "✓ Al día" }, true)
+
+  // lists_info.py, de verdad: las listas y los scripts permitidos.
+  try! Data("allow-scripts=vite\n".utf8).write(to: URL(fileURLWithPath: place.home + "/.npmrc"))
+  monitor.loadLists()
+  same(wait { monitor.lists != nil }, true)
+  same(monitor.listsProblem, nil)
+  same(monitor.lists?.allowed, ["vite"])
+  same(monitor.lists?.lists.map(\.name), listNames)
+  var searched: ListsSearch?
+  monitor.searchLists("vite") { searched = $0 }
+  same(wait { searched != nil }, true)
+  same(searched?.query, "vite")
+
+  var done = false, why: String? = "sin respuesta"
+  monitor.changeAllowed("sharp", add: true) { why = $0; done = true }
+  same(wait { done }, true)
+  same(why, nil)
+  same(monitor.lists?.allowed, ["vite", "sharp"])
+  done = false
+  monitor.changeAllowed("vite", add: false) { why = $0; done = true }
+  same(wait { done }, true)
+  same(why, nil)
+  same(monitor.lists?.allowed, ["sharp"])
+
+  // Si lists_info.py no está, se dice, y lo que se sabía sigue.
+  remove(place.code + "/lib/lists_info.py")
+  monitor.loadLists()
+  same(wait { monitor.listsProblem != nil }, true)
+  same(monitor.lists?.allowed, ["sharp"], "lo último que se sabía")
+}
+
 let groups = [
   "log": testLog, "hostile": testHostileText, "filters": testFilters, "search": testSearch, "icon": testIconState,
   "cleared": testClearedLogKeepsAlert, "reading": testReading, "open": testOpenList, "summary": testSummary,
@@ -4584,6 +4930,8 @@ let groups = [
   "marks": testSectionMarks, "realbrowsers": testRealBrowsers, "browserowners": testBrowserOwners,
   "sharednames": testSharedNames, "lyingbrowsers": testLyingBrowsers, "browsersreadlate": testBrowsersReadLate,
   "repositories": testRepositories, "updateinstall": testUpdateInstall,
+  "listscheck": testListsCheck, "listsinfo": testListsInfo, "listsdates": testListsDates, "listsrow": testListsRow,
+  "listsorders": testListsOrders, "listsreal": testListsReal, "listsmonitor": testListsMonitor,
 ]
 
 guard CommandLine.arguments.count > 1, let group = groups[CommandLine.arguments[1]] else {

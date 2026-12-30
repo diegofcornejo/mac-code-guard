@@ -1,5 +1,5 @@
-// «Protecciones»: lo que se bloquea y se vigila, y lo que la persona agrega o quita. También los proyectos en que confía. Las
-// vistas están en WatchView.swift y ProjectsView.swift.
+// «Protecciones»: lo que se bloquea y se vigila, lo que la persona agrega o quita, los proyectos en que confía y las
+// listas de dominios. Las vistas están en WatchView.swift, ProjectsView.swift y ListsView.swift.
 
 import Foundation
 
@@ -75,6 +75,97 @@ extension TrustedProject {
 private func pathLine(_ path: String) -> String {
   let letters = path.unicodeScalars.map { $0 == "\n" || $0 == "\t" ? "?" : $0 }
   return oneLine(visible(String(String.UnicodeScalarView(letters))), 1024)
+}
+
+// --- «Listas» ---
+
+/// Las cinco listas de dominios, como las nombra lists_store.py, en el orden en que se muestran.
+let listNames = ["known.txt", "pass_through.txt", "suffixes.txt", "shared_hosting.txt", "rdap.txt"]
+
+/// Una de las cinco listas, como la describe `lists_info.py info`. Sin `count`: no se pudo leer, y no es que no tenga
+/// entradas.
+struct ListInfo: Equatable {
+  var name: String
+  var label: String
+  var detail: String  // qué tiene
+  var count: Int?
+  var date: Date?  // el día del contenido de la lista
+  var version: String?  // la de su fuente, si sale de una pública
+  var updated: Date?  // cuándo se aplicó en esta Mac
+  var source: String  // de dónde sale
+}
+
+/// Lo que dice `lists_info.py info`: las listas, lo que se sabe de las nuevas y los scripts de instalación permitidos.
+struct ListsInfo: Equatable {
+  var updated: Date?  // cuándo se aplicó una lista por última vez en esta Mac
+  var checked: Date?  // cuándo se buscaron listas nuevas
+  var available: [String]
+  var lists: [ListInfo]
+  var allowed: [String]  // los paquetes que pueden ejecutar scripts de instalación
+  var allowedError: String?
+}
+
+/// nil si eso no es lo que imprime `lists_info.py info`.
+func parseListsInfo(_ data: Data) -> ListsInfo? {
+  guard let raw = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+    let entries = raw["lists"] as? [[String: Any]] else { return nil }
+  func text(_ value: Any?) -> String? { (value as? String).map { visible(String($0.unicodeScalars.prefix(maxText))) } }
+  func time(_ value: Any?) -> Date? { (value as? String).flatMap(parseTime) }
+  func names(_ value: Any?) -> [String] {
+    let given = ((value as? [Any]) ?? []).compactMap { $0 as? String }
+    return listNames.filter(given.contains)
+  }
+  var lists: [ListInfo] = []
+  for entry in entries {
+    guard let name = text(entry["name"]), listNames.contains(name) else { continue }
+    let count = entry["count"] as? Int
+    lists.append(ListInfo(
+      name: name, label: text(entry["label"]) ?? name, detail: text(entry["description"]) ?? "",
+      count: count.flatMap { $0 >= 1 ? $0 : nil },
+      date: (entry["date"] as? String).flatMap(parseDay), version: text(entry["version"]),
+      updated: time(entry["updated"]), source: text(entry["source"]) ?? ""))
+  }
+  return ListsInfo(
+    updated: time(raw["updated"]), checked: time(raw["checked"]), available: names(raw["available"]), lists: lists,
+    allowed: ((raw["allowed"] as? [Any]) ?? []).compactMap { ($0 as? String).map { oneLine(visible($0), 214) } },
+    allowedError: text(raw["allowedError"]).map { oneLine($0, 300) }.flatMap { $0.isEmpty ? nil : $0 })
+}
+
+/// Un resultado del buscador de dominios.
+struct ListsMatch: Equatable {
+  enum Kind: String { case exact, covered, server }
+
+  var list: String  // en cuál de las cinco está
+  var entry: String  // la entrada o la regla que lo nombra
+  var kind: Kind  // la misma, la cubre, o es el servidor RDAP de su terminación
+  var rdap: String?  // el servidor RDAP que le toca
+}
+
+/// Lo que dice `lists_info.py search`.
+struct ListsSearch: Equatable {
+  var query: String
+  var matches: [ListsMatch]
+}
+
+/// nil si eso no es lo que imprime `lists_info.py search`.
+func parseListsSearch(_ data: Data) -> ListsSearch? {
+  guard let raw = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+    let rows = raw["matches"] as? [Any] else { return nil }
+  func text(_ value: Any?) -> String? { (value as? String).map { oneLine(visible($0), 300) } }
+  /// Solo se muestra un servidor como los de rdap.txt: una dirección https con su nombre.
+  func server(_ value: Any?) -> String? {
+    guard let found = text(value), found.utf8.allSatisfy({ $0 > 32 && $0 < 127 }),
+      let link = URL(string: found), link.scheme == "https", let host = link.host, !host.isEmpty
+    else { return nil }
+    return found
+  }
+  let matches = rows.compactMap { row -> ListsMatch? in
+    guard let row = row as? [String: Any], let name = text(row["list"]), listNames.contains(name),
+      let entry = text(row["entry"]), let kind = (row["kind"] as? String).flatMap(ListsMatch.Kind.init(rawValue:))
+    else { return nil }
+    return ListsMatch(list: name, entry: entry, kind: kind, rdap: server(row["rdap"]))
+  }
+  return ListsSearch(query: text(raw["query"]) ?? "", matches: matches)
 }
 
 // --- Lo que la persona agrega o quita ---

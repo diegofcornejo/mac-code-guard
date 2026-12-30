@@ -104,6 +104,7 @@ test_what_it_runs() { in_swift place environment run problems script watchlist p
 test_wait() { in_swift wait waitchange seenwait; }
 test_icon() { in_swift drawings; }
 test_with_the_real_programs() { in_swift orders listorders projects report unseenparts realstories reallist realbrowsers; }
+test_lists() { in_swift listscheck listsinfo listsdates listsrow listsorders listsreal listsmonitor; }
 
 test_log_gets_to_the_event() { in_window few some many person; }
 test_window_follows_the_watch() { in_window reads whole stops scroll; }

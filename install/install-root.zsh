@@ -378,7 +378,7 @@ prepare_copy() {
   done
   /bin/rmdir -- "$NEXT/src"
   for name in {mac-code-guard.zsh,check-update.zsh,own-list.zsh,wait-days.zsh,apply-lists.zsh,shell.zsh,clone-guard.zsh} \
-    lib/{common.zsh,indicators.zsh,{own_list,wait_days,config_readers,lists_store,list_update,lists_state,store,download,advice,tasks}.py} \
+    lib/{common.zsh,indicators.zsh,{own_list,wait_days,config_readers,lists_store,list_update,lists_state,lists_info,store,download,advice,tasks}.py} \
     npm-guard/{npm-guard.{zsh,py},{allow_list,in_force,workspaces,project,lockfiles,asked,answers,names,specs,options,yaml_text}.py} \
     npm-guard/{script_words,seals,trusted}.py \
     npm-guard/{yarn{,_run,_order,_plan,_own,_brings,_after,_scripts,_installed,_published,_project},filter}.py \

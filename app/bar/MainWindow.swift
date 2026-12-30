@@ -63,9 +63,11 @@ struct MainView: View {
   @ViewBuilder private var section: some View {
     switch choice.section {
     case .overview:
-      OverviewView(monitor: monitor, updates: updates, check: log.check, open: open) {
+      OverviewView(monitor: monitor, updates: updates, check: log.check, open: open, showDomains: {
         (choice.part, choice.section) = (.domains, .watch)
-      }
+      }, showLists: {
+        (choice.part, choice.section) = (.lists, .watch)
+      })
     case .log: LogView(monitor: monitor, choice: choice.log, actions: log)
     case .watch: WatchView(monitor: monitor, choice: choice, actions: watch, projects: projects)
     case .repositories:
@@ -132,7 +134,10 @@ final class MainWindow: NSObject, NSWindowDelegate {
     super.init()
     changes = [
       choice.$section.removeDuplicates().sink { [unowned self] in enter($0) },
-      choice.$part.removeDuplicates().sink { [unowned self] in if isOpen && $0 == .projects { monitor.loadProjects() } },
+      choice.$part.removeDuplicates().sink { [unowned self] in
+        if isOpen && $0 == .projects { monitor.loadProjects() }
+        if isOpen && $0 == .lists { monitor.loadLists() }
+      },
       choice.$section.removeDuplicates().sink { [unowned self] section in
         if isOpen && (section == .repositories || section == .settings) { monitor.loadSandbox() }
       },
@@ -179,6 +184,7 @@ final class MainWindow: NSObject, NSWindowDelegate {
     if isOpen && section == .watch {
       monitor.loadList()
       if choice.part == .projects { monitor.loadProjects() }
+      if choice.part == .lists { monitor.loadLists() }
     }
     if isOpen && section == .recommendations { monitor.lookForFirewall() }
   }

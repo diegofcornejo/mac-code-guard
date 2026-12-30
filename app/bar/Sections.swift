@@ -152,13 +152,14 @@ extension Protection {
     case .good: return "checkmark"
     case .missing: return "exclamationmark.triangle.fill"
     case .stopped: return "xmark.octagon.fill"
+    case .behind: return "arrow.down.circle"
     case .unknown: return "questionmark.circle"
     }
   }
 }
 
 extension ProtectionRow {
-  enum Button { case showDomains, openPrivacy }
+  enum Button { case showDomains, showLists, openPrivacy }
 
   /// Sin el ✓ de la palabra, que se dibuja aparte.
   var shown: StateRow {
@@ -168,6 +169,7 @@ extension ProtectionRow {
   var button: Button? {
     switch (kind, state) {
     case (.domains, _): return .showDomains
+    case (.lists, _): return .showLists
     case (.fullDiskAccess, .missing): return .openPrivacy
     default: return nil
     }

@@ -17,6 +17,7 @@ private struct Reading {
   var unreadable: [String] = []
   var log: (events: [GuardEvent], rows: [LogRow], damaged: Bool)?  // solo si la ventana está abierta
   var asksForIcon = false
+  var listsCheck = ListsCheck()
 }
 
 /// Los archivos. Se usa siempre desde la misma cola, que no es la principal.
@@ -30,6 +31,7 @@ private final class Reader {
   private let browsersFile: WatchedFile<Browsers?>
   private let logFile: WatchedFile<(events: [GuardEvent], damaged: Bool)>
   private let repoFile: WatchedFile<[RepoReport]>
+  private let listsCheckFile: WatchedFile<ListsCheck>
   private var wasHidden = false  // si la última vez faltaba en open.json una alerta que dice status.json
   private var wait = SeenWait()
 
@@ -48,6 +50,9 @@ private final class Reader {
     repoFile = WatchedFile(place.data + "/repositories.json") {
       $0.data.map(parseRepos) ?? []
     } read: { readContents($0, limit: maxRepos) }
+    listsCheckFile = WatchedFile(place.data + "/lists-check.json", parse: parseListsCheck) {
+      readContents($0, limit: maxSmall)
+    }
   }
 
   func read(withLog: Bool, clock: () -> Date) -> Reading {
@@ -70,6 +75,7 @@ private final class Reader {
     let now = clock()  // después de leer: antes pudo esperar, y ese archivo parecería del futuro
     reading.browsers = browserStates(saved, list, now: now, canRead: state != nil && state?.fda != false)
     reading.repos = repoFile.value()
+    reading.listsCheck = listsCheckFile.value()
     // Sin el estado, una lista abierta también dice que ya hubo una revisión.
     let hasReview = state.map { $0.fullTs != nil } ?? !list.isMissing
     reading.browsersNote = browsersNote(saved, reading.browsers, list, now: now, hasReview: hasReview)
@@ -122,6 +128,14 @@ final class Monitor: ObservableObject {
   /// Lo que dice «Recomendaciones» de cada navegador, y lo que va en lugar de las filas. Vacío hasta la primera lectura.
   @Published private(set) var browsers: [BrowserState] = []
   @Published private(set) var browsersNote: String?
+  /// lists-check.json: cuándo se buscaron listas nuevas y cuáles hay.
+  @Published private(set) var listsCheck = ListsCheck()
+  /// Las cinco listas, lo que se sabe de las nuevas y los scripts permitidos, como lo dice `lists_info.py info`.
+  @Published private(set) var lists: ListsInfo?
+  @Published private(set) var listsProblem: String?
+  /// Mientras se preparan las listas nuevas, y mientras se aplican con la contraseña de macOS.
+  @Published private(set) var listsPreparing = false
+  @Published private(set) var listsApplying = false
   /// Una alerta que dice el estado y que no está en `open`.
   private(set) var hiddenAlert: HiddenAlert?
 
@@ -225,9 +239,10 @@ final class Monitor: ObservableObject {
       last.status, open: last.open, version: last.build.version, wait: last.wait, now: now))
     set(\.check, check.next(lastCheck: last.status?.fullTs, now: now))
     set(\.advice, findAdvice(last.status, check: check, unreadable: last.unreadable, now: now))
+    set(\.listsCheck, last.listsCheck)
     set(\.report, overview(
       summary, status: last.status, open: last.open, advice: advice, check: check, list: list, wait: last.wait,
-      now: now, sandbox: sandbox))
+      now: now, sandbox: sandbox, lists: listsCheck))
     set(\.browsers, last.browsers)
     set(\.browsersNote, last.browsersNote)
     set(\.repos, last.repos)
@@ -404,6 +419,60 @@ final class Monitor: ObservableObject {
       list = parseWatchList(outcome)
       listProblem = list == nil ? problem(.list, outcome) ?? "Vuelve a instalar mac-code-guard." : nil
       show()
+    }
+  }
+
+  // --- Las listas de dominios ---
+
+  /// Lee lo que dice `lists_info.py info`: las cinco listas, lo que se sabe de las nuevas y los scripts permitidos.
+  func loadLists(then: @escaping () -> Void = {}) {
+    ask(.listsInfo) { [self] outcome in
+      listsProblem = nil
+      if outcome.code == 0, let found = parseListsInfo(Data(outcome.output.utf8)) {
+        lists = found
+      } else {
+        listsProblem = problem(.listsInfo, outcome) ?? "No se pudieron leer las listas."
+      }
+      then()
+    }
+  }
+
+  /// Busca un dominio en las listas que valen en esta Mac. Sin red: lo hace lists_info.py.
+  func searchLists(_ query: String, then: @escaping (ListsSearch?) -> Void) {
+    ask(.listsSearch(query)) { outcome in
+      then(outcome.code == 0 ? parseListsSearch(Data(outcome.output.utf8)) : nil)
+    }
+  }
+
+  /// Agrega o quita un paquete de los scripts de instalación permitidos, con la misma implementación que
+  /// `mcg npm-guard permitir`. No pide contraseña. Después dice por qué no se pudo, o nil.
+  func changeAllowed(_ name: String, add: Bool, then: @escaping (String?) -> Void = { _ in }) {
+    let order: Order = add ? .allowScriptsAdd(name) : .allowScriptsRemove(name)
+    perform(order) { [self] reason in
+      loadLists { then(reason) }
+    }
+  }
+
+  /// Baja y valida las listas nuevas sin pedir permisos, y devuelve lo que dijo list_update.py: la carpeta preparada,
+  /// que es vacía si no hay nada nuevo. `name` es la lista que se quiere actualizar, o «» para las cinco.
+  func prepareLists(_ name: String = "", then: @escaping (UpdateStep) -> Void) {
+    listsPreparing = true
+    ask(.listsPrepare(name), limit: 180) { [self] outcome in
+      listsPreparing = false
+      let step = parseUpdateStep(outcome) ?? UpdateStep(
+        ok: false, message: problem(.listsPrepare(name), outcome) ?? "No se pudo preparar la actualización de las listas.",
+        stage: "")
+      then(step)
+    }
+  }
+
+  /// Aplica, con la contraseña de macOS, la carpeta que preparó `prepareLists`. Si la persona cancela, no cambia nada.
+  /// Al terminar lee las listas otra vez.
+  func applyLists(_ stage: String, then: @escaping (ChangeResult) -> Void = { _ in }) {
+    listsApplying = true
+    change(.lists(stage: stage), []) { [self] result in
+      listsApplying = false
+      loadLists { then(result) }
     }
   }
 

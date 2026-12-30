@@ -88,6 +88,11 @@ enum Order: Equatable {
   case addOwner(String, String)
   case removeOwner(String, String)
   case setAgent(String, Bool)
+  case listsInfo
+  case listsSearch(String)  // lo que escribió la persona: lists_info.py lo lee como dominio
+  case allowScriptsAdd(String), allowScriptsRemove(String)  // un paquete, como «sharp» o «sharp@1.2.3»
+  case listsPrepare(String)  // la lista a actualizar, o «» para las cinco
+  case listsApply(String)  // la carpeta que preparó list_update.py
 
   /// Lo que se dice si no se pudo.
   var failure: String {
@@ -116,6 +121,12 @@ enum Order: Equatable {
     case .addOwner: return "No se agregó el dueño"
     case .removeOwner: return "No se quitó el dueño"
     case .setAgent: return "No se pudo cambiar el aviso del agente"
+    case .listsInfo: return "No se pudieron leer las listas"
+    case .listsSearch: return "No se pudo buscar en las listas"
+    case .allowScriptsAdd: return "No se agregó el permiso"
+    case .allowScriptsRemove: return "No se quitó el permiso"
+    case .listsPrepare: return "No se pudo preparar la actualización de las listas"
+    case .listsApply: return "No se aplicaron las listas"
     }
   }
 }
@@ -163,6 +174,12 @@ extension Place {
       return [python, "-I", "-B", code + "/repos/clone_guard.py", "untrust", server, owner]
     case .setAgent(let id, let on):
       return [python, "-I", "-B", code + "/repos/clone_guard.py", on ? "agent-enable" : "agent-disable", id]
+    case .listsInfo: return library("lists_info.py") + ["info", "--data", data]
+    case .listsSearch(let query): return library("lists_info.py") + ["search", query]
+    case .allowScriptsAdd(let name): return npmGuard + ["--permit", name]
+    case .allowScriptsRemove(let name): return npmGuard + ["--unpermit", name]
+    case .listsPrepare(let name): return library("list_update.py") + ["prepare"] + (name.isEmpty ? [] : [name])
+    case .listsApply(let stage): return ["/bin/zsh", "-f", code + "/apply-lists.zsh", stage]
     }
   }
 }
@@ -301,6 +318,14 @@ func problem(_ order: Order, _ outcome: Outcome) -> String? {
   case (.addOwner, _): return "No se agregó el dueño."
   case (.removeOwner, _): return "No se quitó el dueño."
   case (.setAgent, _): return "No se pudo cambiar el aviso del agente."
+  case (.listsInfo, _): return "No se pudieron leer las listas. \(reinstall)"
+  case (.listsSearch, _): return "No se pudo buscar en las listas. Vuelve a intentarlo."
+  case (.allowScriptsAdd, _), (.allowScriptsRemove, _):
+    // npm-guard.py dice en una línea por qué no se pudo, y es para la persona.
+    let reason = said.replacingOccurrences(of: #"^npm-guard: "#, with: "", options: .regularExpression)
+    return reason.isEmpty ? "No se cambió la lista de scripts permitidos." : oneLine(reason, 600)
+  case (.listsPrepare, _): return nil  // el programa ya dijo si se pudo y por qué
+  case (.listsApply, _): return said.isEmpty ? "No se aplicaron las listas." : oneLine(said, 600)
   default: return said.isEmpty ? reinstall : said
   }
 }
@@ -311,6 +336,7 @@ func problem(_ order: Order, _ outcome: Outcome) -> String? {
 enum AdminProgram {
   case ownList, waitDays
   case update(stage: String)
+  case lists(stage: String)
 
   /// Siempre el de verdad, también en la app de prueba, que no lo corre.
   fileprivate var command: String {
@@ -319,6 +345,8 @@ enum AdminProgram {
     case .waitDays: return "/bin/zsh -f '/Library/Application Support/MacCodeGuard/wait-days.zsh'"
     case .update(let stage):
       return "/bin/zsh -f \(shellWord(stage + "/install/install-root.zsh")) \(shellWord(stage))"
+    case .lists(let stage):
+      return "/bin/zsh -f '/Library/Application Support/MacCodeGuard/apply-lists.zsh' \(shellWord(stage))"
     }
   }
 
@@ -328,6 +356,15 @@ enum AdminProgram {
     case .ownList: return "No se pudo cambiar la lista. Vuelve a instalar mac-code-guard."
     case .waitDays: return "No se pudo cambiar la espera. Vuelve a instalar mac-code-guard."
     case .update: return "No se pudo instalar la versión nueva. Vuelve a intentarlo."
+    case .lists: return "No se aplicaron las listas. Vuelve a intentarlo."
+    }
+  }
+
+  /// Si la carpeta que lleva escrito el programa tiene un byte 0: el shell cortaría ahí lo que sigue.
+  fileprivate var hasNul: Bool {
+    switch self {
+    case .ownList, .waitDays: return false
+    case .update(let stage), .lists(let stage): return stage.utf8.contains(0)
     }
   }
 }
@@ -347,10 +384,12 @@ private func shellWord(_ argument: String) -> String {
 /// nil si no se puede escribir solo con ASCII, o si un argumento lleva un byte 0, donde el shell lo cortaría.
 func adminScript(_ program: AdminProgram, _ arguments: [String]) -> String? {
   let words = arguments.map(shellWord).joined(separator: " ")
-  let command = "\(program.command) \(words) 2>&1; printf '\\n%s' $?"
+  let command = (words.isEmpty ? program.command : "\(program.command) \(words)") + " 2>&1; printf '\\n%s' $?"
   let text = command.replacingOccurrences(of: "\\", with: "\\\\", options: .literal)
   let script = "do shell script \"\(text)\" with administrator privileges without altering line endings"
-  guard script.utf8.allSatisfy({ $0 < 128 }), !arguments.contains(where: { $0.utf8.contains(0) }) else { return nil }
+  // Un byte 0 lo cortaría: ni en un argumento ni en la carpeta que ya viene escrita en la orden.
+  guard script.utf8.allSatisfy({ $0 < 128 }), !program.hasNul,
+    !arguments.contains(where: { $0.utf8.contains(0) }) else { return nil }
   return script
 }
 
