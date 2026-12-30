@@ -96,11 +96,9 @@ fi
 choose_browser_watch "$REPLY"
 if [[ $REPLY == yes ]]; then
   good 'la vigilancia contesta y tiene el permiso de Acceso total al disco.'
-elif [[ $REPLY == unknown ]]; then
-  note "$UNKNOWN_PERMISSION"
-elif watches_browser; then
-  note "$NO_PERMISSION_ON"
+elif [[ $REPLY == no ]]; then
+  if watches_browser; then note "$NO_PERMISSION_ON"; else note "$NO_PERMISSION_OFF"; fi
 else
-  note "$NO_PERMISSION_OFF"
+  note "$UNKNOWN_PERMISSION"  # no se sabe: nunca decir que no tiene el permiso
 fi
 exit RESULT

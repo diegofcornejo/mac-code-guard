@@ -1,4 +1,4 @@
-# Pruebas de install/start.zsh. launchd, Ajustes y Finder son simulados.
+# Pruebas de install/start.zsh. launchd, `open` y `defaults` son simulados.
 
 source "$REPO/tests/install.zsh"
 

@@ -82,10 +82,10 @@ check_watch() {
   fi
   case $said[2] in
     yes) good 'la vigilancia contesta y tiene el permiso de Acceso total al disco.' ;;
-    unknown) note "$UNKNOWN_PERMISSION" ;;
-    *)
+    no)
       browser_watch_on
       if [[ $BROWSER_WATCH == on ]]; then note "$NO_PERMISSION_ON"; else note "$NO_PERMISSION_OFF"; fi ;;
+    *) note "$UNKNOWN_PERMISSION" ;;  # no se sabe: nunca decir que no tiene el permiso
   esac
   if ! lines=$(state unread) || ! seen=$(state unread_seen); then
     bad 'no se pudo leer lo que la vigilancia tiene pendiente. Corre: mac-code-guard --request check, y después esto otra vez.'

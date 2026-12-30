@@ -55,15 +55,16 @@ test_verify_when_the_watch_cannot_tell_the_permission() {
     'Todo está instalado y funcionando.'
 }
 
-# La instalación termina sin el permiso ni la vigilancia de navegadores: --finish-install guarda la línea base y sale 0.
-test_finish_install_without_permission_or_browser_watch() {
+# Con la vigilancia de navegadores apagada y sin Acceso total al disco, --finish-install termina bien. Que la línea base
+# quede sin navegadores lo comprueba test_guard.zsh con la vigilancia de verdad.
+test_verify_finish_install_without_permission_or_browser_watch() {
   working
   print off > "$DATA/browser-watch"
   watch_says 0
   print -rl -- 'TICK=1 ANSWER_LIMIT=10' > "$T/overrides.zsh"
   # Aquí no corre la vigilancia de verdad: guarda una revisión nueva cada rato y la línea base cuando se la piden.
   (
-    repeat 200; do
+    repeat 120; do
       [[ ! -e $T/stop-watch ]] || exit 0
       sh "$T/watch" 2>/dev/null
       [[ ! -e $DATA/request-baseline ]] ||
@@ -78,7 +79,6 @@ test_finish_install_without_permission_or_browser_watch() {
   exits 0
   says 'Listo: se guardó la línea base y la vigilancia está activa.'
   [[ -f $DATA/baseline.txt ]]
-  not grep -qxF 'MARK browsers' "$DATA/baseline.txt"
 }
 
 test_verify_accepts_the_updated_lists() {
