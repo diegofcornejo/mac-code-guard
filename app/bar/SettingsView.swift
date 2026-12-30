@@ -321,7 +321,8 @@ struct SettingsView: View {
           RowText(
             name: "Falta preparar la imagen",
             detail: "Se arma con la receta del guard y las listas de dominios que valen en esta Mac, y se queda en el "
-              + "motor. Puede tardar unos minutos. Si cambias las listas, se vuelve a armar antes del siguiente análisis.")
+              + "motor. Puede tardar unos minutos. Su etiqueta es siempre mac-code-guard-sandbox:1.1.0; si cambias las "
+              + "listas, no se vuelve a armar.")
           Button("Preparar") { monitor.prepareSandbox() }
         }
       }
