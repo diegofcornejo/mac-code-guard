@@ -11,6 +11,8 @@
 - [Los avisos, uno por uno](#los-avisos-uno-por-uno)
 - [Navegadores abiertos por una prueba o un agente](#navegadores-abiertos-por-una-prueba-o-un-agente)
 - [Tu lista](#tu-lista)
+- [Las listas de dominios](#las-listas-de-dominios)
+- [Los scripts de instalación permitidos](#los-scripts-de-instalación-permitidos)
 - [Los paquetes: npm-guard y la espera](#los-paquetes-npm-guard-y-la-espera)
 - [Cuándo te pide la contraseña](#cuándo-te-pide-la-contraseña)
 - [Analizar un repositorio antes de clonarlo](#analizar-un-repositorio-antes-de-clonarlo)
@@ -27,7 +29,8 @@
   él macOS no deja leer los perfiles del navegador. No muestra nada en la pantalla.
 - **El ícono** de la barra de menú lee lo que anotó la vigilancia. Muestra los avisos, y abre
   [la ventana](#la-ventana) con lo que te está cuidando, el registro y tu lista.
-- **La búsqueda de versiones** pregunta en GitHub si hay una más nueva. No tiene permisos especiales.
+- **La búsqueda de versiones** pregunta en GitHub si hay una más nueva y si hay listas de dominios nuevas. No tiene permisos
+  especiales.
 - **npm-guard** corre dentro de tu Terminal y revisa los paquetes antes de instalarlos.
 
 ## Qué significa cada tipo
@@ -96,7 +99,7 @@ Al cerrarla, la vigilancia y el ícono siguen.
 |---|---|
 | **Estado** | Cómo está la Mac, qué hacer primero si hace falta algo, lo que está sin revisar y [lo que te está cuidando](#lo-que-te-está-cuidando) |
 | **Registro** | Una fila por cada alerta o aviso, con lo más nuevo arriba. Debajo del título dice si ya no se ve, desde cuándo y cuánto duró, y el detalle cuenta su historia. Si vuelve a salir después de terminar, es otra fila. Puedes filtrar, buscar, exportar y borrar. Elige una fila para ver el detalle y «Qué hacer», y para marcarla como revisada. El número de al lado es cuánto hay sin revisar |
-| **Qué vigila** | Qué se revisa y cada cuánto, los dominios bloqueados, los archivos de inicio y [los proyectos en que confías](#los-proyectos-en-que-confías). Aquí cambias [tu lista](#tu-lista) |
+| **Protecciones** | Qué se revisa y cada cuánto, los dominios bloqueados, los archivos de inicio, [los proyectos en que confías](#los-proyectos-en-que-confías) y [las listas](#las-listas-de-dominios). Aquí cambias [tu lista](#tu-lista), actualizas las listas de dominios y eliges [qué paquetes pueden correr scripts de instalación](#los-scripts-de-instalación-permitidos) |
 | **Repositorios** | [Analizar un repositorio antes de clonarlo](#analizar-un-repositorio-antes-de-clonarlo), ver el resultado y los análisis anteriores |
 | **Recomendaciones** | Lo que conviene hacer además de tener mac-code-guard: [LuLu](#la-recomendación-de-lulu) y [cómo está cada navegador](#tus-navegadores) |
 | **Ajustes** | Mostrar u ocultar el ícono, [cuántos días esperar](#elegir-cuántos-días-esperar) antes de instalar una versión nueva, los permisos de macOS, el sandbox y la pregunta al clonar, la versión y el commit que tienes instalados, y cómo desinstalar |
@@ -119,8 +122,10 @@ Cada fila de «Estado» dice lo que encontró la última revisión:
 | Vigilancia de la Mac | Que la vigilancia haya contestado en los últimos 11 minutos, y que haya podido revisar cada parte que no tiene su propia fila | «Detenida». Mira [abajo](#la-vigilancia-parece-detenida). Si una parte no se pudo revisar, «No se sabe», con lo que faltó. Un solo archivo de los que se pueden aceptar no cuenta |
 | npm-guard | Que tu Terminal lo cargue, y que npm siga bloqueando los scripts de instalación que no aprobaste | «Falta», con el aviso |
 | Espera de 7 días, o de los días que elegiste | Que esté puesta en la configuración de npm, pnpm y bun, y en la de yarn si encuentra yarn, y que nada la anule. La vigilancia mira el archivo de yarn solo si encuentra yarn en Homebrew, `/usr/local`, `~/.yarn`, Volta, nvm o corepack. Si tu único yarn es el de fnm, asdf o mise, no avisa si `~/.yarnrc.yml` pierde sus dos líneas: míralo con `mcg npm-guard estado`. No mira qué versión de cada uno tienes, y las de antes de npm 11.19, pnpm 11, bun 1.3 y yarn 4.10 no le hacen caso. yarn 1 solo espera en una Terminal con npm-guard | «Falta», con el aviso. «No se sabe» si acabas de cambiar el número y falta revisarlo, o si el número no se pudo leer |
+| Pregunta antes de clonar (clone-guard) | Que la pregunta antes de clonar esté disponible en «Ajustes › Sandbox». Con «✓ Activa» dice en qué Terminales, y si falta tu aprobación en Codex | «Apagada» no es un problema: viene así, o necesita un sandbox o «Ajustes». «No se sabe» si la vigilancia no está dando datos |
 | Dominios bloqueados | Que los de la lista sigan bloqueados en `/etc/hosts` | «Falta», con el aviso |
 | Acceso total al disco | Que la vigilancia tenga el permiso | «Falta», y un botón que abre Ajustes |
+| Listas de dominios | Que la última búsqueda de listas nuevas, que hace la búsqueda de versiones cada 6 horas, haya salido bien y sea de hace menos de dos días | «✓ Al día» si no hay listas nuevas. «Hay listas nuevas» y cuáles, si las hay. «No se sabe» si todavía no se buscaron, si la última búsqueda falló o fue hace más de dos días, o si la vigilancia no está dando datos |
 
 **«Falta» sigue ahí aunque marques el aviso como revisado,** hasta que lo arregles.
 
@@ -348,8 +353,8 @@ dentro de la de un navegador, tiene una cuenta con la sesión iniciada, o tiene 
 mac-code-guard ya trae una lista de dominios que bloquea y de archivos que vigila. Tú puedes sumar los tuyos. Lo que trae
 de fábrica no se puede quitar.
 
-**Desde la ventana:** haz clic en el ícono, elige «Abrir mac-code-guard…» y ve a «Qué vigila». En «Dominios» está «Agregar
-dominio…» y en «Archivos de inicio», «Agregar archivo…». Con «Quitar» solo se quita lo que dice «tuyo».
+**Desde la ventana:** haz clic en el ícono, elige «Abrir mac-code-guard…» y ve a «Protecciones». En «Dominios» está
+«Agregar dominio…» y en «Archivos de inicio», «Agregar archivo…». Con «Quitar» solo se quita lo que dice «tuyo».
 
 **Desde la Terminal:**
 
@@ -390,6 +395,62 @@ igual, con tres detalles:
 - Si alguien borra una de las dos líneas de un dominio, la otra se queda, aunque después lo quites.
 - Si le pusiste a ese archivo una lista de acceso (ACL), se pierde con cada cambio.
 
+## Las listas de dominios
+
+mac-code-guard usa cinco listas de dominios para mirar a qué se conecta el código de un repositorio. Las cinco vienen con
+la instalación y se pueden actualizar sin esperar una versión nueva. [Indicadores](indicadores.md#listas-de-dominios) dice
+qué tiene cada una y de dónde sale.
+
+**Desde la ventana:** «Protecciones › Listas» muestra las cinco listas con cuántas entradas tiene cada una, la fecha de su
+contenido y de dónde sale. Arriba dice la fecha de la última actualización, la de la última búsqueda y el botón «Actualizar
+ahora». Cada fila tiene su botón «Actualizar», y una etiqueta «Hay una nueva» si esa lista cambió en el repositorio.
+
+- **Si no hay listas nuevas,** no pide la contraseña y lo dice.
+- **Si hay listas nuevas, macOS pide la contraseña al aplicar,** después de descargarlas y validarlas sin permisos. Si
+  cancelas, no cambia nada. Lo que se descarga se lee como datos: nunca se ejecuta ni se interpreta.
+- **Una descarga que falla o una lista dañada no reemplaza la que estaba,** y la fecha de la última actualización no cambia.
+  La ventana dice qué pasó.
+- **Las listas actualizadas quedan en la carpeta instalada y son del administrador,** como el código. Se conservan al
+  actualizar mac-code-guard y se borran al desinstalar. Si una lista actualizada se borra a mano, se vuelve a la de fábrica.
+  Los análisis de repositorios y el sandbox usan las listas que valen en esta Mac.
+- **«Buscar un dominio»** dice en cuál de las cinco listas está, si coincide con una entrada o la cubre una terminación o un
+  alojamiento compartido, y qué servidor RDAP le toca. No sale a internet.
+
+La búsqueda de versiones, que corre cada 6 horas, también mira si hay listas nuevas en el repositorio y lo guarda en la
+carpeta de datos, sin pedir permisos ni cambiar nada. En «Estado», la fila [Listas de dominios](#lo-que-te-está-cuidando)
+dice «✓ Al día», «Hay listas nuevas» o «No se sabe».
+
+En el repositorio, un flujo automático diario actualiza `suffixes.txt`, `shared_hosting.txt` y `rdap.txt`, y deja escrito
+el manifiesto de las cinco. Las otras dos, `known.txt` y `pass_through.txt`, se editan a mano; para `known.txt` el flujo
+abre o actualiza un issue con los dominios de OSV que nadie revisó, para que una persona los pase a la lista o a los que
+quedaron fuera. Lo que cambia en el repositorio llega a tu Mac cuando pulsas «Actualizar» o «Actualizar ahora».
+
+**El sandbox usa las listas que valen en esta Mac.** La imagen del sandbox se arma con ellas, y si cambian se vuelve a
+armar antes del siguiente análisis.
+
+## Los scripts de instalación permitidos
+
+npm, con `strict-allow-scripts` puesto, solo corre los scripts de instalación de los paquetes que estén en la lista de
+`allow-scripts` de `~/.npmrc`. yarn 1 hace lo mismo en una Terminal con npm-guard. Con yarn 2 o más nuevo, el permiso se
+escribe en el `package.json` del proyecto.
+
+**La lista base queda vacía:** una instalación nueva no permite los scripts de ningún paquete por su nombre. Cada paquete
+que se necesite se agrega:
+
+- **Desde la ventana,** en «Protecciones › Listas», «Scripts de instalación permitidos»: un buscador, la lista con botón
+  «Quitar» y un campo «Agregar». Se escribe el nombre, como `sharp`, o con versión, como `sharp@1.2.3`. No pide contraseña;
+  se guarda en tu `~/.npmrc`.
+- **Desde la Terminal,** con `mcg npm-guard permitir sharp` y `mcg npm-guard quitar sharp`. Es la misma implementación y
+  la misma lista.
+
+**Al actualizar desde una versión anterior, se quitan de la lista los ocho nombres que agregaba mac-code-guard:**
+`esbuild`, `sharp`, `prisma`, `@prisma/client`, `@prisma/engines`, `bcrypt`, `@swc/core` y `fsevents`. Solo se quitan los
+que agregó la instalación, según lo que dejó anotado; los que agregaste tú, aunque se llamen igual que uno de esos, quedan,
+y lo demás de `~/.npmrc` queda igual. Si la lista queda vacía y la línea es de mac-code-guard, se quita.
+
+La lista se puede cambiar sin contraseña porque vive en tu `~/.npmrc`, como la espera. La vigilancia avisa si npm deja de
+bloquear los scripts que no aprobaste.
+
 ## Los paquetes: npm-guard y la espera
 
 Los paquetes maliciosos se suelen descubrir a los pocos días de publicados. Por eso hay dos protecciones: la espera, que
@@ -400,7 +461,7 @@ queda en los archivos de cada gestor, y npm-guard, que revisa en tu Terminal ant
 
 | Gestor | Desde qué versión espera | Dónde queda | Qué más pone mac-code-guard ahí |
 |---|---|---|---|
-| npm | 11.19 | `~/.npmrc` | npm solo corre los scripts de instalación de una lista de paquetes conocidos, y de los que tú permitas |
+| npm | 11.19 | `~/.npmrc` | npm solo corre los scripts de instalación de los paquetes que tú permitas |
 | pnpm | 11 | `~/Library/Preferences/pnpm/config.yaml` | Nada más |
 | bun | 1.3 | `~/.bunfig.toml` | Nada más |
 | yarn 4.10 o más nuevo | 4.10 | `~/.yarnrc.yml` | `enableScripts: false`: yarn no corre los scripts de instalación de los paquetes |
@@ -506,10 +567,10 @@ En una Terminal con npm-guard, yarn 1 ya no corre los scripts de instalación de
 ese yarn es yarn 1. npm-guard hace que yarn instale sin correr ninguno, y después corre él los de los paquetes que tú
 permitiste. La lista es la misma de npm, la de `mcg npm-guard permitir`.
 
-- **Los paquetes que la instalación de mac-code-guard deja permitidos siguen funcionando:** `esbuild`, `sharp`, `prisma`,
-  `@prisma/client`, `@prisma/engines`, `bcrypt`, `@swc/core` y `fsevents`.
-- **Los demás ya no se construyen solos,** como `electron`. Al terminar, npm-guard dice de cuáles no corrió el script. Se
-  arregla con dos órdenes: `mcg npm-guard permitir electron`, y después `yarn install`.
+- **La instalación no deja ningún paquete permitido.** Cada paquete cuyos scripts de instalación se necesiten, como
+  `esbuild`, `sharp` o `electron`, se agrega con `mcg npm-guard permitir esbuild` o desde «Protecciones › Listas», y
+  después se corre `yarn install` si hace falta. [Aquí está la lista y cómo se cambia.](#los-scripts-de-instalación-permitidos)
+- **Los demás ya no se construyen solos:** al terminar, npm-guard dice de cuáles no corrió el script.
 - **El script de un paquete permitido no corre sobre lo que hay en `node_modules`.** Antes se compara el paquete, y todo lo
   que usa, con lo que publica el registro público, y corre una copia de eso. Ante cualquier duda no corre, y dice por qué.
 - **Los scripts de tu proyecto corren como con yarn,** y en el mismo orden: `preinstall` antes de yarn y, después, los de
@@ -653,9 +714,9 @@ npm-guard: es la primera vez que instalas en «prueba-tecnica»
     puede mentir. Esos salen primero, también en un proyecto en el que ya confías. Por los nombres del proyecto no pregunta,
     porque pueden ser privados. Tampoco por los paquetes que tú bajas de otro registro.
   - Son pocos KB por paquete, y se guardan en tu Mac. Si el proyecto pone nombres, pregunta también por los demás que
-    permitiste. De los ocho que permite la instalación, como `esbuild` y `sharp`, npm-guard ya trae escritos los nombres: solo
-    mira si la última versión pide uno nuevo, y si no contesta, sigue. De los que agregaste tú, algunos son varios MB, y con una
-    conexión lenta tardan hasta diez segundos: eso vale un día.
+    permitiste. De los paquetes cuyos nombres npm-guard ya trae escritos, como `esbuild` y `sharp` (los que la instalación
+    permitía de fábrica hasta la 1.4.0), solo mira si la última versión pide uno nuevo, y si no contesta, sigue. De los que
+    agregaste tú, algunos son varios MB, y con una conexión lenta tardan hasta diez segundos: eso vale un día.
   - Si no contestó a tiempo por uno de los que agregaste, o por la versión que dice la lista, sale en amarillo: «no se
     pudo preguntar al registro público por esbuild». En un proyecto en el que ya confías, eso no pregunta.
   - En gris, los que no pide nadie. Es lo normal si el proyecto tiene otros dentro (`workspaces`). Si no pudo preguntar por
@@ -799,7 +860,7 @@ el proyecto elige cuál se instala, y puede elegir una vieja. Con la versión, c
 
 ### Los proyectos en que confías
 
-Se ven en la ventana, en «Qué vigila», «Proyectos»: nombre, carpeta, cuándo confiaste por última vez y un botón «Quitar». En
+Se ven en la ventana, en «Protecciones», «Proyectos»: nombre, carpeta, cuándo confiaste por última vez y un botón «Quitar». En
 la Terminal, con `mcg npm-guard proyectos`.
 
 - **Quitar uno no pide la contraseña** y no borra nada del proyecto: solo hace que npm-guard pregunte otra vez. En la
@@ -843,8 +904,8 @@ la Terminal, con `mcg npm-guard proyectos`.
   repositorio, y no el nombre que toman si nadie lo pide. Tampoco avisa si un `git pull` cambia ese archivo.
 - Con qué nombre quedan los paquetes que solo la lista descarga de otro servidor. Dice cuál es el servidor y cuántos son.
 - Lo que un instalador busca sin pedirlo en su `package.json`. Si ya confías en el proyecto y aparece una carpeta con ese
-  nombre, no pregunta. Tampoco si es un nombre que uno de los ocho empezó a pedir después de esta versión de mac-code-guard,
-  y su última versión ya no pide: sale en gris.
+  nombre, no pregunta. Tampoco si es un nombre que uno de los paquetes de la tabla de nombres empezó a pedir después de
+  esta versión de mac-code-guard, y su última versión ya no pide: sale en gris.
 - Qué cambian las opciones que no conoce. Dice cuáles son, y nada más.
 - Las dependencias de un paquete que nombras. A esas solo las cubren la espera y la lista de scripts, hasta la próxima vez que
   instales en ese proyecto.
@@ -879,6 +940,8 @@ Hay malware que roba contraseñas con cuadros falsos. Los de mac-code-guard sale
 - Al darle el permiso en Ajustes.
 - Justo después de que pulsas un botón para agregar o quitar algo de tu lista. En la ventana, macOS puede recordarla unos
   minutos y no pedirla.
+- Justo después de que pulsas «Actualizar» o «Actualizar ahora» en «Protecciones › Listas» y hay listas nuevas. Si no hay
+  nada nuevo, no la pide.
 - Justo después de que eliges otro número de días en «Ajustes» y confirmas el cambio.
 - En la Terminal, justo después de que respondes «s» a un cambio de tu lista.
 
@@ -907,9 +970,11 @@ si ya lo tienes, Colima 0.10.3 o posterior. Con Colima, el guard usa un perfil p
 del perfil y del runtime que ya uses (por ejemplo, `default` con docker): no toca tus máquinas, tu configuración de ssh ni
 tu contexto de Docker. Podman todavía no se conecta: muy pronto. Si no tienes
 ningún motor, la orden lo dice y explica cómo descargarlo; mientras tanto, el resto de mac-code-guard sigue igual. La
-imagen del sandbox se prepara una sola vez, con su receta (la primera vez puede tardar unos minutos), y queda en el motor
-de tu Mac (con Colima, en una copia privada que se carga en cada perfil nuevo); cada análisis usa tu conexión, tu memoria y
-tu disco por un rato, y al terminar borra la máquina y sus datos, que son solo de ella.
+imagen del sandbox se arma con su receta y las listas de dominios que valen en esta Mac (la primera vez puede tardar unos
+minutos), y queda en el motor de tu Mac (con Colima, en una copia privada que se carga en cada perfil nuevo). Su etiqueta
+lleva la huella de esas listas: si las actualizas en «Protecciones › Listas», se vuelve a armar con las nuevas antes del
+siguiente análisis. Cada análisis usa tu conexión, tu memoria y tu disco por un rato, y al terminar borra la máquina y sus
+datos, que son solo de ella.
 
 ### Preguntar antes de clonar
 
@@ -1049,9 +1114,10 @@ mandarlo. En lo que sale de tus archivos de inicio se pueden ver, por ejemplo:
   También podría detener la vigilancia y el ícono. Si solo se detiene la vigilancia, el ícono lo dice. Cambiando la línea base
   podría esconder que algo es nuevo o que cambió la red, pero no una señal de un malware conocido. También podría agregar un
   proyecto a los que npm-guard toma como de confianza, o cambiar lo que npm-guard guardó del registro público
-  (`npm-answers.json`) para que no avise de un paquete cambiado. Sin la contraseña no puede cambiar el código, tu lista ni el
-  bloqueo de `/etc/hosts`. Tampoco el número de días que elegiste, aunque sí puede cambiar la espera en tus archivos de
-  npm, pnpm, bun y yarn: la vigilancia avisa si queda por debajo de ese número.
+  (`npm-answers.json`) para que no avise de un paquete cambiado, o cambiar la lista de scripts de instalación permitidos en
+  tu `~/.npmrc`. Sin la contraseña no puede cambiar el código, tu lista, las listas de dominios actualizadas ni el bloqueo
+  de `/etc/hosts`. Tampoco el número de días que elegiste, aunque sí puede cambiar la espera en tus archivos de npm, pnpm,
+  bun y yarn: la vigilancia avisa si queda por debajo de ese número.
 - **Si la línea base no se puede leer, algo que ya aceptaste puede salir otra vez como nuevo.** Pasa con un proxy, con el
   acceso remoto y, si tampoco se puede leer lo que marcaste como revisado, con cualquier cosa. Avisa de más, nunca de menos.
   Míralo y márcalo otra vez.
@@ -1103,7 +1169,9 @@ Se arregla repitiendo la instalación desde el clon, sin desinstalar: pasos 1 a 
 | Cada paquete que yarn 1 necesita, también las dependencias | El registro público de npm, a través del filtro | Mientras corre yarn 1 en una Terminal con npm-guard. Son los mismos que yarn pediría sin el filtro |
 | Los nombres y versiones de los paquetes de un repositorio que analizas, y el dominio principal | OSV y el registro de ese dominio | Cuando analizas un repositorio |
 | El repositorio que analizas, y las dependencias si pides instalarlas | Su servidor y el de cada paquete, por tu conexión; el servidor ve tu dirección | Cuando analizas un repositorio |
-| Lo que trae la receta del sandbox y su imagen base | Debian, python.org, nodejs.org, registry.npmjs.org, github.com y docker.io | La primera vez que se prepara la imagen del sandbox |
+| Lo que trae la receta del sandbox y su imagen base | Debian, python.org, nodejs.org, registry.npmjs.org, github.com y docker.io | La primera vez que se prepara la imagen del sandbox, y cuando cambian las listas de dominios |
+| Si hay listas de dominios nuevas | GitHub, con el `git fetch` de la búsqueda de versiones | Cada 6 horas |
+| El manifiesto y las listas de dominios nuevas que actualizas | GitHub (`api.github.com` y `raw.githubusercontent.com`) | Cuando pulsas «Actualizar» o «Actualizar ahora» en «Protecciones › Listas» |
 | El instalador de Apple container, cuando lo pides desde Ajustes | github.com | Al pulsar «Descargar…» |
 | La imagen de la máquina virtual de Colima, si no está en caché | Su origen público | La primera vez que Colima crea una máquina |
 | Qué piden los paquetes que tú permitiste, como `esbuild` | El registro de npm | Cuando instalas un proyecto, si no lo sabe ya |
@@ -1119,10 +1187,12 @@ Lo que encuentra en tu Mac no se le manda a nadie.
 | Qué | Dónde | Quién lo puede cambiar |
 |---|---|---|
 | El programa, las dos apps y tu lista | `/Library/Application Support/MacCodeGuard/` | Solo el administrador |
+| Las listas de dominios actualizadas, y cuándo se aplicaron | `etc/lists/` y `etc/lists.json`, dentro de la carpeta anterior | Solo el administrador |
 | Los tres agentes de arranque | `/Library/LaunchAgents/dev.maccodeguard.*.plist` | Solo el administrador |
 | Los dominios bloqueados | `/etc/hosts` | Solo el administrador |
 | Los días de espera que elegiste | `/Library/Application Support/MacCodeGuard/etc/wait-days` | Solo el administrador |
 | El registro, la línea base y las copias de tus archivos de inicio | `~/Library/Application Support/MacCodeGuard/` | Tú y tus programas |
+| Cuándo se buscaron listas nuevas y cuáles hay | `lists-check.json`, dentro de la carpeta anterior | Tú y tus programas |
 | Cómo está cada navegador, para «Recomendaciones». Guarda los nombres de tus perfiles, y no los de tus extensiones | `browsers.json`, dentro de la carpeta anterior | Tú y tus programas |
 | Los proyectos en que confías, y los nuevos en que `node_modules` estaba vacío | `projects.json`, dentro de la carpeta anterior | Tú y tus programas |
 | Lo que contestó el registro público de los paquetes que tú permitiste | `npm-answers.json`, ahí mismo | Tú y tus programas |

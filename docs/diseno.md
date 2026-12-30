@@ -215,7 +215,7 @@ hacer algo, y qué está puesto.
 - **Los navegadores se muestran con lo que ya se encontró.** «Recomendaciones» no revisa nada por su cuenta: une lo que dejó
   la última revisión completa con lo que sigue abierto, y si no dicen lo mismo vale lo peor. Nunca muestra «Cumple» sin
   haber leído todo, y no apaga nada en un navegador.
-- **El dibujo es de la versión 1.1.** No tiene la espera en «Ajustes», los proyectos en «Qué vigila» ni las filas de los
+- **El dibujo es de la versión 1.1.** No tiene la espera en «Ajustes», los proyectos en «Protecciones» ni las filas de los
   navegadores.
 
 ### LuLu se recomienda, y no es un aviso

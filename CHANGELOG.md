@@ -1,5 +1,22 @@
 # Registro de cambios
 
+## 1.5.0 — 2026-12-29
+
+### Qué cambia para ti
+
+Las listas de dominios ahora se actualizan sin esperar una versión nueva. En «Protecciones › Listas» ves las cinco listas, la fecha de la última actualización, un buscador de dominios y los botones «Actualizar ahora» y «Actualizar»; macOS pide la contraseña solo al aplicar. En «Estado» hay una fila nueva con las listas de dominios y otra que dice si la pregunta antes de clonar está activa.
+La lista base de scripts de instalación permitidos queda vacía: una instalación nueva no deja correr los scripts de ningún paquete por su nombre. Eliges cada paquete en «Protecciones › Listas», en «Scripts de instalación permitidos», o con mcg npm-guard permitir sharp. Al actualizar se quitan de tu lista solo los ocho nombres que había agregado mac-code-guard; los que agregaste tú quedan.
+La sección antes llamada «Qué vigila» ahora es «Protecciones».
+
+### Detalles técnicos
+
+- `.github/workflows/lists.yml` corre una vez al día y a mano: con `tools/update-domains.py` sin `--osv` actualiza `suffixes.txt`, `shared_hosting.txt` y `rdap.txt`, escribe `src/repos/data/lists.json` con `tools/lists-manifest.py` y abre o actualiza un issue con los dominios de OSV sin revisar. `known.txt` y `pass_through.txt` se editan a mano.
+- Las listas aplicadas desde la ventana viven en `etc/lists/` y `etc/lists.json`, de root; `install-root.zsh` las conserva al instalar o actualizar y el desinstalador las borra. `lists_store.py` las lee antes que las de `repos/data/` para `domains.py`, `domain_checks.py`, la vigilancia y el sandbox. La etiqueta de la imagen del sandbox lleva la huella de las listas efectivas, así que si cambian se vuelve a armar antes del siguiente análisis.
+- `check-update.zsh` lee `lists.json` de `main` después del `git fetch` y guarda `lists-check.json` en la carpeta de datos con `lists_state.py`. `list_update.py` prepara las listas nuevas sin permisos y `apply-lists.zsh` las aplica como root; la contraseña de macOS solo se pide al aplicar y, si se cancela o algo falla, no cambia nada. `lists_info.py` reúne lo que muestra «Protecciones › Listas» y busca un dominio sin salir a internet.
+- `BASE_LIST` queda vacía y `user_config.py` quita de `allow-scripts` solo los nombres de `LEGACY_BASE_LIST` que `protections.json` dice que agregó mac-code-guard. `allow_list.py` lee y escribe esa lista en `~/.npmrc` para `mcg npm-guard permitir`/`quitar` y para la ventana. `tools/update-names.py` mantiene la lista `PACKAGES` de `names.py`.
+- «Qué vigila» pasa a llamarse «Protecciones», con la parte «Listas» (`ListsView.swift`). «Estado» muestra las filas «Pregunta antes de clonar (clone-guard)» y «Listas de dominios». En «Ajustes › Sandbox», «Motores» tiene el botón «Revisar otra vez».
+- Documentos, página y pruebas actualizados.
+
 ## 1.4.0 — 2026-12-29
 
 ### Qué cambia para ti

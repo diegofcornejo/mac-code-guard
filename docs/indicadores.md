@@ -126,16 +126,28 @@ Estas señales no son de una muestra concreta. Son formas de atacar que la campa
 
 ## Listas de dominios
 
-Con ellas se mira a qué dominios se conecta el código de un repositorio. Están en `src/repos/data/`, y usarlas no necesita
-internet.
+Con ellas se mira a qué dominios se conecta el código de un repositorio. Las de fábrica están en `src/repos/data/`, y
+usarlas no necesita internet. Si la persona actualiza una lista desde la ventana, la actualizada queda en `etc/lists/` de su
+Mac y se usa en lugar de la de fábrica; `etc/lists.json` dice cuándo se aplicó cada una. Así funciona en
+[Cómo funciona](como-funciona.md#las-listas-de-dominios).
 
-| Lista | Qué tiene | De dónde sale | Licencia |
-|---|---|---|---|
-| `known.txt` | Dominios de quien publicó malware en npm | Los reportes de malware de npm de [OSV](https://osv.dev), hasta el 29 de diciembre de 2026, elegidos uno por uno: ante la duda, un dominio quedó fuera. Los reúne [Malicious Packages](https://github.com/ossf/malicious-packages), de OpenSSF | Apache 2.0 |
-| `pass_through.txt` | Servicios legítimos que el malware usa para recibir lo que roba o guardar su código, como `webhook[.]site` | Escrita a mano | Es propia |
-| `suffixes.txt` | Terminaciones bajo las que cualquiera registra un dominio, como `.com` o `.co.uk` | La parte ICANN de la [Public Suffix List](https://publicsuffix.org) | MPL 2.0 |
-| `shared_hosting.txt` | Alojamientos que dan un nombre a cualquiera, como `vercel.app` | La parte privada de la misma lista | MPL 2.0 |
-| `rdap.txt` | A quién se le pregunta desde cuándo existe un dominio, según su terminación | La [lista de IANA](https://data.iana.org/rdap/dns.json), sin los servidores que solo responden sin cifrar | CC0 1.0 |
+| Lista | Qué tiene | De dónde sale | Quién la mantiene | Licencia |
+|---|---|---|---|---|
+| `known.txt` | Dominios de quien publicó malware en npm | Los reportes de malware de npm de [OSV](https://osv.dev), hasta el 29 de diciembre de 2026, elegidos uno por uno: ante la duda, un dominio quedó fuera. Los reúne [Malicious Packages](https://github.com/ossf/malicious-packages), de OpenSSF | A mano | Apache 2.0 |
+| `pass_through.txt` | Servicios legítimos que el malware usa para recibir lo que roba o guardar su código, como `webhook[.]site` | Escrita a mano | A mano | Es propia |
+| `suffixes.txt` | Terminaciones bajo las que cualquiera registra un dominio, como `.com` o `.co.uk` | La parte ICANN de la [Public Suffix List](https://publicsuffix.org) | El Action diario | MPL 2.0 |
+| `shared_hosting.txt` | Alojamientos que dan un nombre a cualquiera, como `vercel.app` | La parte privada de la misma lista | El Action diario | MPL 2.0 |
+| `rdap.txt` | A quién se le pregunta desde cuándo existe un dominio, según su terminación | La [lista de IANA](https://data.iana.org/rdap/dns.json), sin los servidores que solo responden sin cifrar | El Action diario | CC0 1.0 |
+
+**El Action diario** (`.github/workflows/lists.yml`) corre una vez al día y también a mano. Con
+`tools/update-domains.py`, sin `--osv`, escribe otra vez las tres listas públicas, y si cambian las guarda en un commit que
+dice qué listas cambiaron y no mezcla otros archivos. No toca `known.txt` ni `pass_through.txt`. Después corre
+`tools/lists-manifest.py`, que escribe `src/repos/data/lists.json`: por lista, su huella SHA-256, la cantidad de entradas,
+la fecha de su contenido y la versión de su fuente si la tiene. La ventana usa ese manifiesto para saber si hay listas
+nuevas. Una prueba comprueba que coincide con los archivos; si una persona cambia una lista curada y se olvida de correrlo,
+la prueba falla y el Action lo corrige en el siguiente commit. Para `known.txt`, el Action corre además la búsqueda de OSV y
+abre o actualiza un issue con los dominios candidatos, para que una persona los pase a `known.txt` o a
+`tools/osv-left-out.txt`.
 
 **No todo lo que nombra un reporte es de un atacante.** Un dominio en `known.txt` hace que mac-code-guard diga «No lo clones (recomendación)».
 Por eso, cuando hubo duda, quedó fuera. No están:
@@ -148,14 +160,17 @@ Por eso, cuando hubo duda, quedó fuera. No están:
 
 Los que quedaron fuera están en `tools/osv-left-out.txt`. Estar ahí no quiere decir nada malo de ellos.
 
-**Para actualizarlas,** corre esto en el repositorio y mira qué cambió con `git diff`:
+**Para actualizarlas a mano,** corre esto en el repositorio y mira qué cambió con `git diff`:
 
 ```zsh
 /usr/bin/python3 -I -B tools/update-domains.py --osv
+/usr/bin/python3 -I -B tools/lists-manifest.py
 ```
 
-Escribe otra vez las tres últimas listas. De OSV baja unos 230 MB y solo muestra los dominios que nadie revisó: quien los
-revisa pone cada uno en `known.txt` o en `tools/osv-left-out.txt`. Sin `--osv` no baja los reportes.
+La primera orden escribe otra vez las tres listas públicas. De OSV baja unos 230 MB y solo muestra los dominios que nadie
+revisó: quien los revisa pone cada uno en `known.txt` o en `tools/osv-left-out.txt`. Sin `--osv` no baja los reportes. La
+segunda escribe el manifiesto de las cinco; hay que correrla también al cambiar `known.txt` o `pass_through.txt`, para que
+`lists.json` y las listas vayan en el mismo commit.
 
 ## Solo como referencia
 

@@ -18,6 +18,8 @@ conocido, llamado «Contagious Interview».
 - Revisa los paquetes que instalas con npm, pnpm, bun y yarn, antes de que se instalen.
 - Espera unos días antes de instalar una versión recién publicada (los días los eliges tú).
 - Bloquea los dominios de malware conocidos en `/etc/hosts`.
+- Actualiza las listas de dominios desde «Protecciones › Listas», sin esperar una versión nueva, y pide la contraseña de macOS solo al aplicar. También busca un dominio en las cinco listas y te avisa en «Estado» si hay listas nuevas.
+- Por defecto ningún paquete puede correr scripts de instalación por su nombre: eliges cada uno en «Protecciones › Listas» o con `mcg npm-guard permitir`.
 - Analiza la dirección de un repositorio antes de clonarlo, en una máquina desechable, y te dice si conviene.
 - Antes de un `git clone` de un dueño desconocido, te pregunta si lo analizas en la máquina desechable, lo clonas una vez, confías en ese dueño o cancelas.
 - Cuando hay una versión nueva, «Estado» y «Ajustes › Versión» muestran un botón «Instalar…» que actualiza la app y pide tu contraseña de macOS.
@@ -39,7 +41,8 @@ conocido, llamado «Contagious Interview».
 
 Con la pregunta antes de clonar activa, un `git clone` o un `gh repo clone` de un dueño desconocido te dice primero de quién es y te deja analizarlo en la máquina desechable. El análisis revisa el repositorio antes de que bajes nada y, al terminar, te pregunta si lo clonas igual.
 
-Se activa o se apaga en «Ajustes › Sandbox», o desde la Terminal:
+En «Estado» se ve si está activa, en la fila «Pregunta antes de clonar (clone-guard)». Se activa o se apaga en
+«Ajustes › Sandbox», o desde la Terminal:
 
 ```zsh
 mac-code-guard clone-guard enable
@@ -144,6 +147,8 @@ developers: someone poses as a recruiter and asks you to clone a repository or i
 - Checks the packages you install with npm, pnpm, bun, and yarn, before they're installed.
 - Waits a few days before installing a newly published version (you choose how many).
 - Blocks known malware domains in `/etc/hosts`.
+- Updates the domain lists from "Protections › Lists", without waiting for a new version, and asks for your macOS password only when applying them. It also searches a domain in the five lists and tells you in "Status" whether there are new lists.
+- By default no package can run install scripts by name: you choose each one in "Protections › Lists" or with `mcg npm-guard permitir`.
 - Analyzes a repository address before cloning it, in a disposable machine, and tells you whether to clone it.
 - Before a `git clone` from an unknown owner, asks whether to analyze it in the disposable machine, clone it once, trust that owner, or cancel.
 - When a new version is available, "Status" and "Settings › Version" show an "Install…" button that updates the app and asks for your macOS password.
@@ -165,7 +170,8 @@ developers: someone poses as a recruiter and asks you to clone a repository or i
 
 With the pre-clone prompt on, a `git clone` or `gh repo clone` from an unknown owner first tells you who it is and offers to analyze it in the disposable machine. The analysis checks the repository before anything is downloaded and, when it finishes, asks whether to clone it anyway.
 
-Turn it on or off in "Settings › Sandbox", or from the Terminal:
+"Status" shows whether it is on, in the row "Pregunta antes de clonar (clone-guard)". Turn it on or off in "Settings ›
+Sandbox", or from the Terminal:
 
 ```zsh
 mac-code-guard clone-guard enable
