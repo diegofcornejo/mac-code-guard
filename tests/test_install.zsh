@@ -269,6 +269,7 @@ test_stage_that_is_not_what_was_built() {
     'rm src/lib/config_readers.py' config_readers.py \
     'rm src/lib/lists_store.py' lists_store.py \
     'rm src/lib/list_update.py' list_update.py \
+    'rm src/lib/lists_state.py' lists_state.py \
     'rm src/apply-lists.zsh' apply-lists.zsh \
     'rm src/repos/data/lists.json' lists.json \
     'rm src/npm-guard/allow_list.py' allow_list.py \

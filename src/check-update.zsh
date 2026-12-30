@@ -5,6 +5,10 @@
 #                              salió bien y fue hace menos de 20 horas
 #   check-update.zsh --force   busca ahora y dice el resultado
 #
+# También mira src/repos/data/lists.json de main y guarda en lists-check.json, junto a update.json, qué listas de dominios
+# son distintas de las de esta Mac (lib/lists_state.py). No las aplica ni cambia nada instalado: eso lo hace la persona
+# desde la ventana, con permiso de macOS.
+#
 # git corre los programas que diga la configuración de la persona. Por eso esto nunca corre dentro de la lanzadora, que
 # tiene Acceso total al disco, ni tiene ese permiso. Solo trae main: no cambia ningún archivo del clon.
 #
@@ -32,6 +36,7 @@ RETRY_AFTER=60  # segundos que espera la automática para intentarlo otra vez
 LOCK_WAIT=2     # segundos que espera si otro git está cambiando el clon
 MAX_VERSION=64
 MAX_CHANGELOG=$(( 256 * 1024 ))
+MAX_LISTS_MANIFEST=$(( 64 * 1024 ))  # el manifiesto de listas del repositorio, como lists_state.py
 
 MAIN=refs/remotes/origin/main
 TAGS=refs/mac-code-guard/tags/v*
@@ -39,6 +44,9 @@ TAG=       # la etiqueta vX.Y.Z más nueva de las publicadas
 RELEASE=   # el commit de TAG, del que se leen CHANGELOG.md y su versión
 
 updates() { "$PYTHON" -I -B "$LIB/updates.py" "$DATA" "$@" 2>/dev/null; }
+lists_state() { "$PYTHON" -I -B "$LIB/lists_state.py" "$@"; }
+# lists_failed MOTIVO: guarda por qué no se pudo consultar las listas nuevas, sin cambiar lo que ya se sabía. No dice nada.
+lists_failed() { lists_state failed "$DATA" "$1" >/dev/null 2>&1; }
 # pause SEGUNDOS: también con fracciones. zselect cuenta en centésimas enteras, y con «50.» no espera nada.
 pause() {
   integer hundredths=$(( $1 * 100 ))
@@ -63,6 +71,35 @@ fetch() {
   # El mantenimiento de git seguiría corriendo aparte.
   run git -C "$CLONE" fetch --quiet --no-tags --no-recurse-submodules --no-write-fetch-head --no-auto-maintenance \
     origin "+refs/heads/main:$MAIN" "+refs/tags/v*:$TAGS" || { explain other; return 1 }
+}
+
+# get_lists_manifest: mira src/repos/data/lists.json de main y guarda en lists-check.json qué listas son distintas de las
+# de esta Mac. No toca las listas instaladas ni pide permisos: lo que encuentra lo aplica la persona, más tarde. Si no lo
+# logra, lo deja dicho ahí sin cambiar lo que ya se sabía, y la búsqueda de versiones sigue igual. No imprime nada.
+get_lists_manifest() {
+  local saved=$REASON commit='' reason
+  local -a sizes
+  if run git -C "$CLONE" rev-parse --verify --quiet "$MAIN" && [[ $(<"$WORK/output") =~ '^[0-9a-f]{40}$' ]]; then
+    commit=$(<"$WORK/output")  # de dónde sale el manifiesto, para la ventana
+  fi
+  if ! run git -C "$CLONE" show "${MAIN}:src/repos/data/lists.json"; then
+    REASON=$saved
+    lists_failed read
+    return 0
+  fi
+  REASON=$saved
+  if ! zstat -A sizes +size -- "$WORK/output" || (( sizes[1] > MAX_LISTS_MANIFEST )); then
+    lists_failed read
+    return 0
+  fi
+  if ! mv "$WORK/output" "$WORK/lists.json"; then
+    lists_failed read
+    return 0
+  fi
+  if ! reason=$(lists_state check "$DATA" "$WORK/lists.json" "$ROOT_DIR" ${commit:+"$commit"} 2>&1); then
+    lists_failed "${reason:-other}"
+  fi
+  return 0
 }
 
 # latest_tag: deja en TAG la etiqueta vX.Y.Z más nueva, y en RELEASE su commit. TAG queda vacía si no hay ninguna.
@@ -91,6 +128,7 @@ search() {
     REASON=
     fetch || return 1
   fi
+  get_lists_manifest
   latest_tag || return 1
   [[ -n $TAG ]] || { REASON=release; return 1 }
 

@@ -24,6 +24,14 @@ publish() {
   repo "$ORIGIN" tag -f "v$1"
 }
 
+# publish_list NOMBRE LÍNEA: esa lista y su manifiesto cambian en main, sin una versión nueva.
+publish_list() {
+  print -r -- "$2" >> "$ORIGIN/src/repos/data/$1"
+  "$PYTHON" -I -B "$REPO/tools/lists-manifest.py" --root "$ORIGIN" --today 2026-12-29
+  repo "$ORIGIN" add -A
+  repo "$ORIGIN" commit -q -m "lista $1"
+}
+
 use_clone() {
   "$PYTHON" -I -B -c 'import json, sys; print(json.dumps({"clone": sys.argv[1], "otra": "x"}))' "$1" \
     > "$DATA/config.json"
@@ -41,6 +49,8 @@ prepare() {
   print 1.0.0 > "$ROOT_DIR/VERSION"
   PROGRAM=$ROOT_DIR/check-update.zsh
   repo "$ORIGIN" init -q -b main
+  mkdir -p "$ORIGIN/src/repos/data"
+  cp "$REPO/src/repos/data/"{*.txt,lists.json} "$ORIGIN/src/repos/data/"
   publish 1.0.0
   repo "$T" clone -q "$ORIGIN" "$CLONE"
   use_clone "$CLONE"
@@ -83,6 +93,14 @@ with open(sys.argv[1]) as file: print(json.load(file)[sys.argv[2]])' "$DATA/upda
 
 # Lo que dice de los cambios, sin la frase fija que va antes.
 changes() { known summary | sed '1,/^$/d'; }
+
+# lists_check CAMPO: lo que dice lists-check.json en ese campo, como JSON.
+lists_check() {
+  "$PYTHON" -I -B -c '
+import json, sys
+with open(sys.argv[1]) as file: print(json.dumps(json.load(file)[sys.argv[2]], ensure_ascii=False, sort_keys=True))' \
+    "$DATA/lists-check.json" $1
+}
 
 # titles NIVEL: los títulos que hay en el registro, uno por línea.
 titles() {
@@ -260,6 +278,102 @@ test_changelog_that_cannot_be_used() {
   search --force
   says 'Hola'
   [[ $OUT != *$'\e'* && $OUT != *$'\a'* && "$(cat "$DATA/"*)" != *(\\u001b|\\u0007)* ]]
+}
+
+# --- Listas ---
+
+# Lo que dice lists-check.json de las listas nuevas: se guarda y no cambia nada instalado.
+test_lists_without_changes_are_reported() {
+  prepare
+  search --force
+  exits 0
+  same "$OUT" 'No hay una versión nueva: tienes la 1.0.0.'
+  same "$(lists_check available) $(lists_check error)" '{} null'
+  [[ $(lists_check checked) != null ]]
+  same "$(lists_check commit)" "\"$(repo "$ORIGIN" rev-parse main)\""
+}
+
+test_new_list_is_recorded_without_applying_it() {
+  prepare
+  search --force
+  same "$(lists_check available)" '{}'
+  publish_list known.txt 'nuevo.example'
+  searched_ago 21
+  search
+  exits 0
+  same "$OUT" ''
+  "$PYTHON" -I -B - "$DATA/lists-check.json" "$ORIGIN/src/repos/data/lists.json" <<'END'
+import json, sys
+state = json.load(open(sys.argv[1]))
+manifest = json.load(open(sys.argv[2]))
+assert state["available"] == {"known.txt": manifest["lists"]["known.txt"]}, state["available"]
+assert state["error"] is None and state["checked"], state
+END
+  same "$(lists_check error)" null
+  diff -r "$REPO/src/repos/data" "$ROOT_DIR/repos/data"
+  [[ ! -e $ROOT_DIR/etc/lists ]]
+}
+
+# Sin internet no se sabe nada nuevo, y lo que se sabía queda.
+test_a_failed_search_does_not_touch_the_lists_state() {
+  prepare
+  search --force
+  local before=$(<"$DATA/lists-check.json")
+  mv "$ORIGIN" "$T/lejos"
+  search --force
+  same "$(known error)" 'hubo un error inesperado'
+  same "$(<"$DATA/lists-check.json")" "$before"
+  mv "$T/lejos" "$ORIGIN"
+}
+
+# Un manifiesto que no se entiende no borra lo que se sabía de las listas, ni estorba la búsqueda de versiones.
+test_a_broken_lists_manifest_keeps_the_state_and_the_version() {
+  prepare
+  publish_list known.txt 'nuevo.example'
+  search --force
+  local available=$(lists_check available) checked=$(lists_check checked)
+  print -r -- '{ esto no es json' > "$ORIGIN/src/repos/data/lists.json"
+  repo "$ORIGIN" commit -qam manifiesto-roto
+  publish 1.1.0
+  search --force
+  exits 0
+  says 'Hay una versión nueva (1.1.0)'
+  same "$(known version) $(known error)" '1.1.0 None'
+  same "$(lists_check available) $(lists_check checked)" "$available $checked"
+  [[ $(lists_check error) != null ]]
+  diff -r "$REPO/src/repos/data" "$ROOT_DIR/repos/data"
+  [[ ! -e $ROOT_DIR/etc/lists ]]
+}
+
+test_without_a_lists_manifest_in_main() {
+  prepare
+  search --force
+  local before=$(lists_check checked)
+  rm "$ORIGIN/src/repos/data/lists.json"
+  repo "$ORIGIN" commit -qam sin-manifiesto
+  publish 1.1.0
+  search --force
+  exits 0
+  says 'Hay una versión nueva (1.1.0)'
+  same "$(known version) $(known error)" '1.1.0 None'
+  same "$(lists_check checked) $(lists_check available)" "$before {}"
+  same "$(lists_check error)" '"No se pudo leer el manifiesto de listas del repositorio."'
+}
+
+# Lo que pasa de 64 KB no se lee: el límite es el del archivo que se guarda y lee la app.
+test_a_lists_manifest_that_is_too_big_is_not_read() {
+  prepare
+  search --force
+  local before=$(lists_check checked)
+  "$PYTHON" -I -B -c 'import sys; open(sys.argv[1], "w").write(" " * (70 * 1024) + "{\"version\": 1}")' \
+    "$ORIGIN/src/repos/data/lists.json"
+  repo "$ORIGIN" add -A
+  repo "$ORIGIN" commit -qm manifiesto-grande
+  search --force
+  exits 0
+  same "$OUT" 'No hay una versión nueva: tienes la 1.0.0.'
+  same "$(lists_check checked) $(lists_check available)" "$before {}"
+  same "$(lists_check error)" '"No se pudo leer el manifiesto de listas del repositorio."'
 }
 
 # --- El clon ---
