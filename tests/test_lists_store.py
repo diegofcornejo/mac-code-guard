@@ -27,6 +27,13 @@ COUNT = {"known.txt": 2, "pass_through.txt": 1, "suffixes.txt": 4, "shared_hosti
 
 
 class ValidateTest(unittest.TestCase):
+    def test_the_zsh_scripts_have_the_same_list_names(self):
+        for path in ("install/install-root.zsh", "install/verify.zsh"):
+            with self.subTest(path=path):
+                found = re.findall(r"\bLISTS=\(([^)]*)\)", (ROOT / path).read_text("utf-8"))
+                self.assertEqual(len(found), 1, path)
+                self.assertEqual(found[0].split(), list(LISTS))
+
     def test_invalid_is_a_value_error(self):
         self.assertTrue(issubclass(Invalid, ValueError))
         self.assertEqual(MAX_BYTES, 5_000_000)

@@ -441,6 +441,45 @@ class Preparation(unittest.TestCase):
         finally:
             shutil.rmtree(registry, ignore_errors=True)
 
+    def test_prepare_rebuilds_the_image_when_the_effective_lists_change(self):
+        import domains
+
+        class Backend:
+            _reference = "mac-code-guard-sandbox:1.1.0"
+
+            def __init__(self):
+                self.ready = set()
+                self.built = []
+
+            def image_ready(self, reference):
+                return reference in self.ready
+
+            def build_image(self, context):
+                self.built.append(self._reference)
+                self.ready.add(self._reference)
+                return True
+
+        folder = tempfile.mkdtemp(prefix="mcg-lists-")
+        self.addCleanup(shutil.rmtree, folder, True)
+        (Path(folder) / "known.txt").write_text("uno.example\n", "utf-8")
+        previous = domains.OVERLAY
+        domains.OVERLAY = folder
+        self.addCleanup(setattr, domains, "OVERLAY", previous)
+        backend = Backend()
+        registry = tempfile.mkdtemp(prefix="mcg-reg-")
+        self.addCleanup(shutil.rmtree, registry, True)
+        engine = AppleContainer(backend, registry)
+        self.assertTrue(engine.prepare())
+        self.assertEqual(len(backend.built), 1)
+        self.assertTrue(backend.built[0].startswith("mac-code-guard-sandbox:1.1.0-"))
+        self.assertEqual(len(backend.built[0].rpartition("-")[2]), 16)
+        self.assertTrue(engine.prepare())
+        self.assertEqual(len(backend.built), 1)
+        (Path(folder) / "known.txt").write_text("dos.example\n", "utf-8")
+        self.assertTrue(engine.prepare())
+        self.assertEqual(len(backend.built), 2)
+        self.assertNotEqual(backend.built[0], backend.built[1])
+
 
 class Ahead(unittest.TestCase):
     def test_archives_run_at_once_and_are_returned_in_order(self):

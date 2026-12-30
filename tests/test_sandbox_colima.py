@@ -400,6 +400,51 @@ class NoForeignProfile(ColimaCase):
         self.assertLess(len(path), 104)
 
 
+class Preparation(unittest.TestCase):
+    def test_prepare_rebuilds_the_image_when_the_effective_lists_change(self):
+        import domains
+
+        class Backend:
+            _reference = "mac-code-guard-sandbox:1.1.0"
+
+            def __init__(self):
+                self.ready = set()
+                self.built = []
+                self.references = []
+
+            def set_reference(self, reference):
+                self._reference = reference
+                self.references.append(reference)
+
+            def image_ready(self, reference):
+                return reference in self.ready
+
+            def build_image(self, context):
+                self.built.append(self._reference)
+                self.ready.add(self._reference)
+                return True
+
+        folder = tempfile.mkdtemp(prefix="mcg-lists-")
+        self.addCleanup(shutil.rmtree, folder, True)
+        (Path(folder) / "known.txt").write_text("uno.example\n", "utf-8")
+        previous = domains.OVERLAY
+        domains.OVERLAY = folder
+        self.addCleanup(setattr, domains, "OVERLAY", previous)
+        backend = Backend()
+        registry = tempfile.mkdtemp(prefix="mcg-reg-")
+        self.addCleanup(shutil.rmtree, registry, True)
+        engine = Colima(backend, registry)
+        self.assertTrue(engine.prepare())
+        self.assertEqual(len(backend.built), 1)
+        self.assertTrue(backend.built[0].startswith("mac-code-guard-sandbox:1.1.0-"))
+        self.assertTrue(engine.prepare())
+        self.assertEqual(len(backend.built), 1)
+        (Path(folder) / "known.txt").write_text("dos.example\n", "utf-8")
+        self.assertTrue(engine.prepare())
+        self.assertEqual(len(backend.built), 2)
+        self.assertNotEqual(backend.built[0], backend.built[1])
+
+
 class RealBackend(unittest.TestCase):
     """El `CLI` de verdad, con las órdenes interceptadas: sin Colima, sin red, sin ejecutar nada."""
 
@@ -409,6 +454,16 @@ class RealBackend(unittest.TestCase):
         self.profile = "mcg-" + "a" * 16
         self.cli = CLI("mac-code-guard-sandbox:1.1.0", proxy_port=47831,
                        colima_path="/nonexistent/colima", cache=os.path.join(self.root, "image.tar"))
+
+    def test_set_reference_moves_the_private_cache_with_the_tag(self):
+        with mock.patch.dict(os.environ, {"HOME": self.root}):
+            cli = CLI("mac-code-guard-sandbox:1.1.0", colima_path="/nonexistent/colima")
+            self.assertEqual(cli._cache, colima.cache_path("mac-code-guard-sandbox:1.1.0"))
+            cli.set_reference("mac-code-guard-sandbox:1.1.0-" + "a" * 16)
+            self.assertEqual(cli._cache, colima.cache_path("mac-code-guard-sandbox:1.1.0-" + "a" * 16))
+        self.assertEqual(self.cli._cache, os.path.join(self.root, "image.tar"))
+        self.cli.set_reference("mac-code-guard-sandbox:1.1.0-" + "b" * 16)
+        self.assertEqual(self.cli._cache, os.path.join(self.root, "image.tar"))
 
     def test_version_comes_from_colima(self):
         with mock.patch.object(colima, "_run",
