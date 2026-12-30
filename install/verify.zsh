@@ -63,7 +63,8 @@ check_agent() {
   good "$NAMES[$name] está en marcha."
 }
 
-# check_watch: la vigilancia contesta, tiene el permiso y pudo ver todo.
+# check_watch: la vigilancia contesta y pudo ver todo. Si no tiene el permiso de Acceso total al disco, lo dice como nota:
+# ese permiso solo hace falta para vigilar tu navegador, y el paso a paso está en Recomendaciones.
 check_watch() {
   local -a said=(${=$(state watch)})
   local lines seen line
@@ -81,8 +82,10 @@ check_watch() {
   fi
   case $said[2] in
     yes) good 'la vigilancia contesta y tiene el permiso de Acceso total al disco.' ;;
-    no) bad 'la vigilancia no tiene el permiso de Acceso total al disco. Corre install/start.zsh, que muestra cómo darlo.' ;;
-    *) bad "$UNKNOWN_PERMISSION" ;;
+    unknown) note "$UNKNOWN_PERMISSION" ;;
+    *)
+      browser_watch_on
+      if [[ $BROWSER_WATCH == on ]]; then note "$NO_PERMISSION_ON"; else note "$NO_PERMISSION_OFF"; fi ;;
   esac
   if ! lines=$(state unread) || ! seen=$(state unread_seen); then
     bad 'no se pudo leer lo que la vigilancia tiene pendiente. Corre: mac-code-guard --request check, y después esto otra vez.'

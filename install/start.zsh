@@ -4,21 +4,17 @@
 #   zsh install/start.zsh
 #
 # Si ya estaban andando, los detiene y los vuelve a cargar, para que corran con lo nuevo. Después espera a que la
-# vigilancia diga si tiene el permiso de Acceso total al disco. Solo si no lo tiene, abre Ajustes y muestra en Finder la
-# app que hay que agregar.
+# vigilancia diga que contesta. El permiso de Acceso total al disco no hace falta para arrancar: si falta, lo dice y sigue,
+# porque solo se necesita para vigilar tu navegador, que se enciende en Recomendaciones.
 # La primera vez que corre deja guardado si se vigila el navegador: encendido si la vigilancia tiene el permiso, apagado
 # si no lo tiene o no lo sabe. Si la persona ya eligió, no lo cambia.
 #
 # Sale con:
-#   0  todo está andando y con el permiso
-#   1  algo no cargó, o la vigilancia no contesta o no sabe si tiene el permiso. Dice qué hacer
+#   0  todo está andando y la vigilancia contesta
+#   1  algo no cargó, o la vigilancia no contesta. Dice qué hacer
 #   2  la orden está mal escrita
-#   3  todo está andando, pero falta el permiso. Después de darlo, hay que correr esto otra vez
 
 source "${0:A:h}/shared.zsh" || exit 1
-
-LAUNCHER=$ROOT_DIR/MacCodeGuard.app
-SETTINGS='x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles'
 
 # load NOMBRE: carga ese agente, con varios intentos.
 load() {
@@ -59,6 +55,11 @@ choose_browser_watch() {
     note 'no se pudo guardar si se vigila tu navegador. Puedes encenderlo o apagarlo en Recomendaciones.'
 }
 
+# watches_browser: si la persona eligió vigilar su navegador. Si no se puede leer, está apagado.
+watches_browser() {
+  [[ $("$PYTHON" -I -B "$CODE/lib/browser_watch.py" state 2>/dev/null) == on ]]
+}
+
 NO_BAR=0
 if [[ $# == 1 && $1 == --no-bar ]]; then
   NO_BAR=1
@@ -93,25 +94,13 @@ if ! wait_for_answer $since; then
   exit 1
 fi
 choose_browser_watch "$REPLY"
-case $REPLY in
-  yes)
-    good 'la vigilancia tiene el permiso de Acceso total al disco.'
-    exit RESULT ;;
-  unknown)
-    bad "$UNKNOWN_PERMISSION"
-    exit 1 ;;
-esac
-# Los nombres de macOS van como salen en España, en Latinoamérica y en inglés: la Mac puede estar en cualquiera de los tres.
-print -r -- "Falta el permiso de Acceso total al disco (Full Disk Access). También se llama Acceso completo al disco. Solo lo puedes dar tú:
-  1. En la ventana de Ajustes que se acaba de abrir, busca MacCodeGuard en la lista. Si no está, arrástrala desde la
-     ventana de Finder que también se abrió. Si ya estaba, quítala con el botón «−» y agrégala otra vez.
-  2. Actívala. Si sale una ventana que habla de carpetas, toca estos botones, en este orden:
-       Eludir protecciones del sistema o Invalidar protecciones del sistema (Bypass System Protections)
-       OK, en cada uno de los tres puntos
-       Activar acceso total al disco o Activar acceso completo al disco (Turn On Full Disk Access)
-  3. Confirma con tu contraseña (Modify Settings). Si después sale Salir y volver a abrir (Quit & Reopen), tócalo.
-  4. Corre esto otra vez."
-open "$SETTINGS" > /dev/null 2>&1 && open -R "$LAUNCHER" > /dev/null 2>&1 ||
-  note "no se pudieron abrir las ventanas. Ve a Ajustes → Privacidad y seguridad → Acceso total al disco (System Settings → Privacy & Security → Full Disk Access), y agrega «$LAUNCHER»."
-(( ! RESULT )) || exit 1
-exit 3
+if [[ $REPLY == yes ]]; then
+  good 'la vigilancia contesta y tiene el permiso de Acceso total al disco.'
+elif [[ $REPLY == unknown ]]; then
+  note "$UNKNOWN_PERMISSION"
+elif watches_browser; then
+  note "$NO_PERMISSION_ON"
+else
+  note "$NO_PERMISSION_OFF"
+fi
+exit RESULT

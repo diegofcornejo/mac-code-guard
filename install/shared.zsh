@@ -41,11 +41,10 @@ LOAD_TRIES=5     # veces que se intenta cargar un agente: launchd puede tardar e
 # --- Lo que cambia la sesión de la persona ---
 
 # En una prueba solo hay programas simulados. Si falta uno, falla: nunca llega al de verdad.
-PROGRAMS=(/bin/launchctl /usr/bin/open /usr/bin/defaults)
+PROGRAMS=(/bin/launchctl /usr/bin/defaults)
 [[ -z $SYS ]] || PROGRAMS=("$MACGUARD_TEST_ROOT/bin/"${^PROGRAMS:t})
 launchctl() { "$PROGRAMS[1]" "$@"; }
-open() { "$PROGRAMS[2]" "$@"; }
-defaults() { "$PROGRAMS[3]" "$@"; }
+defaults() { "$PROGRAMS[2]" "$@"; }
 
 # pause SEGUNDOS: también con fracciones. zselect cuenta en centésimas enteras, y con «50.» no espera nada.
 pause() {
@@ -55,8 +54,12 @@ pause() {
 
 # --- Decir cómo está cada cosa ---
 
-# La vigilancia contesta y no lo sabe: no es que no conteste, ni que falte el permiso.
-UNKNOWN_PERMISSION="la vigilancia contesta, pero no pudo saber si tiene el permiso. Mira en Ajustes → Privacidad y seguridad → Acceso total al disco (Full Disk Access) que MacCodeGuard esté en la lista y encendida. Si no lo está, enciéndela y corre install/start.zsh. Si ya lo estaba, $FAILURE"
+# La vigilancia contesta y no tiene el permiso de Acceso total al disco, o no lo sabe: no es que no conteste. Ese permiso
+# solo hace falta para vigilar tu navegador, y el paso a paso para darlo está en Recomendaciones. Lo dicen start.zsh y
+# verify.zsh.
+NO_PERMISSION_OFF="la vigilancia contesta. El permiso de Acceso total al disco no hace falta para el resto de mac-code-guard: solo para vigilar tu navegador, que está apagado. Si lo quieres, enciéndelo en Recomendaciones, en la ventana que abre el ícono, que muestra el paso a paso para darlo."
+NO_PERMISSION_ON="la vigilancia contesta, pero no tiene el permiso de Acceso total al disco, que hace falta para vigilar tu navegador. En Recomendaciones, en la ventana que abre el ícono, está el paso a paso para darlo."
+UNKNOWN_PERMISSION="la vigilancia contesta, pero no pudo saber si tiene el permiso de Acceso total al disco, que solo hace falta para vigilar tu navegador. En Recomendaciones, en la ventana que abre el ícono, está el paso a paso para darlo. Si ya estaba dado, $FAILURE"
 
 RESULT=0
 good() { print -r -- "Bien: $1"; }

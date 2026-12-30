@@ -15,6 +15,72 @@ test_verify_all_well() {
   same "$(asked)" ''
 }
 
+# Sin Acceso total al disco la instalación sigue bien: la vigilancia contesta y el permiso solo hace falta para tu navegador.
+test_verify_without_the_permission_and_browser_watch_off() {
+  working
+  print off > "$DATA/browser-watch"
+  watch_says 0
+  watch_now
+  verify
+  exits 0
+  lacks Mal: 'Falta el permiso' 'no tiene el permiso de Acceso total al disco' 'Corre install/start.zsh, que muestra cómo darlo'
+  says 'la vigilancia contesta' 'El permiso de Acceso total al disco no hace falta para el resto' \
+    'solo para vigilar tu navegador, que está apagado' 'Recomendaciones' 'muestra el paso a paso para darlo' \
+    'Bien: la vigilancia pudo revisar todo.' 'Todo está instalado y funcionando.'
+}
+
+# Con la vigilancia de navegadores encendida y sin el permiso, la instalación no está rota: explica la opción y el paso a paso.
+test_verify_without_the_permission_and_browser_watch_on() {
+  working
+  same "$(<"$DATA/browser-watch")" on
+  watch_says 0
+  watch_now
+  verify
+  exits 0
+  lacks Mal: 'Falta el permiso'
+  says 'la vigilancia contesta' 'no tiene el permiso de Acceso total al disco, que hace falta para vigilar tu navegador' \
+    'Recomendaciones' 'está el paso a paso para darlo' 'Todo está instalado y funcionando.'
+}
+
+# Contesta y no lo sabe: tampoco es una instalación rota, porque ese permiso solo hace falta para tu navegador.
+test_verify_when_the_watch_cannot_tell_the_permission() {
+  working
+  watch_says unknown
+  watch_now
+  verify
+  exits 0
+  lacks Mal: 'Falta el permiso'
+  says 'la vigilancia contesta, pero no pudo saber si tiene el permiso' \
+    'que solo hace falta para vigilar tu navegador' 'Recomendaciones' 'está el paso a paso para darlo' "$OUR_FAULT" \
+    'Todo está instalado y funcionando.'
+}
+
+# La instalación termina sin el permiso ni la vigilancia de navegadores: --finish-install guarda la línea base y sale 0.
+test_finish_install_without_permission_or_browser_watch() {
+  working
+  print off > "$DATA/browser-watch"
+  watch_says 0
+  print -rl -- 'TICK=1 ANSWER_LIMIT=10' > "$T/overrides.zsh"
+  # Aquí no corre la vigilancia de verdad: guarda una revisión nueva cada rato y la línea base cuando se la piden.
+  (
+    repeat 200; do
+      [[ ! -e $T/stop-watch ]] || exit 0
+      sh "$T/watch" 2>/dev/null
+      [[ ! -e $DATA/request-baseline ]] ||
+        print -r -- 'LINEA BASE' | "$PYTHON" -I -B "$REPO/src/lib/store.py" "$DATA" write baseline.txt
+      sleep 0.1
+    done
+  ) &
+  local fake=$!
+  person "$INSTALLED/mac-code-guard.zsh" --finish-install
+  touch "$T/stop-watch"
+  wait $fake
+  exits 0
+  says 'Listo: se guardó la línea base y la vigilancia está activa.'
+  [[ -f $DATA/baseline.txt ]]
+  not grep -qxF 'MARK browsers' "$DATA/baseline.txt"
+}
+
 test_verify_accepts_the_updated_lists() {
   working
   mkdir -p "$INSTALLED/etc/lists"
@@ -61,8 +127,6 @@ test_verify_says_what_is_wrong_with_the_agents() {
     'print update > "$T/off"; rm "$T/loaded/update"' ': > "$T/off"; print 103 > "$T/loaded/update"' 'alguien apagó la búsqueda' \
     'print $(( $(date +%s) - 7384 )) > "$T/started.launcher"' 'rm "$T/started.launcher"' 'la vigilancia todavía corre la versión de antes' \
     'print $(( $(date +%s) - 86409 )) > "$T/started.bar"' 'rm "$T/started.bar"' 'el ícono todavía corre la versión de antes' \
-    'watch_says 0; watch_now' 'watch_says 1; watch_now' 'la vigilancia no tiene el permiso' \
-    'watch_says unknown; watch_now' 'watch_says 1; watch_now' 'la vigilancia contesta, pero no pudo saber si tiene el permiso' \
     'BLOCKED_SECTIONS=6 watch_says 1 aviso 6 blocked Chrome "No se pudo leer Chrome: macOS no lo permite" x y; watch_now' 'watch_says 1; watch_now' \
       '«No se pudo leer Chrome: macOS no lo permite»' \
     'watch_says 1 info 3 check_failed x "Una revisión falló" x y; watch_now' 'watch_says 1; watch_now' \

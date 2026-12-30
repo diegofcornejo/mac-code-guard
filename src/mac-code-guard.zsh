@@ -206,7 +206,7 @@ stop_install() {
     warning)
       print -r -- 'Falta confirmar avisos: míralos con «mac-code-guard --pending», acepta uno por uno con «mac-code-guard --accept KEY DIGEST» los que reconozcas y vuelve a correr esto.'
       return 4 ;;
-    incomplete) print -r -- 'No se pudo comprobar: algo no se pudo revisar. El registro dice qué y por qué. Si es por el permiso, mira que MacCodeGuard esté encendida en Ajustes → Privacidad y seguridad → Acceso total al disco. Después, vuelve a correr esto.' ;;
+    incomplete) print -r -- 'No se pudo comprobar: algo no se pudo revisar. El registro dice qué y por qué. Después, vuelve a correr esto.' ;;
     folder) print -r -- 'No se pudo comprobar: no se puede escribir en la carpeta de datos.' ;;
     baseline) print -r -- 'No se pudo comprobar: la vigilancia no guardó la línea base. El registro dice por qué; resuélvelo y vuelve a correr esto.' ;;
     *) print -r -- 'No se pudo comprobar: la vigilancia no terminó una revisión. Mira que MacCodeGuard esté abierta y vuelve a correr esto.' ;;

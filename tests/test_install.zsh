@@ -14,7 +14,7 @@ test_install_layout_and_modes() {
   chmod +a "everyone allow read,file_inherit,directory_inherit" "$SUPPORT"  # lo heredaría la carpeta nueva
   install_root
   exits 0
-  says 'Quedó instalada la versión' 'quedaron bloqueados' 'hay que darle el permiso' LAUNCHER=replaced
+  says 'Quedó instalada la versión' 'quedaron bloqueados' 'si quieres vigilar tu navegador' 'Recomendaciones' LAUNCHER=replaced
   only_ours_is_there
   same "$(cd "$INSTALLED" && LC_ALL=C && print -r -- *(DN) etc/*(DN))" "MacCodeGuard.app MacCodeGuard.srchash \
 MacCodeGuardBar.app MacCodeGuardBar.srchash VERSION apply-lists.zsh check-update.zsh clone-guard.zsh etc install lib \
@@ -83,7 +83,7 @@ test_changed_launcher_is_replaced() {
   new_app
   install_root
   exits 0
-  says LAUNCHER=replaced 'hay que darle el permiso'
+  says LAUNCHER=replaced 'si quieres vigilar tu navegador'
   not same "$(inode "$INSTALLED/MacCodeGuard.app")" "$before"
   diff -r "$STAGE/MacCodeGuard.app" "$INSTALLED/MacCodeGuard.app"
   cmp "$STAGE/MacCodeGuard.srchash" "$INSTALLED/MacCodeGuard.srchash"

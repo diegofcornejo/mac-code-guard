@@ -891,6 +891,7 @@ test_finish_install_that_cannot_be_sure() {
   guard --finish-install
   exits 5
   says 'algo no se pudo revisar. El registro dice qué y por qué'
+  [[ $OUT != *'Acceso total al disco'* ]]  # el permiso ya no es requisito de la instalación
   one_line
   is_gone "$DATA/baseline.txt"
   stop_watch
@@ -917,7 +918,7 @@ test_finish_install_without_network_and_with_a_port_in_use() {
   guard --finish-install
   exits 5
   says 'algo no se pudo revisar. El registro dice qué y por qué'
-  [[ $OUT != *'Casi siempre'* && ${OUT%%permiso*} == *registro* ]]  # el permiso no es la causa: va después
+  [[ $OUT != *'Casi siempre'* && $OUT != *'permiso'* ]]  # el permiso no es la causa
   one_line
   is_gone "$DATA/baseline.txt"
   logged 'la Mac no está en ninguna red'
