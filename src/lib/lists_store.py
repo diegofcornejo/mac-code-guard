@@ -138,8 +138,15 @@ def read(name: str, data_dir: str, overlay: Optional[str]) -> bytes:
     try:
         if not stat.S_ISREG(os.fstat(descriptor).st_mode):
             raise Invalid(f"{name} no es un archivo.")
-        with open(descriptor, "rb", closefd=False) as file:
-            data = file.read(MAX_BYTES + 1)
+        pieces = []
+        left = MAX_BYTES + 1
+        while left > 0:
+            piece = os.read(descriptor, min(left, 1 << 16))
+            if not piece:
+                break
+            pieces.append(piece)
+            left -= len(piece)
+        data = b"".join(pieces)
     except OSError as error:
         raise Invalid(f"{name} no se puede leer ({error.strerror}).") from error
     finally:

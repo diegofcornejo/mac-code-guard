@@ -159,6 +159,79 @@ test_reinstall_keeps_the_chosen_wait() {
   done
 }
 
+test_reinstall_keeps_the_updated_lists() {
+  installed
+  mkdir -p "$INSTALLED/etc/lists"
+  local name
+  for name in known.txt pass_through.txt suffixes.txt shared_hosting.txt rdap.txt; do
+    print -r -- "# $name" > "$INSTALLED/etc/lists/$name"
+  done
+  print -r -- '{"version":1}' > "$INSTALLED/etc/lists.json"
+  local before="$(cd "$INSTALLED/etc" && /usr/bin/find lists lists.json -type f -exec /usr/bin/shasum '{}' + | sort)"
+  install_root
+  exits 0
+  same "$(cd "$INSTALLED/etc" && /usr/bin/find lists lists.json -type f -exec /usr/bin/shasum '{}' + | sort)" "$before"
+  same "$(/usr/bin/stat -f %Lp "$INSTALLED/etc/lists")" 755
+  same "$(/usr/bin/stat -f %Lp "$INSTALLED/etc/lists.json")" 644
+  for name in known.txt pass_through.txt suffixes.txt shared_hosting.txt rdap.txt; do
+    same "$(/usr/bin/stat -f %Lp "$INSTALLED/etc/lists/$name")" 644
+  done
+  only_ours_is_there
+}
+
+test_a_new_install_keeps_the_updated_lists() {
+  mac
+  stage
+  mkdir -p "$INSTALLED/etc/lists"
+  print -r -- 'solo-actualizado.example' > "$INSTALLED/etc/lists/known.txt"
+  print -r -- '{"version":1}' > "$INSTALLED/etc/lists.json"
+  install_root
+  exits 0
+  same "$(<"$INSTALLED/etc/lists/known.txt")" 'solo-actualizado.example'
+  same "$(<"$INSTALLED/etc/lists.json")" '{"version":1}'
+  same "$(/usr/bin/stat -f %Lp "$INSTALLED/etc/lists/known.txt")" 644
+  only_ours_is_there
+}
+
+test_only_root_can_change_the_updated_lists() {
+  installed
+  mkdir -p "$INSTALLED/etc/lists"
+  print -r -- 'solo-actualizado.example' > "$INSTALLED/etc/lists/known.txt"
+  print -r -- '{"version":1}' > "$INSTALLED/etc/lists.json"
+  install_root
+  exits 0
+  local change undo said
+  for change undo said in \
+    'chmod g+w "$INSTALLED/etc/lists"' 'chmod g-w "$INSTALLED/etc/lists"' "chmod go-w '$INSTALLED/etc/lists'" \
+    'mv "$INSTALLED/etc/lists" "$T/lists"; ln -s "$T/lists" "$INSTALLED/etc/lists"' \
+      'rm "$INSTALLED/etc/lists"; mv "$T/lists" "$INSTALLED/etc/lists"' 'es un enlace' \
+    'rm -r "$INSTALLED/etc/lists"; print x > "$INSTALLED/etc/lists"' \
+      'rm "$INSTALLED/etc/lists"; mkdir -p "$INSTALLED/etc/lists"; print -r -- "solo-actualizado.example" > "$INSTALLED/etc/lists/known.txt"' \
+      'no es una carpeta' \
+    'print x > "$INSTALLED/etc/lists/otra.txt"' 'rm "$INSTALLED/etc/lists/otra.txt"' 'no es una de las cinco listas' \
+    'print x > "$INSTALLED/etc/lists/.oculta"' 'rm "$INSTALLED/etc/lists/.oculta"' 'no es una de las cinco listas' \
+    'mkdir "$INSTALLED/etc/lists/otra.txt"' 'rmdir "$INSTALLED/etc/lists/otra.txt"' 'no es una de las cinco listas' \
+    'mv "$INSTALLED/etc/lists/known.txt" "$T/known"; mkdir "$INSTALLED/etc/lists/known.txt"' \
+      'rmdir "$INSTALLED/etc/lists/known.txt"; mv "$T/known" "$INSTALLED/etc/lists/known.txt"' 'no es un archivo normal' \
+    'print 1 > "$T/uno"; mv "$INSTALLED/etc/lists/known.txt" "$T/known"; ln -s "$T/uno" "$INSTALLED/etc/lists/known.txt"' \
+      'rm "$T/uno" "$INSTALLED/etc/lists/known.txt"; mv "$T/known" "$INSTALLED/etc/lists/known.txt"' 'es un enlace' \
+    'chmod o+w "$INSTALLED/etc/lists/known.txt"' 'chmod go-w "$INSTALLED/etc/lists/known.txt"' \
+      "chmod go-w '$INSTALLED/etc/lists/known.txt'" \
+    'print 1 > uno2; mv "$INSTALLED/etc/lists.json" "$T/json"; ln -s "$SYSTEM/uno2" "$INSTALLED/etc/lists.json"' \
+      'rm uno2 "$INSTALLED/etc/lists.json"; mv "$T/json" "$INSTALLED/etc/lists.json"' 'es un enlace' \
+    'chmod o+w "$INSTALLED/etc/lists.json"' 'chmod go-w "$INSTALLED/etc/lists.json"' \
+      "chmod go-w '$INSTALLED/etc/lists.json'" \
+    'mv "$INSTALLED/etc/lists.json" "$T/json"; mkdir "$INSTALLED/etc/lists.json"' \
+      'rmdir "$INSTALLED/etc/lists.json"; mv "$T/json" "$INSTALLED/etc/lists.json"' 'lists.json no es un archivo normal'
+  do
+    (cd "$SYSTEM" && eval "$change")
+    refuses "$said"
+    (cd "$SYSTEM" && eval "$undo")
+  done
+  install_root
+  exits 0
+}
+
 # sign_again: la firma otra vez, con lo que tenga adentro. Cualquier programa puede hacerlo.
 sign_again() { codesign -f -s - -o runtime -i $ID.launcher MacCodeGuard.app 2>/dev/null; }
 
@@ -193,6 +266,8 @@ test_stage_that_is_not_what_was_built() {
     'rm src/lib/wait_days.py' wait_days.py \
     'rm src/lib/own_list.py' own_list.py \
     'rm src/lib/config_readers.py' config_readers.py \
+    'rm src/lib/lists_store.py' lists_store.py \
+    'rm src/repos/data/lists.json' lists.json \
     'rm src/npm-guard/in_force.py' in_force.py \
     'rm src/npm-guard/workspaces.py' workspaces.py \
     'rm src/npm-guard/yarn.py' yarn.py \

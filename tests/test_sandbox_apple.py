@@ -392,6 +392,27 @@ class Preparation(unittest.TestCase):
         finally:
             shutil.rmtree(context, ignore_errors=True)
 
+    def test_stage_context_copies_the_effective_lists(self):
+        import apple_container
+        import domains
+        folder = tempfile.mkdtemp(prefix="mcg-lists-")
+        self.addCleanup(shutil.rmtree, folder, True)
+        with open(os.path.join(folder, "known.txt"), "w", encoding="utf-8") as file:
+            file.write("solo-actualizado.example\n")
+        previous = domains.OVERLAY
+        domains.OVERLAY = folder
+        self.addCleanup(setattr, domains, "OVERLAY", previous)
+        context = apple_container.stage_context()
+        try:
+            data = Path(context) / "src/repos/data"
+            self.assertEqual((data / "known.txt").read_text("utf-8"), "solo-actualizado.example\n")
+            self.assertNotIn("moika.tech", (data / "known.txt").read_text("utf-8"))
+            factory = Path(__file__).resolve().parents[1] / "src/repos/data"
+            for name in ("pass_through.txt", "suffixes.txt", "shared_hosting.txt", "rdap.txt"):
+                self.assertEqual((data / name).read_bytes(), (factory / name).read_bytes(), name)
+        finally:
+            shutil.rmtree(context, ignore_errors=True)
+
     def test_prepare_builds_only_when_missing(self):
         class Backend:
             _reference = "imagen"

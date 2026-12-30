@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src/repos"))
 
 import domains  # noqa: E402
+import lists_store  # noqa: E402
 from domains import Place, TooMuchWork, addresses_in, is_shared, kind_of, known_names, rdap_server, registrable  # noqa: E402
 
 spec = importlib.util.spec_from_file_location("update_domains", ROOT / "tools/update-domains.py")
@@ -532,7 +533,8 @@ class ListsTest(unittest.TestCase):
 
     def test_lists_are_read_only_when_needed(self):
         """npm-guard arranca con cada instalación."""
-        with mock.patch("builtins.open", side_effect=AssertionError):
+        with mock.patch("builtins.open", side_effect=AssertionError), \
+                mock.patch.object(lists_store, "read", side_effect=AssertionError):
             fresh = importlib.util.module_from_spec(importlib.util.spec_from_file_location("fresh", domains.__file__))
             sys.modules["fresh"] = fresh
             self.addCleanup(sys.modules.pop, "fresh")
@@ -563,6 +565,58 @@ class ListsTest(unittest.TestCase):
         self.assertEqual(len({one[0] for one in servers}), len(servers))
         for name in ("suffixes.txt", "shared_hosting.txt"):
             self.assertIn("https://mozilla.org/MPL/2.0/", (DATA / name).read_text("utf-8"))
+
+
+class EffectiveListsTest(unittest.TestCase):
+    """Las listas actualizadas en etc/lists valen más que las de fábrica; si falta una, se usa la de fábrica."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.overlay = Path(folder.name)
+        self.addCleanup(setattr, domains, "OVERLAY", domains.OVERLAY)
+
+    def factory(self, name):
+        return frozenset(line for line in (DATA / name).read_text("utf-8").split("\n")
+                         if line and not line.startswith("#"))
+
+    def test_known_and_pass_through_come_from_the_overlay(self):
+        (self.overlay / "known.txt").write_text("# actualizada\nsolo-actualizado.example\n", "utf-8")
+        (self.overlay / "pass_through.txt").write_text("# actualizada\npaso-nuevo.example\n", "utf-8")
+        domains.OVERLAY = str(self.overlay)
+        self.assertIn("solo-actualizado.example", domains.known_names())
+        self.assertNotIn("moika.tech", domains.known_names())
+        self.assertEqual(kind_of("x.solo-actualizado.example", domains.known_names()), "known")
+        self.assertEqual(kind_of("x.paso-nuevo.example", ()), "pass_through")
+        self.assertIsNone(kind_of("webhook.site", ()))
+
+    def test_rdap_comes_from_the_overlay(self):
+        (self.overlay / "rdap.txt").write_text("# versión 1.\nsolo https://rdap.solo.example/v1/\n", "utf-8")
+        domains.OVERLAY = str(self.overlay)
+        self.assertEqual(rdap_server("x.solo"), "https://rdap.solo.example/v1/")
+        self.assertIsNone(rdap_server("sitio-raro.com"))
+
+    def test_suffixes_and_shared_hosting_come_from_the_overlay(self):
+        (self.overlay / "suffixes.txt").write_text("# versión 1.\nsolo\n", "utf-8")
+        (self.overlay / "shared_hosting.txt").write_text("# versión 1.\ncompartido.solo\n", "utf-8")
+        domains.OVERLAY = str(self.overlay)
+        self.assertEqual(registrable("a.b.solo"), "b.solo")
+        self.assertTrue(is_shared("x.algo.compartido.solo"))
+        self.assertEqual(registrable("x.algo.compartido.solo"), "algo.compartido.solo")
+        self.assertIsNone(registrable("a.sitio.com"))
+
+    def test_a_list_missing_from_the_overlay_uses_the_factory_one(self):
+        (self.overlay / "known.txt").write_text("solo-actualizado.example\n", "utf-8")
+        domains.OVERLAY = str(self.overlay)
+        self.assertEqual(domains.known_names(), frozenset({"solo-actualizado.example"}))
+        self.assertEqual(domains._listed("suffixes.txt"), self.factory("suffixes.txt"))
+        self.assertEqual(rdap_server("sitio-raro.com"), "https://rdap.verisign.com/com/v1/")
+
+    def test_without_the_overlay_folder_the_factory_lists_are_used(self):
+        for overlay in (str(self.overlay / "no-existe"), None, ""):
+            with self.subTest(overlay=overlay):
+                domains.OVERLAY = overlay
+                self.assertEqual(domains.known_names(), self.factory("known.txt"))
 
 
 PSL = """// This Source Code Form is subject to the terms of the Mozilla Public

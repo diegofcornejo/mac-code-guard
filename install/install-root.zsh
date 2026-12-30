@@ -12,8 +12,9 @@
 # nuestro: otro programa pudo dejarlo ahí si esa carpeta alguna vez lo permitió.
 #
 # La app lanzadora instalada se conserva si no cambió, porque con una nueva macOS olvida su permiso. También lo que eligió
-# la persona, tal como está: la lista propia y los días de espera. Si algo falla antes del cambio de lugar, todo queda como
-# estaba. Si la Mac se apaga a la mitad, correrlo otra vez lo arregla.
+# la persona y lo que actualizó desde la ventana, tal como está: la lista propia, los días de espera, las listas de dominios
+# en etc/lists y su manifiesto etc/lists.json. Si algo falla antes del cambio de lugar, todo queda como estaba. Si la Mac se
+# apaga a la mitad, correrlo otra vez lo arregla.
 #
 # Sale con:
 #   0  quedó instalado. Una línea dice LAUNCHER=kept o, si hay que dar otra vez el permiso, LAUNCHER=replaced
@@ -45,7 +46,9 @@ TOOLS=$SYS/Library/Developer/CommandLineTools  # es de root. Xcode no: vive en /
 ID=dev.maccodeguard
 AGENTS=(launcher bar update)
 LAUNCHER=MacCodeGuard.app
-CHOSEN=(own-list wait-days)  # lo que eligió la persona, en etc/
+CHOSEN=(own-list wait-days lists.json)  # lo que eligió la persona o se actualizó, en etc/
+CHOSEN_DIRS=(lists)  # y las listas de dominios actualizadas, en etc/lists/
+LISTS=(known.txt pass_through.txt suffixes.txt shared_hosting.txt rdap.txt)  # como lists_store.LISTS
 
 NOTHING='No se instaló nada'
 
@@ -101,6 +104,25 @@ trusted_folders() {
 # must REGLA…: trusted o trusted_folders. Si no se cumple, no sigue, y dice cómo arreglarlo.
 must() {
   "$@" || fail "$REPLY Ahí solo debe poder escribir root. $REPAIR Después, vuelve a correr esto."
+}
+
+# chosen_lists: en etc/lists solo van las cinco listas, como archivos normales de root. Deja el motivo en REPLY.
+chosen_lists() {
+  local place name
+  for place in "$ROOT_DIR/etc/lists"/*(DN); do
+    name=${place:t}
+    if (( ! ${LISTS[(Ie)$name]} )); then
+      REPLY="«$place» no es una de las cinco listas. Quítalo con: sudo -k /bin/rm -rf ${(qq)place}. Después, vuelve a correr esto."
+    elif ! trusted "$place"; then
+      REPLY="$REPLY Ahí solo debe poder escribir root. $REPAIR Después, vuelve a correr esto."
+    elif [[ ! -f $place ]]; then
+      REPLY="«$place» no es un archivo normal. Quítalo con: sudo -k /bin/rm -rf ${(qq)place}. Después, vuelve a correr esto."
+    else
+      continue
+    fi
+    return 1
+  done
+  return 0
 }
 
 # require_ours RUTA…: los nombres fijos que usan estos pasos. Lo que ya está ahí tiene que ser un archivo que solo root
@@ -356,7 +378,7 @@ prepare_copy() {
   done
   /bin/rmdir -- "$NEXT/src"
   for name in {mac-code-guard.zsh,check-update.zsh,own-list.zsh,wait-days.zsh,shell.zsh,clone-guard.zsh} \
-    lib/{common.zsh,indicators.zsh,{own_list,wait_days,config_readers,store,download,advice,tasks}.py} \
+    lib/{common.zsh,indicators.zsh,{own_list,wait_days,config_readers,lists_store,store,download,advice,tasks}.py} \
     npm-guard/{npm-guard.{zsh,py},{in_force,workspaces,project,lockfiles,asked,answers,names,specs,options,yaml_text}.py} \
     npm-guard/{script_words,seals,trusted}.py \
     npm-guard/{yarn{,_run,_order,_plan,_own,_brings,_after,_scripts,_installed,_published,_project},filter}.py \
@@ -364,6 +386,7 @@ prepare_copy() {
     repos/guest/{checkout,install,installed,isolation,observer,packages,watch}.py \
     repos/sandbox/{Containerfile,image.lock} \
     repos/data/{known,pass_through,rdap,shared_hosting,suffixes}.txt \
+    repos/data/lists.json \
     install/uninstall{,-root}.zsh; do
     [[ -s $NEXT/$name ]] || fail "falta $name. Compila otra vez."
   done
@@ -406,6 +429,12 @@ install_everything() {
     must trusted "$ROOT_DIR/etc/$name"
     [[ -f $ROOT_DIR/etc/$name ]] || fail "$ROOT_DIR/etc/$name no es un archivo normal. Quítalo y vuelve a correr esto."
   done
+  for name in $CHOSEN_DIRS; do
+    [[ -e $ROOT_DIR/etc/$name || -L $ROOT_DIR/etc/$name ]] || continue
+    must trusted "$ROOT_DIR/etc/$name"
+    [[ -d $ROOT_DIR/etc/$name ]] || fail "$ROOT_DIR/etc/$name no es una carpeta. Quítalo y vuelve a correr esto."
+    chosen_lists || fail "$REPLY"
+  done
 
   prepare_copy "$1"
   if same_launcher && signed "$ROOT_DIR/$LAUNCHER" $ID.launcher && only_root "$ROOT_DIR/$LAUNCHER"; then
@@ -432,6 +461,15 @@ install_everything() {
     /bin/cp -- "$ROOT_DIR/etc/$name" "$NEXT/etc/$name" && /usr/bin/cmp -s "$ROOT_DIR/etc/$name" "$NEXT/etc/$name" ||
       fail "no se pudo copiar $ROOT_DIR/etc/$name."
   done
+  if [[ -d $ROOT_DIR/etc/lists ]]; then
+    /bin/mkdir -m 755 -- "$NEXT/etc/lists" || fail "no se pudo escribir en $NEXT."
+    for name in $LISTS; do
+      [[ -e $ROOT_DIR/etc/lists/$name ]] || continue
+      /bin/cp -- "$ROOT_DIR/etc/lists/$name" "$NEXT/etc/lists/$name" &&
+        /usr/bin/cmp -s "$ROOT_DIR/etc/lists/$name" "$NEXT/etc/lists/$name" ||
+        fail "no se pudo copiar $ROOT_DIR/etc/lists/$name."
+    done
+  fi
   own_by_root "$NEXT"
   only_root "$NEXT" || fail 'los permisos de la copia no quedaron bien.'
   without_keys change_version "$kept"

@@ -287,6 +287,17 @@ class KnownTest(CheckCase):
         self.assertEqual(self.check(*found), ([Note("domain_known", one.name, one.where, one.line, None) for one in found], []))
         self.assertEqual(self.asked, [])
 
+    def test_a_domain_added_to_known_in_the_overlay_is_known(self):
+        import domains
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        overlay = Path(folder.name)
+        (overlay / "known.txt").write_text("solo-actualizado.example\n", "utf-8")
+        self.addCleanup(setattr, domains, "OVERLAY", domains.OVERLAY)
+        domains.OVERLAY = str(overlay)
+        self.assertEqual(self.codes("a.solo-actualizado.example"), [("domain_known", "a.solo-actualizado.example")])
+        self.assertEqual(self.asked, [])
+
     def test_pass_through_services(self):
         """Se dicen siempre. La fecha y la lista, como con cualquiera."""
         self.assertEqual(self.codes(seen("x.webhook.site", counts=False)), [("domain_pass_through", "x.webhook.site")])

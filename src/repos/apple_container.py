@@ -17,12 +17,18 @@ import re
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 from typing import Dict, NamedTuple, Protocol, Tuple
 
 from urllib.parse import urlsplit
 
+HERE = os.path.dirname(os.path.realpath(__file__))
+sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "lib")]
+
+import domains  # noqa: E402
+import lists_store  # noqa: E402
 from checkout import AccessRequired, Refs, Transport
 from engine import Capabilities, Machine, Ownership, Proof, Receipt, Unusable
 from guest.checkout import Omissions
@@ -309,8 +315,14 @@ def stage_context():
                 shutil.rmtree(staging, ignore_errors=True)
                 return None
             shutil.copyfile(source, os.path.join(guard, name))
+        # La imagen lee las listas vigentes en esta Mac, no la copia de fábrica que acaba de llegar de repos/data.
+        data = os.path.join(staging, "src", "repos", "data")
+        for name in lists_store.LISTS:
+            raw = lists_store.read(name, data, domains.OVERLAY)
+            with open(os.path.join(data, name), "wb") as stream:
+                stream.write(raw)
         return staging
-    except OSError:
+    except (OSError, ValueError):
         shutil.rmtree(staging, ignore_errors=True)
         return None
 

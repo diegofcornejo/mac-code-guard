@@ -100,6 +100,31 @@ check_watch() {
   fi
 }
 
+# check_lists: en etc/lists solo van las cinco listas, como archivos normales. Que sean de root y sin escritura para otros
+# lo dice check_owner, que mira todo lo instalado.
+check_lists() {
+  local place name
+  local -a LISTS=(known.txt pass_through.txt suffixes.txt shared_hosting.txt rdap.txt) wrong=()
+  local -a found=("$ROOT_DIR/etc/lists"/*(DN))
+  if [[ -e $ROOT_DIR/etc/lists || -L $ROOT_DIR/etc/lists ]] && [[ ! -d $ROOT_DIR/etc/lists ]]; then
+    bad "$ROOT_DIR/etc/lists no es una carpeta. Quítalo con sudo y vuelve a instalar desde el clon, empezando por build.zsh."
+    return
+  fi
+  for place in "${found[@]}"; do
+    name=${place:t}
+    if (( ! ${LISTS[(Ie)$name]} )); then
+      wrong+=("${name}: no es una de las cinco listas")
+    elif [[ ! -f $place ]]; then
+      wrong+=("${name}: no es un archivo normal")
+    fi
+  done
+  if (( $#wrong )); then
+    bad "en $ROOT_DIR/etc/lists hay algo que mac-code-guard no lee: ${(Vj:; :)wrong}. Míralo con sudo y quítalo; si no sabes de dónde salió, $WHO_DID_IT"
+  elif (( $#found )); then
+    good 'las listas actualizadas son las que mac-code-guard lee.'
+  fi
+}
+
 # check_owner: solo root puede cambiar lo instalado, ni desde adentro ni desde una carpeta de arriba. Para esas, la regla
 # es la del paso de administrador, que se carga aparte porque usa los mismos nombres para otras cosas.
 check_owner() {
@@ -195,6 +220,7 @@ check_agent bar
 check_agent update
 [[ -z $watching ]] || check_watch  # lo que contestó otra, o la de antes, no dice nada de la instalada
 check_owner
+check_lists
 check_python
 check_files
 if finds npm_guard_missing check_supply_chain '~/.zshrc'; then

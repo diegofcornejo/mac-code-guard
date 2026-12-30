@@ -15,6 +15,36 @@ test_verify_all_well() {
   same "$(asked)" ''
 }
 
+test_verify_accepts_the_updated_lists() {
+  working
+  mkdir -p "$INSTALLED/etc/lists"
+  print -r -- 'solo-actualizado.example' > "$INSTALLED/etc/lists/known.txt"
+  print -r -- '{"version":1}' > "$INSTALLED/etc/lists.json"
+  chmod 755 "$INSTALLED/etc/lists"
+  chmod 644 "$INSTALLED/etc/lists/known.txt" "$INSTALLED/etc/lists.json"
+  verify
+  exits 0
+  says 'Todo está instalado y funcionando.'
+  lacks Mal:
+  uninstall_root
+  exits 0
+  [[ ! -e $INSTALLED && ! -L $INSTALLED ]]
+}
+
+test_verify_says_what_is_wrong_with_the_updated_lists() {
+  working
+  mkdir -p "$INSTALLED/etc/lists"
+  print -r -- 'x' > "$INSTALLED/etc/lists/otra.txt"
+  chmod 755 "$INSTALLED/etc/lists"
+  chmod 644 "$INSTALLED/etc/lists/otra.txt"
+  verify
+  exits 1
+  says 'otra.txt: no es una de las cinco listas'
+  rm "$INSTALLED/etc/lists/otra.txt"
+  verify
+  exits 0
+}
+
 test_verify_says_what_is_wrong_with_the_agents() {
   working
   each_is_wrong \

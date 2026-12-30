@@ -10,12 +10,20 @@ otros se los busca en las listas de malware, pero un «install.sh» que no es un
 import json
 import os
 import re
+import sys
 import unicodedata
 from bisect import bisect
 from functools import lru_cache
 from typing import Container, Dict, FrozenSet, Iterator, List, NamedTuple, Optional, Tuple
 
-DATA = os.path.join(os.path.dirname(os.path.realpath(__file__)), "data")
+HERE = os.path.dirname(os.path.realpath(__file__))
+sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "lib")]
+
+import lists_store  # noqa: E402
+
+DATA = os.path.join(HERE, "data")
+# Las listas actualizadas desde la ventana: en lo instalado es $ROOT_DIR/etc/lists, dos carpetas arriba de data.
+OVERLAY = os.path.join(os.path.dirname(os.path.dirname(DATA)), "etc", "lists")
 MAX_NAME = 1000  # letras que se miran de cada nombre. En el DNS caben 253, pero algunas desaparecen al escribirlo ahí
 # Cuántas veces su largo se puede leer un archivo. Uno normal no llega a 1, y una lista de direcciones cortas usa 3
 MAX_WORK = 6
@@ -102,10 +110,16 @@ class TooMuchWork(Exception):
 
 # ---------- las listas ----------
 @lru_cache(maxsize=None)
+def _listed_in(overlay: Optional[str], name: str) -> FrozenSet[str]:
+    """Las líneas de una de las listas, leída del overlay si está ahí. Se lee cuando hace falta: npm-guard arranca con
+    cada instalación."""
+    raw = lists_store.read(name, DATA, overlay)
+    return frozenset(line for line in raw.decode("utf-8").split("\n") if line and not line.startswith("#"))
+
+
 def _listed(name: str) -> FrozenSet[str]:
-    """Las líneas de una de las listas. Se lee cuando hace falta: npm-guard arranca con cada instalación."""
-    with open(os.path.join(DATA, name), encoding="utf-8") as file:
-        return frozenset(line for line in file.read().split("\n") if line and not line.startswith("#"))
+    """Las líneas de la lista que vale en esta Mac."""
+    return _listed_in(OVERLAY, name)
 
 
 def known_names() -> FrozenSet[str]:
@@ -114,8 +128,12 @@ def known_names() -> FrozenSet[str]:
 
 
 @lru_cache(maxsize=None)
+def _rdap_in(overlay: Optional[str]) -> Dict[str, str]:
+    return dict(line.split() for line in _listed_in(overlay, "rdap.txt"))
+
+
 def _rdap() -> Dict[str, str]:
-    return dict(line.split() for line in _listed("rdap.txt"))
+    return _rdap_in(OVERLAY)
 
 
 def rdap_server(name: str) -> Optional[str]:
@@ -204,8 +222,12 @@ def _punycode(label: str) -> str:
     return "xn--" + out
 
 
-@lru_cache(maxsize=1024)
 def _tail(text: str) -> Optional[str]:
+    return _tail_in(text, OVERLAY)
+
+
+@lru_cache(maxsize=1024)
+def _tail_in(text: str, overlay: Optional[str]) -> Optional[str]:
     """El dominio con el que termina un texto. Lo que va antes de la parte que alguien registró puede tener cualquier letra, y
     del nombre queda desde la última que no va en el DNS."""
     if not text.isascii():
@@ -219,7 +241,7 @@ def _tail(text: str) -> Optional[str]:
             break
         labels.insert(0, label)
     name = ".".join(labels)
-    return name if _owned(name, _suffix(name, _listed("suffixes.txt"))) else None
+    return name if _owned(name, _suffix(name, _listed_in(overlay, "suffixes.txt"))) else None
 
 
 def _domains(text: str) -> List[str]:
