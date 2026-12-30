@@ -953,31 +953,31 @@ func testCheckAgain() {
     same(answers.count, 1)
     return answers[0]
   }
-  /// Cuántas de las cinco filas dicen ✓.
+  /// Cuántas de las filas dicen ✓ por lo que hizo la vigilancia. «Vigilar tu navegador» no depende de ella: se mira aparte.
   func goods() -> Int {
     let found = parseStatus(readContents(place.data + "/status.json", limit: maxSmall))
     let rows = protections(found, open: OpenList(), check: monitor.check, list: nil, wait: Wait(), now: time)
-    return rows.filter { $0.state == .good }.count
+    return rows.filter { $0.kind != .browserWatch && $0.state == .good }.count
   }
   func checkLine() -> MenuLine {
     let lines = menuLines(monitor.summary, open: monitor.open, update: Update(), check: monitor.check)
     return lines[lines.firstIndex(of: .item("Abrir mac-code-guard…", .open(.overview)))! + 1]
   }
   pass(to: 0)
-  same(goods(), 6)
+  same(goods(), 5)
 
   // Uno que no se pudo hacer no dice nada de la vigilancia.
   mkdir(place.data + "/request-check", 0o700)
   same(press(0) == nil, false)
   same([monitor.check], [.idle])
-  same(goods(), 6)
+  same(goods(), 5)
   rmdir(place.data + "/request-check")
 
   // El primer pedido no cambia nada hasta que pasan 60 segundos sin respuesta.
   same(press(0), nil)
   same(FileManager.default.fileExists(atPath: place.data + "/request-check"), true, "se pidió de verdad")
   same([monitor.check], [.asked(start)])
-  same(goods(), 6)
+  same(goods(), 5)
   pass(to: 61)
   same([monitor.check], [.unanswered(start)])
   same(monitor.advice?.title, "La vigilancia no respondió")
@@ -1009,13 +1009,13 @@ func testCheckAgain() {
   write(sign: 295, full: -300)
   pass(to: 296)
   same([monitor.check], [.asked(at(290), first: start)])
-  same(goods(), 6)
+  same(goods(), 5)
   pass(to: 351)
   same(monitor.advice?.title, "La revisión está tardando")
-  same(goods(), 6)
+  same(goods(), 5)
   same(press(355), nil)
   same([monitor.check], [.asked(at(355))])
-  same(goods(), 6)
+  same(goods(), 5)
   write(sign: 357, full: 357)
   pass(to: 358)
   same([monitor.check], [.idle])
@@ -1105,6 +1105,10 @@ let unseenKinds: [(code: String, section: Int, kinds: [Kind])] = [
 ]
 let notReviewed = "Esa parte está sin revisar. Si sigue así en unos minutos, mira el registro."
 let watchNotReviewed = "Está activa, pero hay partes sin revisar. Si sigue así en unos minutos, mira el registro."
+/// La fila «Vigilar tu navegador»: el detalle de apagada, encendida con su permiso o esperándolo.
+let watchOff = "No lee tus navegadores. Se enciende en «Recomendaciones»."
+let watchOn = "Revisa las extensiones y el modo desarrollador de tus navegadores."
+let watchNeeds = "Necesita el Acceso total al disco, y el paso a paso está en «Recomendaciones»."
 
 func warning(_ number: Int, _ code: String, section: Int, ago: Double = 0, _ changes: [String: Any] = [:])
   -> (String, [String: Any])
@@ -1118,10 +1122,11 @@ func testProtections() {
   func listsOK() -> ListsCheck { ListsCheck(checked: now.addingTimeInterval(-7200), available: [], error: nil) }
   func rows(
     _ status: GuardStatus?, _ open: OpenList = OpenList(), _ list: WatchList? = nil, _ check: CheckState = .idle,
-    wait: Wait = Wait()
+    wait: Wait = Wait(), browserWatch: Bool = false
   ) -> [[String]] {
-    protections(status, open: open, check: check, list: list, wait: wait, now: now, lists: listsOK())
-      .map { [$0.name, $0.label, $0.detail] }
+    protections(
+      status, open: open, check: check, list: list, wait: wait, now: now, lists: listsOK(), browserWatch: browserWatch
+    ).map { [$0.name, $0.label, $0.detail] }
   }
   let good = [
     [
@@ -1136,7 +1141,7 @@ func testProtections() {
     ],
     ["Pregunta antes de clonar (clone-guard)", "Apagada", "Se enciende en Ajustes."],
     ["Dominios bloqueados", "✓ Bloqueados", "Tu Mac no abre los de la lista."],
-    ["Acceso total al disco", "✓ Dado", "Permite leer los perfiles de tus navegadores."],
+    ["Vigilar tu navegador", "Apagada", watchOff],
     ["Listas de dominios", "✓ Al día", "La última búsqueda fue hace 2 h. No hay listas nuevas."],
   ]
   /// Las filas buenas, con otra respuesta en algunas.
@@ -1179,28 +1184,30 @@ func testProtections() {
   same(row(damaged, status(ago: 661)), [unnamed, doubt, "La vigilancia no está dando datos."])
   same(row(damaged, nil), [unnamed, doubt, "La vigilancia no está dando datos."])
 
-  // Sin una señal reciente de la vigilancia no se sabe nada, tampoco lo que faltaba.
+  // Sin una señal reciente de la vigilancia no se sabe nada, tampoco lo que faltaba. «Vigilar tu navegador» se sabe
+  // igual: es la opción, no un dato de la vigilancia.
   let open = openList(warning(1, "hosts_unblocked", section: 9), warning(2, "npm_age_missing", section: 10))
   let stopped = ["Vigilancia de la Mac", "Detenida", "Tu Mac no se está revisando."]
   let silent = "La vigilancia no está dando datos."
+  let silentKinds = Kind.allCases.filter { $0 != .browserWatch }
   for (found, watch) in [
     (nil, ["Vigilancia de la Mac", "No se sabe", silent]), (status(ago: 661), stopped), (status(ago: -1), stopped),
     (status("ok", ["ts": NSNull()]), stopped), (status("ok", ["ts": "ayer", "fda": false]), stopped),
   ] {
-    same(rows(found, open), [watch] + but(Kind.allCases, "No se sabe", silent).dropFirst())
+    same(rows(found, open), [watch] + but(silentKinds, "No se sabe", silent).dropFirst())
   }
 
   // Tampoco si se le pidió una revisión y no contestó, aunque su última señal sea reciente. Si está tardando, sí.
   let asked = CheckState.unanswered(now.addingTimeInterval(-90))
   for found in [status(ago: 91), status(ago: 540), status("change", ago: 540, ["fda": false])] {
-    same(rows(found, open, nil, asked), but(Kind.allCases, "No se sabe", silent))
+    same(rows(found, open, nil, asked), but(silentKinds, "No se sabe", silent))
   }
   same(rows(status(ago: 661), open, nil, asked)[0], stopped)
   same(rows(status("ok", ["full_ts": iso(300)]), OpenList(), nil, asked), good, "la revisión está tardando")
   same(rows(status(ago: 90), OpenList(), nil, asked), good, "respondió en ese mismo segundo")
   same(rows(status(ago: 540), OpenList(), nil, .asked(now)), good, "todavía puede contestar")
   let askedAgain = CheckState.asked(now, first: now.addingTimeInterval(-90))
-  same(rows(status(ago: 91), open, nil, askedAgain), but(Kind.allCases, "No se sabe", silent), "no contestó al primero")
+  same(rows(status(ago: 91), open, nil, askedAgain), but(silentKinds, "No se sabe", silent), "no contestó al primero")
   same(rows(status(ago: 90), OpenList(), nil, askedAgain), good, "dio una señal después del primero")
 
   // Con `ts` reciente, que falte una revisión completa se nota en lo que solo se mira ahí.
@@ -1263,12 +1270,19 @@ func testProtections() {
   // El de la versión anterior sigue abierto hasta la siguiente revisión completa.
   same(rows(status(), openList(warning(1, "yarn_uncovered", section: 10))), good)
 
-  // El permiso.
-  let without = "Sin este permiso no se pueden leer los perfiles de tus navegadores."
-  same(rows(status("ok", ["fda": false])), but([.fullDiskAccess], "Falta", without))
-  for value in [NSNull(), "sí"] as [Any] {
-    same(rows(status("ok", ["fda": value])), but([.fullDiskAccess], "No se sabe", "No se pudo comprobar."))
+  // «Vigilar tu navegador»: la fila informa. Apagada no falta, tenga o no el permiso; encendida sin el permiso, sí lo
+  // dice, y sin saber si lo tiene, también.
+  for value in [true, false, NSNull(), "sí"] as [Any] {
+    same(rows(status("ok", ["fda": value])), good, "apagada, \(value)")
   }
+  same(rows(status("ok", ["fda": true]), browserWatch: true), but([.browserWatch], "✓ Activa", watchOn))
+  for value in [false, NSNull(), "sí"] as [Any] {
+    same(rows(status("ok", ["fda": value]), browserWatch: true), but([.browserWatch], "Falta el permiso", watchNeeds),
+      "encendida, \(value)")
+  }
+  let browserWatchRow = Kind.allCases.firstIndex(of: .browserWatch)!
+  same(rows(nil)[browserWatchRow], ["Vigilar tu navegador", "Apagada", watchOff], "sin datos de la vigilancia")
+  same(rows(nil, browserWatch: true)[browserWatchRow], ["Vigilar tu navegador", "Falta el permiso", watchNeeds])
 
   // Cuántos dominios.
   func domains(_ ours: Int, _ own: Int, _ error: String? = nil) -> String {
@@ -1368,7 +1382,8 @@ func testCombinations() {
     ([Int](), []), ([9], [9]), ([10], [10]), ([9, 10], [9, 10]), ([1, 13], [1, 13]), ([7], [7]), (missing, every),
     ("9", every), ([9, 99], every), ([true], every),
   ]
-  let permissions: [(Any, Bool)] = [(true, true), (false, false), (missing, false)]
+  // El permiso ya no decide ninguna fila: se turnan igual, para que ninguna dependa de él.
+  let permissions: [Any] = [true, false, missing]
   // La lista de lo abierto, y las filas de las que dice algo. Si se perdió, de todas las que salen de una revisión.
   let sections: Set<Kind> = [.npmGuard, .wait, .domains], lost = sections.union([.watch])
   var lists: [(OpenList, Set<Kind>)] = [
@@ -1395,16 +1410,16 @@ func testCombinations() {
   for check in [asked, askedAgain] {
     signals += [(iso(), check, true), (iso(90), check, true), (iso(91), check, false), (iso(660), check, false)]
   }
-  var statuses: [(GuardStatus?, CheckState, running: Bool, seen: Set<Int>, fda: Bool)] = [
-    (nil, .idle, false, [], false), (nil, asked, false, [], false),
+  var statuses: [(GuardStatus?, CheckState, running: Bool, seen: Set<Int>)] = [
+    (nil, .idle, false, []), (nil, asked, false, []),
   ]
   for (time, check, isRunning) in signals {
     for (full, isDone) in times {
       for (value, skipped) in unchecked {
-        for (fda, isGiven) in permissions {
+        for fda in permissions {
           let found = status("ok", ["ts": time, "full_ts": full, "unchecked": value, "fda": fda])
           let seen = isRunning && isDone ? every.subtracting(skipped) : []
-          statuses.append((found, check, isRunning, seen, isGiven))
+          statuses.append((found, check, isRunning, seen))
         }
       }
     }
@@ -1415,7 +1430,7 @@ func testCombinations() {
     (Wait(days: nil, changed: now.addingTimeInterval(-100_000)), false), (Wait(days: nil), false),
   ]
   var goods: [Kind: Int] = [:], total = 0, clean = 0
-  for (found, check, isRunning, seen, isGiven) in statuses {
+  for (found, check, isRunning, seen) in statuses {
     for (open, said) in lists {
       total += 1
       let (wait, isSeen) = waits[total % waits.count]
@@ -1425,8 +1440,8 @@ func testCombinations() {
         check: check, list: nil, wait: wait, now: now, lists: ListsCheck(checked: now, available: []))
       if report.title == "Todo limpio" {
         clean += 1
-        // El permiso no sale de la revisión: si por él no se pudo leer algo, eso está en `unchecked`.
-        let doubts = report.rows.filter { $0.state == .unknown && $0.kind != .fullDiskAccess }
+        // Ninguna fila depende del permiso: con la opción apagada, «Vigilar tu navegador» no es una duda.
+        let doubts = report.rows.filter { $0.state == .unknown }
         guard doubts.isEmpty else {
           return same("\(doubts)", "Todo limpio", "\(found as Any)\n\(check)\n\(open)\n\(wait)")
         }
@@ -1434,20 +1449,26 @@ func testCombinations() {
       for row in report.rows {
         let isGood: Bool
         switch row.kind {
-        case .clonePrompt: isGood = row.state == .good
+        case .clonePrompt, .browserWatch: isGood = row.state == .good
         case .watch: isGood = seen.isSuperset(of: every.subtracting([9, 10])) && !said.contains(row.kind)
-        case .fullDiskAccess: isGood = isRunning && isGiven
         case .npmGuard: isGood = seen.contains(10) && !said.contains(row.kind)
         case .wait: isGood = seen.contains(10) && !said.contains(row.kind) && isSeen
         case .domains: isGood = seen.contains(9) && !said.contains(row.kind)
         case .lists: isGood = isRunning  // se buscaron listas nuevas al día, y no hay ninguna
         }
-        let looksRight = row.kind == .clonePrompt
-          ? (row.state == .good ? row.label == "Apagada" : row.label == "No se sabe") && !row.detail.isEmpty
+        let looksRight: Bool
+        switch row.kind {
+        case .clonePrompt:
+          looksRight = (row.state == .good ? row.label == "Apagada" : row.label == "No se sabe") && !row.detail.isEmpty
             && (row.state == .good) == isGood
-          : (row.state == .good) == isGood && row.label.contains("✓") == isGood
+        case .browserWatch:
+          // Aquí está apagada: ni falta ni lleva ✓, tampoco con la vigilancia detenida ni sin el permiso.
+          looksRight = row.state == .good && row.label == "Apagada" && row.detail == watchOff
+        default:
+          looksRight = (row.state == .good) == isGood && row.label.contains("✓") == isGood
             && (row.state != .stopped || row.kind == .watch) && (isRunning || row.state != .missing) && !row.detail.isEmpty
             && (!sections.contains(row.kind) || (row.state == .missing) == (isRunning && row.kind == lacking))
+        }
         guard looksRight else { return same("\(row)", "✓: \(isGood)", "\(found as Any)\n\(check)\n\(open)\n\(wait)") }
         if isGood { goods[row.kind, default: 0] += 1 }
       }
@@ -1498,16 +1519,19 @@ func testCodes() {
 
 func testOverview() {
   func look(
-    _ status: GuardStatus?, _ open: OpenList = OpenList(), _ check: CheckState = .idle, _ unreadable: [String] = []
+    _ status: GuardStatus?, _ open: OpenList = OpenList(), _ check: CheckState = .idle, _ unreadable: [String] = [],
+    browserWatch: Bool = false
   ) -> Overview {
     let advice = findAdvice(status, check: check, unreadable: unreadable, now: now)
     let summary = summarize(status, open: open, version: nil, wait: Wait(), now: now)
     return overview(
       summary, status: status, open: open, advice: advice, check: check, list: nil, wait: Wait(), now: now,
-      lists: ListsCheck(checked: now, available: []))
+      lists: ListsCheck(checked: now, available: []), browserWatch: browserWatch)
   }
-  func urgent(_ status: GuardStatus?, _ open: OpenList = OpenList(), _ check: CheckState = .idle) -> [String] {
-    look(status, open, check).urgent.map { ["\($0.kind)", $0.title, $0.text] } ?? []
+  func urgent(
+    _ status: GuardStatus?, _ open: OpenList = OpenList(), _ check: CheckState = .idle, browserWatch: Bool = false
+  ) -> [String] {
+    look(status, open, check, browserWatch: browserWatch).urgent.map { ["\($0.kind)", $0.title, $0.text] } ?? []
   }
   let clean = look(status(ago: 150))
   same([clean.title, clean.note], ["Todo limpio", "Última revisión completa: hace 2 min"])
@@ -1517,7 +1541,9 @@ func testOverview() {
   let marked = openList(warning(1, "blocked", section: 7, ["reviewed": true]))
   let partly = look(status("ok", ["unchecked": [7], "fda": false]), marked)
   same([partly.title, partly.state.rawValue, partly.rows[0].label], [unseen, "ok", "No se sabe"])
-  same([partly.urgent?.kind, look(status("ok", ["unchecked": [7]]), marked).urgent?.kind], [.permission, nil])
+  same([partly.urgent?.kind, look(status("ok", ["unchecked": [7], "fda": false]), marked, browserWatch: true).urgent?.kind],
+    [nil, .permission], "sin el permiso, solo es urgente con «Vigilar tu navegador» encendida")
+  same(look(status("ok", ["unchecked": [7]]), marked).urgent?.kind, nil)
   same(look(before110).title, unseen)
   let searched = ListsCheck(checked: now, available: [])
   same(clean.rows, protections(
@@ -1575,7 +1601,8 @@ func testOverview() {
   let unread = look(status(ago: 540), OpenList(), asked, ["reviewed.json"])
   same(unread.urgent?.kind, .stopped)
   same(unread.urgent?.title, "No se puede leer «reviewed.json».")
-  same(unread.rows.filter { $0.kind != .clonePrompt }.map(\.state), Array(repeating: .unknown, count: 6),
+  same(unread.rows.filter { $0.kind != .clonePrompt && $0.kind != .browserWatch }.map(\.state),
+       Array(repeating: .unknown, count: 5),
        "ese consejo no dice que tampoco respondió")
 
   // Funciona, y está tardando: no es una vigilancia detenida.
@@ -1586,26 +1613,35 @@ func testOverview() {
   let longer = urgent(status(ago: 5, ["full_ts": iso(300), "incomplete": true]), OpenList(), asked)
   same(Array(longer.prefix(2)), ["slow", "La revisión está tardando o quedó incompleta."])
 
+  // El permiso solo hace falta para «Vigilar tu navegador»: apagada no es urgente, y encendida no se reclama si no se sabe.
   let permission = [
     "permission", "Falta el permiso de Acceso total al disco.",
     "Se da en Ajustes del Sistema, en Privacidad y seguridad.",
   ]
-  same(urgent(status("change", ["fda": false])), permission)
-  same(urgent(status("change", ["fda": NSNull()])), [])
+  same(urgent(status("change", ["fda": false])), [], "apagada, sin el permiso")
+  same(urgent(status("change", ["fda": false]), browserWatch: true), permission)
+  same(urgent(status("change", ["fda": NSNull()]), browserWatch: true), [])
   same(urgent(status("setup")), [
     "setup", "Falta terminar la instalación.", "Vuelve a la guía de instalación y sigue desde donde quedó.",
   ])
   same(urgent(status("change"), openList(warning(1, "x", section: 5))), [], "un aviso no es urgente")
+  // El candado, el título y la nota no cambian por la opción ni por su fila: el permiso es otra cosa.
+  let without = look(status("ok", ["fda": false]), browserWatch: true)
+  let withIt = look(status("ok", ["fda": true]), browserWatch: true)
+  same([without.state.rawValue, without.title, without.note], [withIt.state.rawValue, withIt.title, withIt.note])
+  same([without.urgent?.kind, withIt.urgent?.kind], [.permission, nil])
 
   // Con varias cosas a la vez, en ese orden.
   let none: [String: Any] = ["fda": false]
-  same(urgent(status("setup", ago: 700, none), openList(real)).first, "alert")
-  same(urgent(status("alert", ago: 700, none)).first, "alert")
-  same(urgent(status("setup", ago: 700, none)).first, "stopped")
-  same(urgent(status("setup", none)), permission)
-  same(urgent(status(ago: 540, none), OpenList(), asked), silent)
+  same(urgent(status("setup", ago: 700, none), openList(real), browserWatch: true).first, "alert")
+  same(urgent(status("alert", ago: 700, none), browserWatch: true).first, "alert")
+  same(urgent(status("setup", ago: 700, none), browserWatch: true).first, "stopped")
+  same(urgent(status("setup", none), browserWatch: true), permission)
+  same(urgent(status(ago: 540, none), OpenList(), asked, browserWatch: true), silent)
   let lateWithout = status(ago: 5, none.merging(["full_ts": iso(300)]) { $1 })
-  same(urgent(lateWithout, OpenList(), asked), permission, "lo otro se arregla solo, y esto solo lo arregla la persona")
+  same(urgent(lateWithout, OpenList(), asked, browserWatch: true), permission,
+    "lo otro se arregla solo, y esto solo lo arregla la persona")
+  same(urgent(lateWithout, OpenList(), asked), slow, "apagada, lo otro se arregla solo")
   same(urgent(status("setup", ago: 5, ["full_ts": iso(300)]), OpenList(), asked), slow)
   same(urgent(late, openList(real), asked), alert)
   same(urgent(status("alert", ago: 540), openList(real), asked), alert)
@@ -1616,7 +1652,8 @@ func testOverview() {
   same(urgent(nil, tested).first, "stopped")
   same(urgent(status("alert", ago: 540), tested, asked), silent)
   same(look(status("alert"), tested, .idle, ["reviewed.json"]).urgent?.kind, .stopped)
-  same(urgent(status("alert", none), tested), permission)
+  same(urgent(status("alert", none), tested), harmless, "apagada, sin el permiso solo queda la de prueba")
+  same(urgent(status("alert", none), tested, browserWatch: true), permission)
   same(urgent(status("alert", ago: 5, ["full_ts": iso(300)]), tested, asked), slow)
   same(urgent(status("setup"), tested), harmless)
 
@@ -1948,6 +1985,10 @@ func testProtectionNames() {
   let clone = protections(status(), open: OpenList(), check: .idle, list: nil, wait: Wait(), now: now)
     .first { $0.kind == .clonePrompt }?.name
   same(clone, "Pregunta antes de clonar (clone-guard)")
+  // La fila que reemplaza a la del permiso: ya no es un requisito, es la opción de vigilar tu navegador.
+  let names = protections(status(), open: OpenList(), check: .idle, list: nil, wait: Wait(), now: now).map(\.name)
+  same(names.first { $0 == "Vigilar tu navegador" }, "Vigilar tu navegador")
+  same(names.contains("Acceso total al disco"), false, "el nombre viejo no queda")
 }
 
 func testClicks() {
@@ -2088,13 +2129,18 @@ func testSettings() {
     ["Notificaciones", sentence, "good", "Encendidas"], ["Notificaciones", sentence, "missing", "Apagadas"],
     ["Notificaciones", sentence, "unknown", "No se sabe"],
   ])
-  let permissions: [(Any, String, String)] = [
-    (true, "good", "Dado"), (false, "missing", "Falta"), (NSNull(), "unknown", "No se sabe"),
-  ]
-  for (fda, state, word) in permissions {
-    let rows = protections(status("ok", ["fda": fda]), open: OpenList(), check: .idle, list: nil, wait: Wait(), now: now)
-    same(words(permissionRow(rows)!),
-      ["Acceso total al disco", "Para leer los perfiles de tus navegadores.", state, word])
+  // «Ajustes › General» usa la misma fila que «Estado»: apagada no dice que falta ningún permiso.
+  func watch(_ fda: Any, _ on: Bool) -> [String] {
+    let rows = protections(
+      status("ok", ["fda": fda]), open: OpenList(), check: .idle, list: nil, wait: Wait(), now: now, browserWatch: on)
+    return words(permissionRow(rows)!)
+  }
+  for fda in [true, false, NSNull(), "sí"] as [Any] {
+    same(watch(fda, false), ["Vigilar tu navegador", watchOff, "good", "Apagada"], "apagada, \(fda)")
+  }
+  same(watch(true, true), ["Vigilar tu navegador", watchOn, "good", "Activa"])
+  for fda in [false, NSNull(), "sí"] as [Any] {
+    same(watch(fda, true), ["Vigilar tu navegador", watchNeeds, "missing", "Falta el permiso"], "encendida, \(fda)")
   }
 }
 
@@ -2105,21 +2151,31 @@ func testStateWords() {
   for symbol in states.map(\.symbol) {
     same(NSImage(systemSymbolName: symbol, accessibilityDescription: nil) == nil, false, symbol)
   }
-  func rows(_ state: GuardStatus?) -> [ProtectionRow] {
-    protections(state, open: OpenList(), check: .idle, list: nil, wait: Wait(), now: now)
+  func rows(_ state: GuardStatus?, browserWatch: Bool = false) -> [ProtectionRow] {
+    protections(state, open: OpenList(), check: .idle, list: nil, wait: Wait(), now: now, browserWatch: browserWatch)
   }
   let good = rows(status())
-  same(good.map(\.shown.word), ["Activa", "Activo", "Activa", "Apagada", "Bloqueados", "Dado", "No se sabe"],
+  same(good.map(\.shown.word), ["Activa", "Activo", "Activa", "Apagada", "Bloqueados", "Apagada", "No se sabe"],
        "el ✓ es un dibujo aparte")
   same(good[1].shown.spoken,
     "npm-guard, Activo, Revisa los paquetes y los proyectos antes de instalarlos, en una Terminal con zsh.")
-  same(rows(status(ago: 700)).map(\.shown.word), ["Detenida"] + Array(repeating: "No se sabe", count: 6))
+  same(good[5].shown.spoken, "Vigilar tu navegador, Apagada, \(watchOff)")
+  same(rows(status("ok", ["fda": true]), browserWatch: true)[5].shown.spoken,
+    "Vigilar tu navegador, Activa, \(watchOn)", "el ✓ de la palabra se dibuja aparte")
+  same(rows(status("ok", ["fda": false]), browserWatch: true)[5].shown.word, "Falta el permiso")
+  same(rows(status(ago: 700)).map(\.shown.word), [
+    "Detenida", "No se sabe", "No se sabe", "No se sabe", "No se sabe", "Apagada", "No se sabe",
+  ])
   same(rows(nil)[0].shown.spoken, "Vigilancia de la Mac, No se sabe, La vigilancia no está dando datos.")
 
-  // «Ver la lista» siempre, y «Abrir Ajustes…» solo si se sabe que falta.
+  // «Ver la lista» siempre. «Abrir Ajustes…» no está en «Estado»: el paso a paso vive en «Recomendaciones».
   same(good.map(\.button), [nil, nil, nil, nil, .showDomains, nil, .showLists])
-  same(rows(status("ok", ["fda": false])).map(\.button), [nil, nil, nil, nil, .showDomains, .openPrivacy, .showLists])
-  same(rows(status("ok", ["fda": NSNull()])).map(\.button), [nil, nil, nil, nil, .showDomains, nil, .showLists])
+  for fda in [true, false, NSNull()] as [Any] {
+    for on in [false, true] {
+      same(rows(status("ok", ["fda": fda]), browserWatch: on).map(\.button), [nil, nil, nil, nil, .showDomains, nil,
+        .showLists], "\(fda), \(on)")
+    }
+  }
 
   // «Sin revisar»: los tres primeros, y cuántos más hay.
   func more(_ count: Int) -> [String] {
@@ -2463,7 +2519,7 @@ func testSharedNames() {
       let states = browserStates(saved, open, now: now, canRead: true)
       same(states.filter { $0.state == .review(1) }.map(\.name), found, what)
       same(states.filter { $0.state == .good }.map(\.name), mac.filter { !found.contains($0) }, what)
-      same(mark(of: .recommendations, open, states)?.text, "!", what)
+      same(mark(of: .recommendations, open, states, pending: 0)?.text, "!", what)
     }
   }
   for (names, owners) in shared {
@@ -2508,7 +2564,7 @@ func testLyingBrowsers() {
       same(states.first?.name, "Chrome", what)
       inside(states.first?.state.text ?? "", "Revisa")
       same(states.map(\.state.text).contains("Cumple"), false, what)
-      same(mark(of: .recommendations, open, states)?.text, "!", what)
+      same(mark(of: .recommendations, open, states, pending: 0)?.text, "!", what)
       same(browsersNote(saved, states, open, now: now, hasReview: true), nil, what)
     }
   }
@@ -2519,7 +2575,7 @@ func testLyingBrowsers() {
     for (lie, file) in lies {
       let states = browserStates(file.flatMap { parseBrowsers(.data(json($0))) }, open, now: now, canRead: true)
       same(states.contains { $0.state.text.hasPrefix("Revisa") }, true, "\(name), \(lie)")
-      same(mark(of: .recommendations, open, states)?.text, "!", "\(name), \(lie)")
+      same(mark(of: .recommendations, open, states, pending: 0)?.text, "!", "\(name), \(lie)")
     }
   }
 
@@ -2531,7 +2587,7 @@ func testLyingBrowsers() {
         let open = openList(entry(1, ["code": "x", "section": section, "detail": "Otra cosa.", "reviewed": isSeen]))
         let states = browserStates(saved, open, now: now, canRead: true)
         same(states.contains { $0.state == .good && $0.name == "Chrome" && lie != "de otro" }, false, what)
-        if !isSeen { same(mark(of: .recommendations, open, states)?.text, "!", what) }
+        if !isSeen { same(mark(of: .recommendations, open, states, pending: 0)?.text, "!", what) }
         if states.isEmpty {
           same(browsersNote(saved, states, open, now: now, hasReview: true),
             "En «Registro» hay algo de un navegador, y no se sabe de cuál.", what)
@@ -2670,15 +2726,23 @@ func testBrowserNotes() {
 
 /// La marca de «Recomendaciones» en la lista de la ventana.
 func testSectionMarks() {
-  func marks(_ open: OpenList, _ states: [BrowserState.State]) -> [SectionMark?] {
+  func marks(_ open: OpenList, _ states: [BrowserState.State], pending: Int = 0) -> [SectionMark?] {
     let browsers = states.map { BrowserState(name: "Chrome", detail: [], state: $0) }
-    return Section.allCases.map { mark(of: $0, open, browsers) }
+    return Section.allCases.map { mark(of: $0, open, browsers, pending: pending) }
   }
   let pill = SectionMark(text: "!", level: .aviso, spoken: "hay algo por revisar")
   same(marks(openList(), [.good, .review(1)]), [nil, nil, nil, nil, pill, nil])
   same(marks(openList(), [.review(9), .review(3)]), [nil, nil, nil, nil, pill, nil], "sin número")
   same(marks(openList(), [.good, .accepted, .unknown, .uncovered]), [nil, nil, nil, nil, nil, nil])
   same(marks(openList(), []), [nil, nil, nil, nil, nil, nil])
+  // Las recomendaciones pendientes: el número, en amarillo, también con algo de un navegador sin revisar. Sin ninguna
+  // pendiente, queda el «!» de siempre.
+  let one = SectionMark(text: "1", level: .aviso, spoken: "1 recomendación pendiente")
+  let two = SectionMark(text: "2", level: .aviso, spoken: "2 recomendaciones pendientes")
+  same(marks(openList(), [], pending: 1), [nil, nil, nil, nil, one, nil])
+  same(marks(openList(), [.good, .review(1)], pending: 1), [nil, nil, nil, nil, one, nil], "el número manda")
+  same(marks(openList(), [.good], pending: 2), [nil, nil, nil, nil, two, nil])
+  same(marks(openList(), [.review(4), .review(2)], pending: 2), [nil, nil, nil, nil, two, nil])
   // Algo sin revisar que no se sabe de qué navegador es, aunque ninguna fila lo diga.
   let lost = mode(1, "", ["detail": "Otra cosa."]), badge = SectionMark(text: "1", level: .aviso, spoken: "1 sin revisar")
   same(marks(openList(lost), [.unknown]), [nil, badge, nil, nil, pill, nil])
@@ -2690,6 +2754,32 @@ func testSectionMarks() {
   // «Registro», como siempre: cuántos hay, con el color del más grave.
   same(marks(openList(mode(1), loose(2), mode(3, "Chrome", isReviewed)), []),
     [nil, SectionMark(text: "2", level: .alerta, spoken: "2 sin revisar"), nil, nil, nil, nil])
+}
+
+/// El número amarillo de «Recomendaciones»: LuLu y «Vigilar tu navegador». Solo es un número: no decide el ícono.
+func testPendingRecommendations() {
+  func pending(_ firewall: Firewall, isOff: Bool = false, browserWatch: Bool, fda: Bool?) -> Int {
+    pendingRecommendations(firewall: firewall, isOff: isOff, browserWatch: browserWatch, fda: fda)
+  }
+  // LuLu solo: falta un cortafuegos que pregunte, y sin saber si hay uno sigue pendiente.
+  for firewall in [Firewall.unknown, .none] {
+    same(pending(firewall, browserWatch: true, fda: true), 1, "\(firewall)")
+  }
+  // El navegador solo: ya hay LuLu o Little Snitch, y la opción no está encendida con su permiso.
+  for firewall in [Firewall.lulu, .littleSnitch] {
+    same(pending(firewall, browserWatch: false, fda: true), 1, "\(firewall)")
+    same(pending(firewall, browserWatch: true, fda: false), 1, "encendida sin el permiso")
+    same(pending(firewall, browserWatch: true, fda: nil), 1, "sin saber si está el permiso")
+    same(pending(firewall, browserWatch: true, fda: true), 0, "las dos resueltas")
+  }
+  // Las dos.
+  same(pending(.unknown, browserWatch: false, fda: nil), 2)
+  same(pending(.none, browserWatch: false, fda: true), 2)
+  // «No me interesa»: LuLu deja de contar, tenga o no uno; la opción, si está pendiente, sigue contando.
+  for firewall in [Firewall.unknown, .none, .lulu, .littleSnitch] {
+    same(pending(firewall, isOff: true, browserWatch: true, fda: true), 0, "\(firewall)")
+    same(pending(firewall, isOff: true, browserWatch: false, fda: true), 1, "\(firewall)")
+  }
 }
 
 /// Con la revisión y events.py de verdad, y un navegador inventado: los nombres, las claves y los textos son los mismos.
@@ -2825,7 +2915,7 @@ func testRealBrowsers() {
   review(ps: line)
   shows(alert, "controlado")
   same(monitor.browsers[0].detail.last, "«Registro» dice qué es y qué hacer.")
-  same(mark(of: .recommendations, monitor.open, monitor.browsers)?.text, "!")
+  same(mark(of: .recommendations, monitor.open, monitor.browsers, pending: 0)?.text, "!")
   reviewAll()
   review()
   shows(fine, "ya no lo controlan")
@@ -3512,15 +3602,21 @@ func testOrders() {
   same(state?.fullTs != nil, true)
 
   // Lo que dice «Estado» con lo que guarda events.py, también después de marcarlo como revisado.
-  func rows() -> [ProtectionRow] {
+  func rows(browserWatch: Bool = false) -> [ProtectionRow] {
     let (state, open) = (parseStatus(contents("status.json")), parseOpen(contents("open.json")))
-    return protections(state, open: open, check: .idle, list: nil, wait: Wait(), now: Date())
+    return protections(
+      state, open: open, check: .idle, list: nil, wait: Wait(), now: Date(), browserWatch: browserWatch)
   }
-  func label(_ kind: ProtectionRow.Kind) -> String { rows().first { $0.kind == kind }!.label }
-  same(rows().map(\.state), [.good, .good, .good, .good, .good, .unknown, .unknown], "nadie dijo si está el permiso")
+  func label(_ kind: ProtectionRow.Kind, browserWatch: Bool = false) -> String {
+    rows(browserWatch: browserWatch).first { $0.kind == kind }!.label
+  }
+  same(rows().map(\.state), [.good, .good, .good, .good, .good, .good, .unknown],
+    "apagada, nadie dijo si está el permiso")
   let missing = ["aviso", "10", "npm_guard_missing", "s", "La Terminal ya no revisa", "detalle", "míralo"]
   findings(missing.joined(separator: "\0"), options: fullCheck + ["--blocked", "9", "--fda", "0"])
-  same(rows().map(\.label), ["✓ Activa", "Falta", "✓ Activa", "Apagada", "No se sabe", "Falta", "No se sabe"])
+  same(rows().map(\.label), ["✓ Activa", "Falta", "✓ Activa", "Apagada", "No se sabe", "Apagada", "No se sabe"])
+  same([label(.browserWatch), label(.browserWatch, browserWatch: true)], ["Apagada", "Falta el permiso"],
+    "con el permiso que guarda events.py")
   let gone = parseOpen(contents("open.json")).waiting.first { $0.code == "npm_guard_missing" }!
   same(order(.review(key: gone.key, digest: gone.digest, state: gone.event.state)).code, 0)
   same(parseOpen(contents("open.json")).entries[gone.key]?.reviewed, true)
@@ -4235,7 +4331,7 @@ func testReport() {
   monitor.start()
   wait { monitor.report.title == "Todo limpio" }
   func words() -> [String] { monitor.report.rows.map(\.shown.word) }
-  same(words(), ["Activa", "Activo", "Activa", "Apagada", "Bloqueados", "Dado", "No se sabe"])
+  same(words(), ["Activa", "Activo", "Activa", "Apagada", "Bloqueados", "Apagada", "No se sabe"])
   same(monitor.report.rows[4].detail, "Tu Mac no abre los de la lista.")
 
   monitor.loadList()
@@ -4306,7 +4402,7 @@ func testReport() {
   // Un ✓ no dura más que su revisión, aunque nadie escriba nada.
   time.addTimeInterval(700)
   monitor.refresh()
-  same(words(), ["Detenida", "No se sabe", "No se sabe", "Apagada", "No se sabe", "No se sabe", "No se sabe"])
+  same(words(), ["Detenida", "No se sabe", "No se sabe", "Apagada", "No se sabe", "Apagada", "No se sabe"])
 
   remove(place.code + "/mac-code-guard.zsh")
   monitor.loadList()
@@ -5433,7 +5529,8 @@ let groups = [
   "reminder": testReminder, "afterfirewall": testReminderAfterFirewall, "wrongdates": testWrongReminderDates,
   "browserstates": testBrowserStates, "browserthings": testBrowserThings, "browsersdiffer": testBrowserFilesThatDiffer,
   "browserdoubts": testBrowserDoubts, "browsersfile": testBrowsersFile, "browsernotes": testBrowserNotes,
-  "marks": testSectionMarks, "realbrowsers": testRealBrowsers, "browserowners": testBrowserOwners,
+  "marks": testSectionMarks, "pending": testPendingRecommendations, "realbrowsers": testRealBrowsers,
+  "browserowners": testBrowserOwners,
   "sharednames": testSharedNames, "lyingbrowsers": testLyingBrowsers, "browsersreadlate": testBrowsersReadLate,
   "repositories": testRepositories, "updateinstall": testUpdateInstall,
   "listscheck": testListsCheck, "listsinfo": testListsInfo, "listsdates": testListsDates, "listsrow": testListsRow,

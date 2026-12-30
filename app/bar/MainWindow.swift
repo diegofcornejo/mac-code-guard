@@ -10,7 +10,7 @@ struct MainView: View {
   @ObservedObject var choice: WindowChoice
   let notifier: Notifier
   let icon: IconSwitch
-  let reminder: SavedReminder
+  @ObservedObject var reminder: SavedReminder  // el número de «Recomendaciones» depende de su casilla
   let log: LogActions
   let watch: WatchActions
   let projects: ProjectActions
@@ -41,9 +41,12 @@ struct MainView: View {
   }
 
   private var list: some View {
-    List(selection: Binding(get: { choice.section }, set: { if let section = $0 { choice.section = section } })) {
+    // Las recomendaciones que faltan, para el número amarillo de la sección. No cambia el ícono ni el estado.
+    let pending = pendingRecommendations(
+      firewall: monitor.firewall, isOff: reminder.current.isOff, browserWatch: monitor.browserWatch, fda: monitor.fda)
+    return List(selection: Binding(get: { choice.section }, set: { if let section = $0 { choice.section = section } })) {
       ForEach(Section.allCases, id: \.self) { section in
-        let mark = mark(of: section, monitor.open, monitor.browsers)
+        let mark = mark(of: section, monitor.open, monitor.browsers, pending: pending)
         HStack {
           Label(section.name, systemImage: section.symbol)
           Spacer(minLength: 0)

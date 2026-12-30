@@ -704,6 +704,9 @@ func testRecommendations() {
 /// el estado en palabras.
 func testBrowsers() {
   turnOnReader()
+  // Con LuLu instalado no queda ninguna recomendación pendiente: la marca de la lista es solo por lo que falta revisar.
+  try! FileManager.default.createDirectory(
+    atPath: folder + "/root/Applications/LuLu.app", withIntermediateDirectories: true)
   let stage = Stage(), intro = "Así están hoy los navegadores de esta Mac. Se revisan cada 5 minutos."
   let mark = "Recomendaciones, hay algo por revisar", button = "Copiar la dirección de las extensiones de"
   let isOn = "El modo desarrollador está encendido", there = "Se apaga en chrome://extensions, arriba a la derecha."
@@ -856,6 +859,109 @@ func testBrowserWatchCard() {
   pressToggle()
   shows([failed, toggle, needs], not: [off], "sin browser_watch.py")
   check(isWatched() == true, "cambió visualmente")
+}
+
+/// El número amarillo de «Recomendaciones» y la fila «Vigilar tu navegador» de «Estado» y de «Ajustes › General». Ni el
+/// número ni la fila cambian el candado ni el estado de la app.
+func testBrowserWatchRow() {
+  turnOnReader()
+  let reminder = SavedReminder(Reminder(next: nil, isOff: false)) { _ in }
+  let stage = Stage(reminder: reminder), name = "Vigilar tu navegador"
+  let off = "No lee tus navegadores. Se enciende en «Recomendaciones»."
+  let on = "Revisa las extensiones y el modo desarrollador de tus navegadores."
+  let needs = "Necesita el Acceso total al disco, y el paso a paso está en «Recomendaciones»."
+  let lulu = "No me interesa, no me lo recuerdes", permission = "Falta el permiso de Acceso total al disco."
+  /// Lo que dice la lista de secciones.
+  func list() -> String {
+    guard let list = walk(stage.window.contentView!).compactMap({ $0 as? NSTableView }).first else { return "" }
+    return (0..<list.numberOfRows).map { spoken(list.view(atColumn: 0, row: $0, makeIfNecessary: true)) }
+      .joined(separator: "; ")
+  }
+  func shows(_ parts: [String], not others: [String], _ step: String, line: UInt = #line) {
+    func isRight() -> Bool {
+      let said = spoken(stage.window.contentView)
+      return parts.allSatisfy(said.contains) && !others.contains(where: said.contains)
+    }
+    check(wait(until: isRight), "\(step) dice: \(spoken(stage.window.contentView))", line: line)
+  }
+  func mark(_ text: String, _ step: String, line: UInt = #line) {
+    check(wait { list().contains("Recomendaciones, " + text) }, "\(step), la lista dice: \(list())", line: line)
+  }
+  func checkbox(_ label: String) -> NSObject? {
+    elements(stage.window.contentView).first {
+      ask($0, "accessibilityRole") as? String == "AXCheckBox" && ask($0, "accessibilityLabel") as? String == label
+    }
+  }
+  func press(_ label: String, _ step: String, line: UInt = #line) {
+    check(wait { checkbox(label) != nil }, "\(step): falta «\(label)»", line: line)
+    _ = (checkbox(label) as AnyObject?)?.accessibilityPerformPress?()
+  }
+  /// El candado, que no depende de nada de esto.
+  func sameState(_ step: String, line: UInt = #line) {
+    check(stage.monitor.report.state == .ok, "\(step): el candado cambió a \(stage.monitor.report.state)", line: line)
+  }
+
+  // Encendida con su permiso, y con LuLu pendiente: el número es uno, la fila dice que está activa, y nada es urgente.
+  stage.open(.overview)
+  mark("1 recomendación pendiente", "sin LuLu")
+  shows(["Todo limpio", "\(name), Activa, \(on)"], not: [permission, "Acceso total al disco", "Se da en Ajustes del Sistema"],
+    "encendida con el permiso")
+  sameState("encendida con el permiso")
+  check(stage.monitor.report.urgent == nil, "no hay nada urgente")
+
+  // Al quedarse sin el permiso, la fila lo dice y el aviso pide abrir Ajustes. El número pasa a dos: la opción está pendiente.
+  stage.review(fda: false)
+  stage.read()
+  mark("2 recomendaciones pendientes", "encendida sin el permiso")
+  shows([permission, "\(name), Falta el permiso, \(needs)"], not: [off], "sin el permiso")
+  sameState("sin el permiso")
+
+  // «Ajustes › General» muestra la misma fila, con su botón. «Notificaciones» sigue debajo.
+  stage.pick(.settings)
+  shows(["\(name), Falta el permiso, \(needs)", "Abrir Ajustes de \(name)", "Notificaciones,"], not: [], "en Ajustes")
+
+  // Si la persona dice que LuLu no le interesa, el número baja a uno: queda la opción.
+  stage.pick(.recommendations)
+  press(lulu, "en «Recomendaciones»")
+  check(wait { reminder.current.isOff }, "no se marcó la casilla de LuLu")
+  mark("1 recomendación pendiente", "con LuLu descartado")
+
+  // Con el permiso de vuelta y LuLu descartado no queda ninguna; sin nada de navegador por revisar, no hay marca.
+  stage.review(fda: true)
+  stage.read()
+  check(wait { list() == "Estado; Registro; Protecciones; Repositorios; Recomendaciones; Ajustes" },
+    "sin recomendaciones pendientes, la lista dice: \(list())")
+
+  // Con algo de un navegador sin revisar y ninguna recomendación pendiente, queda el «!».
+  let finding: [String: Any] = ["code": "developer_mode", "section": 12, "detail": "Chrome «Perfil 1» permite."]
+  stage.keepOpen(1, reviewed: false, finding)
+  stage.see([("Chrome", true)])
+  stage.read()
+  check(
+    wait { list() == "Estado; Registro, 1 sin revisar; Protecciones; Repositorios; "
+      + "Recomendaciones, hay algo por revisar; Ajustes" }, "con algo por revisar, la lista dice: \(list())")
+  stage.keepOpen(1, reviewed: true, finding)
+  stage.read()
+  check(
+    wait { list() == "Estado; Registro; Protecciones; Repositorios; Recomendaciones; Ajustes" },
+    "revisado, la lista dice: \(list())")
+
+  // Apagada: la fila dice que está apagada, y sin el permiso no hay ningún aviso urgente ni falta nada.
+  stage.pick(.recommendations)
+  press(name, "la opción")
+  stage.review(fda: false)
+  stage.read()
+  stage.pick(.overview)
+  shows(["Todo limpio", "\(name), Apagada, \(off)"],
+    not: [permission, "Acceso total al disco", "Se da en Ajustes del Sistema"], "apagada sin el permiso")
+  sameState("apagada sin el permiso")
+  check(stage.monitor.report.urgent == nil, "apagada, no hay nada urgente")
+  mark("1 recomendación pendiente", "apagada: la opción sigue pendiente")
+
+  // Y en «Ajustes» no hay botón: no falta ningún permiso.
+  stage.pick(.settings)
+  shows(["\(name), Apagada, \(off)"], not: ["Abrir Ajustes de \(name)"], "en Ajustes, apagada")
+  stage.close()
 }
 
 // --- La espera ---
@@ -1147,7 +1253,8 @@ let groups = [
   "choose": testWaitIsChosen, "nochange": testTestAppChangesNothing,
   "projects": testProjectsAreShown,
   "whole": testLogComesBackWhole,
-  "recommend": testRecommendations, "browsers": testBrowsers, "watchcard": testBrowserWatchCard, "tight": testTightWindow,
+  "recommend": testRecommendations, "browsers": testBrowsers, "watchcard": testBrowserWatchCard,
+  "watchrow": testBrowserWatchRow, "tight": testTightWindow,
   "reads": testReadsOnlyInTheLog,
   "stops": testStopLeavesCleanEvent, "listswarning": testListsWarning,
 ]

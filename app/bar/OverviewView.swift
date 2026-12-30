@@ -29,8 +29,6 @@ struct OverviewView: View {
               Button("Ver la lista", action: showDomains).accessibilityLabel("Ver la lista de dominios")
             case .showLists:
               Button("Ver las listas", action: showLists).accessibilityLabel("Ver las listas de dominios")
-            case .openPrivacy:
-              PageButton(title: "Abrir Ajustes…", spoken: "Abrir Ajustes de \(row.name)", page: .privacy)
             case nil: EmptyView()
             }
           }

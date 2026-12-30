@@ -129,3 +129,14 @@ func browserWatchTexts(_ card: BrowserWatchCard) -> BrowserWatchTexts {
     return BrowserWatchTexts(note: browserWatchPermissionText, steps: browserWatchSteps, buttons: true, rows: false)
   }
 }
+
+// --- Lo que falta ---
+
+/// Cuántas recomendaciones quedan por resolver: LuLu, si no hay LuLu ni Little Snitch y la persona no marcó «No me
+/// interesa», y la opción «Vigilar tu navegador», si no está encendida con su permiso. Solo alimenta el número amarillo
+/// de la sección: ni el ícono ni el estado de la app dependen de esto.
+func pendingRecommendations(firewall: Firewall, isOff: Bool, browserWatch: Bool, fda: Bool?) -> Int {
+  // Sin saber si hay un cortafuegos, la recomendación sigue pendiente: no se da por hecho que lo tenga.
+  let lulu = firewall.note == nil && !isOff
+  return (lulu ? 1 : 0) + (browserWatchCard(browserWatch: browserWatch, fda: fda) == .on ? 0 : 1)
+}

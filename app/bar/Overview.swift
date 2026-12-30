@@ -10,7 +10,7 @@ import Foundation
 enum Protection { case good, missing, stopped, unknown, behind }
 
 struct ProtectionRow: Equatable {
-  enum Kind: CaseIterable { case watch, npmGuard, wait, clonePrompt, domains, fullDiskAccess, lists }
+  enum Kind: CaseIterable { case watch, npmGuard, wait, clonePrompt, domains, browserWatch, lists }
 
   var kind: Kind
   var state: Protection
@@ -27,7 +27,7 @@ extension ProtectionRow.Kind {
     case .wait: return wait.days.map { "Espera de \(daysText($0))" } ?? "Espera antes de instalar"
     case .clonePrompt: return "Pregunta antes de clonar (clone-guard)"
     case .domains: return "Dominios bloqueados"
-    case .fullDiskAccess: return "Acceso total al disco"
+    case .browserWatch: return "Vigilar tu navegador"
     case .lists: return "Listas de dominios"
     }
   }
@@ -38,10 +38,9 @@ extension ProtectionRow.Kind {
     case (.stopped, _): return "Detenida"
     case (.unknown, _): return "No se sabe"
     case (.behind, _): return "Hay listas nuevas"  // hoy, solo la fila de las listas
-    case (.good, .watch), (.good, .wait), (.good, .clonePrompt): return "✓ Activa"
+    case (.good, .watch), (.good, .wait), (.good, .clonePrompt), (.good, .browserWatch): return "✓ Activa"
     case (.good, .npmGuard): return "✓ Activo"
     case (.good, .domains): return "✓ Bloqueados"
-    case (.good, .fullDiskAccess): return "✓ Dado"
     case (.good, .lists): return "✓ Al día"
     }
   }
@@ -51,7 +50,7 @@ extension ProtectionRow.Kind {
   var source: (section: Int, missing: Set<String>, unseen: Set<String>)? {
     let failed: Set = ["blocked", "check_failed"]
     switch self {
-    case .watch, .clonePrompt, .fullDiskAccess, .lists: return nil
+    case .watch, .clonePrompt, .browserWatch, .lists: return nil
     case .npmGuard:
       // Lo que no se entiende de pnpm o de bun no dice nada de esta fila.
       return (
@@ -85,10 +84,11 @@ private let otherParts: [(name: String, sections: Set<Int>)] = [
   ("red y certificados", [13]),
 ]
 
-/// Siempre las siete filas. `list` es lo que dijo `mac-code-guard --list --json`, o nil si no se sabe.
+/// Siempre las siete filas. `list` es lo que dijo `mac-code-guard --list --json`, o nil si no se sabe. `browserWatch` es
+/// la opción de «Vigilar tu navegador», que no sale de los hallazgos.
 func protections(
   _ status: GuardStatus?, open: OpenList, check: CheckState, list: WatchList?, wait: Wait, now: Date,
-  sandbox: SandboxState? = nil, lists: ListsCheck? = nil
+  sandbox: SandboxState? = nil, lists: ListsCheck? = nil, browserWatch: Bool = false
 ) -> [ProtectionRow] {
   let hasSignal = status != nil && isRecent(status!.ts, now: now) && !isSilent(status!, check)
   return ProtectionRow.Kind.allCases.map { kind in
@@ -98,6 +98,10 @@ func protections(
     }
     if kind == .lists {
       let (state, label, detail) = listsLook(lists, hasSignal, now: now)
+      return ProtectionRow(kind: kind, state: state, name: kind.name(wait), detail: detail, label: label)
+    }
+    if kind == .browserWatch {
+      let (state, label, detail) = browserWatchLook(browserWatch, status?.fda)
       return ProtectionRow(kind: kind, state: state, name: kind.name(wait), detail: detail, label: label)
     }
     let (state, detail) = look(at: kind, status, open, check, list, wait, now)
@@ -125,6 +129,19 @@ private func clonePromptLook(_ sandbox: SandboxState?, _ hasSignal: Bool) -> (Pr
   var detail = "En tu Terminal" + (agents.isEmpty ? "" : ", " + listNames(agents)) + "."
   if let pending { detail += " En \(pending) falta tu aprobación." }
   return (.good, "✓ Activa", detail)
+}
+
+/// La fila de «Vigilar tu navegador»: apagada no es un problema, y encendida sin el permiso se dice sin urgencia; el paso
+/// a paso está en «Recomendaciones». Es solo información: no es `urgent` ni cambia el candado.
+private func browserWatchLook(_ browserWatch: Bool, _ fda: Bool?) -> (Protection, String, String) {
+  switch browserWatchCard(browserWatch: browserWatch, fda: fda) {
+  case .off: return (.good, "Apagada", "No lee tus navegadores. Se enciende en «Recomendaciones».")
+  case .on: return (.good, "✓ Activa", "Revisa las extensiones y el modo desarrollador de tus navegadores.")
+  case .needsPermission:
+    return (
+      .missing, "Falta el permiso", "Necesita el Acceso total al disco, y el paso a paso está en «Recomendaciones»."
+    )
+  }
 }
 
 /// Lo que dura una búsqueda de listas nuevas antes de que su ✓ deje de valer: son cada 6 horas, y como en
@@ -182,7 +199,7 @@ private func look(
     }
   }
   switch kind {
-  case .clonePrompt, .lists: return (.good, "")  // estas dos filas se miran aparte, no con los hallazgos
+  case .clonePrompt, .lists, .browserWatch: return (.good, "")  // estas filas se miran aparte, no con los hallazgos
   case .watch:
     if let unseen = describe(unchecked, isDone: isDone) { return (.unknown, unseen) }
     return (.good, "Conexiones, programas abiertos y archivos de inicio, cada 10 segundos. Lo demás, cada 5 minutos.")
@@ -198,12 +215,6 @@ private func look(
         + "yarn\u{a0}1, solo desde una Terminal con npm-guard."
     )
   case .domains: return (.good, countDomains(list))
-  case .fullDiskAccess:
-    switch status.fda {
-    case true?: return (.good, "Permite leer los perfiles de tus navegadores.")
-    case false?: return (.missing, "Sin este permiso no se pueden leer los perfiles de tus navegadores.")
-    case nil: return (.unknown, "No se pudo comprobar.")
-    }
   }
 }
 
@@ -268,7 +279,7 @@ private let alertSteps = """
 
 func overview(
   _ summary: Summary, status: GuardStatus?, open: OpenList, advice: Advice?, check: CheckState, list: WatchList?,
-  wait: Wait, now: Date, sandbox: SandboxState? = nil, lists: ListsCheck? = nil
+  wait: Wait, now: Date, sandbox: SandboxState? = nil, lists: ListsCheck? = nil, browserWatch: Bool = false
 ) -> Overview {
   // Sin una respuesta, «Todo limpio» o «No es una emergencia» contradirían las filas. Una alerta de verdad sigue primero.
   let isReal = summary.state == .alert && !isOnlyATest(open)
@@ -279,13 +290,15 @@ func overview(
     state: isQuiet ? .stale : summary.state,
     title: isQuiet && summary.state != .stale ? "La vigilancia no responde" : summary.message,
     note: (isCalm ? "No es una emergencia. " : "") + "Última revisión completa: \(summary.lastCheck)",
-    urgent: findUrgent(summary, status, open, advice, isQuiet: isQuiet), waiting: open.waiting,
+    urgent: findUrgent(summary, status, open, advice, isQuiet: isQuiet, browserWatch: browserWatch),
+    waiting: open.waiting,
     rows: protections(
-      status, open: open, check: check, list: list, wait: wait, now: now, sandbox: sandbox, lists: lists))
+      status, open: open, check: check, list: list, wait: wait, now: now, sandbox: sandbox, lists: lists,
+      browserWatch: browserWatch))
 }
 
 private func findUrgent(
-  _ summary: Summary, _ status: GuardStatus?, _ open: OpenList, _ advice: Advice?, isQuiet: Bool
+  _ summary: Summary, _ status: GuardStatus?, _ open: OpenList, _ advice: Advice?, isQuiet: Bool, browserWatch: Bool
 ) -> Urgent? {
   func explain(_ advice: Advice, _ kind: Urgent.Kind) -> Urgent {
     let action = advice.action.prefix(1).uppercased() + advice.action.dropFirst()
@@ -294,7 +307,8 @@ private func findUrgent(
   let isAlert = summary.state == .alert, isTest = isAlert && isOnlyATest(open)
   if isAlert && !isTest { return Urgent(kind: .alert, title: "Haz esto ahora:", text: alertSteps) }
   if let advice, advice.kind == .stopped { return explain(advice, .stopped) }
-  if status?.fda == false {
+  // El permiso es de «Vigilar tu navegador»: apagada no hay nada que reclamar, y el paso a paso vive en «Recomendaciones».
+  if status?.fda == false && browserWatch {
     return Urgent(
       kind: .permission, title: "Falta el permiso de Acceso total al disco.",
       text: "Se da en Ajustes del Sistema, en Privacidad y seguridad.")

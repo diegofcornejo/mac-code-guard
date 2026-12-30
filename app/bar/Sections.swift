@@ -38,14 +38,20 @@ struct SectionMark: Equatable {
   var spoken: String
 }
 
-/// En «Registro», cuántos hay sin revisar, con el color del más grave. En «Recomendaciones», solo si algo de un navegador
-/// está sin revisar: ni una duda ni LuLu la encienden.
-func mark(of section: Section, _ open: OpenList, _ browsers: [BrowserState]) -> SectionMark? {
+/// En «Registro», cuántos hay sin revisar, con el color del más grave. En «Recomendaciones», cuántas recomendaciones
+/// quedan por resolver; sin ninguna y con algo de un navegador sin revisar, el «!» de siempre. Ninguno de los dos cambia
+/// el ícono ni el estado de la app.
+func mark(of section: Section, _ open: OpenList, _ browsers: [BrowserState], pending: Int) -> SectionMark? {
   switch section {
   case .log:
     let count = open.waiting.count
     return open.waiting.first.map { SectionMark(text: "\(count)", level: $0.event.level, spoken: "\(count) sin revisar") }
   case .recommendations:
+    if pending > 0 {
+      return SectionMark(
+        text: "\(pending)", level: .aviso,
+        spoken: pending == 1 ? "1 recomendación pendiente" : "\(pending) recomendaciones pendientes")
+    }
     return hasBrowserWaiting(browsers, open) ? SectionMark(text: "!", level: .aviso, spoken: "hay algo por revisar") : nil
   case .overview, .watch, .repositories, .settings: return nil
   }
@@ -159,18 +165,18 @@ extension Protection {
 }
 
 extension ProtectionRow {
-  enum Button { case showDomains, showLists, openPrivacy }
+  enum Button { case showDomains, showLists }
 
   /// Sin el ✓ de la palabra, que se dibuja aparte.
   var shown: StateRow {
     StateRow(name: name, detail: detail, state: state, word: label.replacingOccurrences(of: "✓ ", with: ""))
   }
 
+  /// «Vigilar tu navegador» no tiene botón aquí: el paso a paso para dar el permiso está en «Recomendaciones».
   var button: Button? {
-    switch (kind, state) {
-    case (.domains, _): return .showDomains
-    case (.lists, _): return .showLists
-    case (.fullDiskAccess, .missing): return .openPrivacy
+    switch kind {
+    case .domains: return .showDomains
+    case .lists: return .showLists
     default: return nil
     }
   }
@@ -288,11 +294,9 @@ func whatChanged(_ build: Build, _ update: Update) -> Destination? {
   update.newer(than: build.version).map { destination(ofEvent: updateId($0)) }
 }
 
-/// La misma respuesta que en «Estado».
+/// La misma respuesta que en «Estado»: la fila de «Vigilar tu navegador», con su detalle. Apagada no falta nada.
 func permissionRow(_ rows: [ProtectionRow]) -> StateRow? {
-  guard var row = rows.first(where: { $0.kind == .fullDiskAccess })?.shown else { return nil }
-  row.detail = "Para leer los perfiles de tus navegadores."
-  return row
+  rows.first(where: { $0.kind == .browserWatch })?.shown
 }
 
 /// nil: todavía no se le ha preguntado a macOS.
