@@ -368,7 +368,7 @@ struct RepositoriesView: View {
         RowText(
           name: "¿Ya usas otro?",
           detail: "Por ahora también sirve Colima. Podman, muy pronto.")
-        Button("Buscar otra vez", action: find)
+        Button("Revisar otra vez", action: find)
       }
     }
   }

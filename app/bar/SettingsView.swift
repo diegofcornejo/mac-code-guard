@@ -204,7 +204,6 @@ struct SettingsView: View {
     if monitor.sandbox.engine != nil {
       agentsSection
       ownersSection
-      SwiftUI.Section { Button("Buscar otra vez") { monitor.loadSandbox() } }
     }
   }
 
@@ -277,7 +276,7 @@ struct SettingsView: View {
         RowText(
           name: "¿Ya usas otro?",
           detail: "Por ahora también sirve Colima. Podman, muy pronto.")
-        Button("Buscar otra vez") { monitor.loadSandbox() }
+        Button("Revisar otra vez") { monitor.loadSandbox() }
       }
     }
   }
@@ -304,6 +303,7 @@ struct SettingsView: View {
       if let problem = monitor.sandboxEngineProblem {
         RowText(name: "No se pudo cambiar el motor", detail: problem)
       }
+      Button("Revisar otra vez") { monitor.loadSandbox() }
     }
     SwiftUI.Section("Imagen del sandbox") {
       if monitor.sandbox.imageReady {
