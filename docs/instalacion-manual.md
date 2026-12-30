@@ -118,10 +118,11 @@ zsh install/start.zsh
 ```
 
 No pide el permiso de Acceso total al disco: la vigilancia arranca sin él y revisa todo menos tus navegadores. Tiene que
-decir «… cargó.» tres veces y después «Bien: la vigilancia contesta y tiene el permiso de Acceso total al disco.», o una
-línea «Nota:» que dice que no tiene ese permiso, o que no se pudo saber. Esa «Nota:» no es un fallo: si quieres que revise
-tus navegadores, lee [Vigilar tu navegador](#vigilar-tu-navegador). Si sale una línea «Mal:», haz lo que dice y corre este
-paso otra vez.
+decir «… cargó.» tres veces y después una de estas líneas: «Bien: la vigilancia contesta y tiene el permiso de Acceso total
+al disco.», una «Nota:» que dice que ese permiso no hace falta para el resto y que «Vigilar tu navegador» está apagado, o una
+«Nota:» que dice que no tiene el permiso, o que no se pudo saber. Esa «Nota:» no es un fallo: si quieres que revise tus
+navegadores, lee [Vigilar tu navegador](#vigilar-tu-navegador). Si sale una línea «Mal:», haz lo que dice y corre este paso
+otra vez.
 
 La primera vez que corre, este paso deja guardado si se vigila tu navegador: encendido si la vigilancia ya tiene el permiso,
 apagado si no lo tiene. Si después lo enciendes o lo apagas en «Recomendaciones», queda así.

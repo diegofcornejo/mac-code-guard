@@ -270,6 +270,7 @@ la persona enciende en «Recomendaciones», en la ventana que abre el ícono.
 | Código | Qué sale | Qué haces |
 |---|---|---|
 | 0 | Tres líneas «… cargó.» y «Bien: la vigilancia contesta y tiene el permiso de Acceso total al disco.» | Sigue con el paso 6. |
+| 0 | Tres líneas «… cargó.» y una línea «Nota:» que empieza «la vigilancia contesta. El permiso de Acceso total al disco no hace falta para el resto de mac-code-guard: solo para vigilar tu navegador, que está apagado» | Es lo normal en una instalación nueva: la opción queda apagada. Esa «Nota:» no es un fallo. Muéstrasela a la persona, y si quiere vigilar su navegador lee abajo. Sigue con el paso 6. |
 | 0 | Tres líneas «… cargó.» y una línea «Nota:» que empieza «la vigilancia contesta, pero no tiene el permiso de Acceso total al disco» o «la vigilancia contesta, pero no pudo saber si tiene el permiso» | Es normal, y no es un fallo: sin ese permiso la vigilancia revisa todo lo demás. Muéstrale la línea a la persona, y si quiere vigilar su navegador lee abajo. Sigue con el paso 6. |
 | 1 | Líneas `Mal:`, u otro texto | Haz lo que dice y repite este paso. Si dice «no está instalado, o le falta una parte», vuelve al paso 2. Si sale lo mismo dos veces, detente. |
 

@@ -6,7 +6,7 @@
 
 Instalar y usar mac-code-guard ya no pide el permiso de Acceso total al disco: la instalación y la comprobación terminan sin él, y la vigilancia revisa toda la Mac menos los navegadores. El permiso solo hace falta para vigilar tu navegador, que ahora es una opción: en la ventana, en «Recomendaciones», tarjeta «Cuida tu navegador», enciende «Vigilar tu navegador». Apagada no se lee ningún navegador; encendida sin el permiso, ahí mismo sale el paso a paso para darlo, con un botón que abre Ajustes y otro para volver a comprobar. Con el permiso dado, la primera vez guarda la línea base de los navegadores y lo que ya había no sale como nuevo. Apagarla no borra lo que se encontró de tus navegadores.
 En «Estado», la fila «Acceso total al disco» se reemplaza por «Vigilar tu navegador», que dice si está activa, apagada o si falta el permiso, sin cambiar el ícono. Al lado de «Recomendaciones», un número amarillo cuenta lo que queda por resolver: LuLu y «Vigilar tu navegador».
-Corrige la imagen del sandbox: su etiqueta ya no cambia con las listas de dominios, y «Ajustes › Sandbox» muestra el motor que se usa y cómo avanza la preparación de la imagen. También corrige el reinicio del ícono después de una actualización: ahora vuelve a cargarse con la versión nueva.
+Corrige la imagen del sandbox: su etiqueta ya no cambia con las listas de dominios, y «Ajustes › Sandbox» muestra el motor que se usa y dice cuándo la imagen del sandbox se está generando. También corrige el reinicio del ícono después de una actualización: ahora vuelve a cargarse con la versión nueva.
 
 ### Detalles técnicos
 
