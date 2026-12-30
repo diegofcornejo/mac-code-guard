@@ -55,6 +55,17 @@ MAX_RAW = 64 * 1024  # ocultar credenciales puede gastar 130 veces el tamaño de
 TEST_SECTION = 0  # la alerta de prueba: siempre avisa y no cuenta como revisión
 SECTIONS = set(range(1, 14))
 BROWSER_SECTIONS = {5, 6, 7, 12}  # las que no se revisan cuando no se vigila el navegador
+# La parte de navegador de la sección 2 son las opciones con que se abren los navegadores. Así la nombra checks.zsh.
+BROWSER_FLAGS = "los navegadores abiertos"
+
+
+def from_browsers(section: int, code: str, subject: str = "") -> bool:
+    """Si es de los navegadores: las secciones 5, 6, 7 y 12, o la parte de navegador de la 2."""
+    return section in BROWSER_SECTIONS or section == 2 and (
+        code.endswith("_profile_debug") or subject == BROWSER_FLAGS
+    )
+
+
 # Un archivo que no se entiende se puede aceptar, para que uno viejo no impida terminar la instalación.
 # Pero dañarlo no demuestra que lo que tenía ya no esté: mientras siga ahí, no se cierran las alertas de su sección.
 DAMAGED = "damaged_browser_file"
@@ -731,17 +742,19 @@ def unsaved_change(log: str, entry: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 
 
 def close_missing(
-    entries: Entries, found: Dict[str, Finding], checked: Set[int], now: datetime, read_log: Callable[[], str]
+    entries: Entries, found: Dict[str, Finding], checked: Set[int], now: datetime, read_log: Callable[[], str],
+    keep: Set[str],
 ) -> List[Dict[str, Any]]:
     """Cierra lo que ya no aparece en las secciones que sí se pudieron revisar.
 
     Una alerta que nadie revisó sigue en la lista, con el estado `resolved`. La de prueba no.
     Lo que se volvió a encontrar no estaba en la línea base: pierde la marca de `baseline_saved`.
+    `keep` son las claves que no se cierran aunque no aparezcan: las de los navegadores cuando no se vigilan.
     """
     damaged = {finding.section for finding in found.values() if finding.code == DAMAGED}
     gone = [
         key for key, entry in entries.items()
-        if key not in found and entry["section"] in checked
+        if key not in found and key not in keep and entry["section"] in checked
         and entry["level"] != "cambio" and entry["state"] != "resolved"
         and not (entry["level"] == "alerta" and entry["section"] in damaged)
     ]
@@ -791,9 +804,16 @@ def reconcile_options(args: List[str]) -> Tuple[Set[int], Set[int], bool, Dict[s
 
 def reconcile(folder: Folder, *args: str) -> None:
     sections, blocked, full, fda, browsers_watched = reconcile_options(list(args))
+    if not browsers_watched:  # sin vigilar el navegador, sus secciones no se revisan ni se esperan
+        sections -= BROWSER_SECTIONS
+        blocked -= BROWSER_SECTIONS
     # Se lee antes de tomar el turno: las revisiones pueden tardar.
     data = sys.stdin.buffer.read(MAX_INPUT + 1)
     findings, understood = parse_findings(data[:MAX_INPUT])
+    if not browsers_watched:
+        findings = [
+            finding for finding in findings if not from_browsers(finding.section, finding.code, finding.subject)
+        ]
     real = bool(sections - {TEST_SECTION})  # la prueba no demuestra que la vigilancia esté viva
     full = full and real
     failed = any(finding.code == FAILED for finding in findings)
@@ -818,11 +838,19 @@ def reconcile(folder: Folder, *args: str) -> None:
         entries = load_open(folder, status)
         if OPEN in folder.unread and LOST_KEY not in entries:
             found[LOST_KEY] = PENDING_LOST
+        if not browsers_watched:
+            # El aviso de permiso de un navegador deja de contar al apagar la vigilancia. Lo encontrado sigue abierto.
+            for key in [key for key, entry in entries.items()
+                        if entry["code"] == "blocked" and from_browsers(entry["section"], entry["code"])]:
+                del entries[key]
         reviewed = load_reviewed(folder)
         found = leave_known_out(found, entries, reviewed, folder.read_log)
         opened = [open_finding(entries, key, finding, reviewed, now) for key, finding in found.items()]
         events = [event for event in opened if event]
-        events += close_missing(entries, found, checked, now, folder.read_log)
+        kept = set() if browsers_watched else {
+            key for key, entry in entries.items() if from_browsers(entry["section"], entry["code"])
+        }
+        events += close_missing(entries, found, checked, now, folder.read_log, kept)
         # Cada archivo por separado: que falle uno no debe esconder la alerta en los demás.
         folder.save(REVIEWED, reviewed)
         # El registro va antes que open.json: si el proceso muere en medio, el evento se repite, no se pierde.

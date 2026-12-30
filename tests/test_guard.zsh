@@ -213,6 +213,31 @@ test_check_does_not_need_full_disk_access_when_browser_watch_is_off() {
   says 'está cargada desde una carpeta'
 }
 
+# Con la vigilancia apagada, --check sale 1 por un hallazgo real de la sección 1, y sin el consejo de permiso.
+test_check_with_browser_watch_off_still_alerts_for_the_network() {
+  prepare
+  connection node 300 104.21.85.56:443
+  guard --check
+  exits 1
+  says ALERTA '1. Red' 'node está conectado a un servidor de un malware conocido'
+  [[ $OUT != *'Acceso total al disco'* ]]
+}
+
+# La revisión a mano no muestra el permiso faltante por los navegadores apagados, y sí con su vigilancia encendida.
+test_check_ignores_browser_blocks_while_browser_watch_is_off() {
+  prepare
+  override 'full_checks() { blocked 6 "un archivo del navegador"; }'
+  guard --check
+  exits 0
+  says 'Todo limpio'
+  [[ $OUT != *'Acceso total al disco'* ]]
+  mkdir -p "$DATA"
+  print on > "$DATA/browser-watch"
+  guard --check
+  exits 5
+  says 'NO SE PUDO REVISAR' 'Acceso total al disco'
+}
+
 test_check_writes_nothing() {
   prepare
   local before

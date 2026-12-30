@@ -247,7 +247,7 @@ check_by_hand() {
   local text result=0
   browser_watch_on
   full_checks --no-save
-  text=$(print_findings | "$PYTHON" -I -B "$LIB/report.py" "${(j:,:)BLOCKED}" 2>/dev/null) || result=$?
+  text=$(print_findings | "$PYTHON" -I -B "$LIB/report.py" "${(j:,:)BLOCKED}" --browser-watch "$BROWSER_WATCH" 2>/dev/null) || result=$?
   if [[ -z $text ]]; then  # Python también sale con 1 cuando se cae
     print -ru2 -- 'La revisión quedó incompleta: no se pudo mostrar el resultado. Vuelve a instalar mac-code-guard.'
     return 5
