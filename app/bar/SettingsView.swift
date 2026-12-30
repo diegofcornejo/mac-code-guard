@@ -313,15 +313,15 @@ struct SettingsView: View {
           ProgressView().controlSize(.small)
           RowText(
             name: "Generando la imagen del sandbox…",
-            detail: "Es la primera vez: se arma desde la receta del guard y puede tardar unos minutos. Solo sucede "
-              + "esta vez.")
+            detail: "Se arma con la receta del guard y las listas de dominios que valen en esta Mac. Puede tardar unos "
+              + "minutos.")
         }
       } else {
         HStack(spacing: 12) {
           RowText(
             name: "Falta preparar la imagen",
-            detail: "Se arma una vez desde la receta del guard, y se queda en el motor. Puede tardar unos minutos; "
-              + "solo sucede esta vez.")
+            detail: "Se arma con la receta del guard y las listas de dominios que valen en esta Mac, y se queda en el "
+              + "motor. Puede tardar unos minutos. Si cambias las listas, se vuelve a armar antes del siguiente análisis.")
           Button("Preparar") { monitor.prepareSandbox() }
         }
       }

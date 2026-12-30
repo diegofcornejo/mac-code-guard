@@ -239,10 +239,11 @@ final class Monitor: ObservableObject {
       last.status, open: last.open, version: last.build.version, wait: last.wait, now: now))
     set(\.check, check.next(lastCheck: last.status?.fullTs, now: now))
     set(\.advice, findAdvice(last.status, check: check, unreadable: last.unreadable, now: now))
-    set(\.listsCheck, last.listsCheck)
+    let listsNow = reconcileLists(last.listsCheck, lists)
+    set(\.listsCheck, listsNow)
     set(\.report, overview(
       summary, status: last.status, open: last.open, advice: advice, check: check, list: list, wait: last.wait,
-      now: now, sandbox: sandbox, lists: listsCheck))
+      now: now, sandbox: sandbox, lists: listsNow))
     set(\.browsers, last.browsers)
     set(\.browsersNote, last.browsersNote)
     set(\.repos, last.repos)
@@ -433,6 +434,7 @@ final class Monitor: ObservableObject {
       } else {
         listsProblem = problem(.listsInfo, outcome) ?? "No se pudieron leer las listas."
       }
+      show()
       then()
     }
   }

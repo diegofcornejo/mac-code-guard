@@ -826,6 +826,14 @@ struct ListsCheck: Equatable {
   var checked: Date?
   var available: [String] = []  // las que cambiarían, en el orden de las cinco listas
   var error: String?
+  var shas: [String: String] = [:]  // la huella que ofrece cada una, para saber si ya es la que vale
+}
+
+/// Una huella sha256 como la escriben lists_store.py y check-update.zsh. nil si no lo es.
+func parseSha(_ value: Any?) -> String? {
+  guard let found = value as? String, found.utf8.count == 64,
+    found.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { return nil }
+  return found
 }
 
 /// Lo que dice lists-check.json. Sin el archivo, o dañado, no se sabe si hay listas nuevas: ni un ✓ ni una lista vacía.
@@ -835,10 +843,16 @@ func parseListsCheck(_ contents: Contents) -> ListsCheck {
     (raw[name] as? String).map { oneLine(visible(String($0.unicodeScalars.prefix(maxText))), 200) }
   }
   let pending = raw["available"] as? [String: Any] ?? [:]
+  let available = listNames.filter { pending[$0] is [String: Any] }
+  var shas: [String: String] = [:]
+  for name in available {
+    if let entry = pending[name] as? [String: Any], let sha = parseSha(entry["sha256"]) { shas[name] = sha }
+  }
   return ListsCheck(
     checked: text("checked").flatMap(parseTime),
-    available: listNames.filter { pending[$0] is [String: Any] },
-    error: text("error").flatMap { $0.isEmpty ? nil : $0 })
+    available: available,
+    error: text("error").flatMap { $0.isEmpty ? nil : $0 },
+    shas: shas)
 }
 
 /// Una fecha como «2026-12-29», sin hora ni zona: ese día a las 0:00 en el reloj de la Mac. nil si no es una fecha.

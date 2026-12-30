@@ -8,21 +8,33 @@ struct ListsView: View {
   @ObservedObject var actions: ListsActions
 
   @ViewBuilder var body: some View {
-    if let info = monitor.lists {
-      header(info)
-      unreadable(info)
-      table(info)
-      domainSearch(info)
-      allowed(info)
-    } else if let problem = monitor.listsProblem {
+    switch listsPage(info: monitor.lists, problem: monitor.listsProblem) {
+    case .loading:
+      SwiftUI.Section { ProgressView().controlSize(.small).frame(maxWidth: .infinity) }
+    case .failed(let problem):
       SwiftUI.Section {
         HStack(spacing: 12) {
           RowText(name: "No se pudieron leer las listas", detail: problem)
           Button("Intentar otra vez") { monitor.loadLists() }
         }
       }
-    } else {
-      SwiftUI.Section { ProgressView().controlSize(.small).frame(maxWidth: .infinity) }
+    case .ready(let info, let warning):
+      if let warning { warningSection(warning) }
+      header(info)
+      unreadable(info)
+      table(info)
+      domainSearch(info)
+      allowed(info)
+    }
+  }
+
+  /// Lo que se muestra arriba de las listas que ya estaban cuando la última lectura falló, para que no parezcan de ahora.
+  private func warningSection(_ problem: String) -> some View {
+    SwiftUI.Section {
+      HStack(spacing: 12) {
+        RowText(name: "No se pudieron leer las listas otra vez", detail: problem)
+        Button("Intentar otra vez") { monitor.loadLists() }
+      }
     }
   }
 

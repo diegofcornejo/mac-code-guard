@@ -4590,6 +4590,13 @@ func testListsCheck() {
     "No se pudo leer el manifiesto de listas del repositorio.?[2J")
   same(parseListsCheck(.data(json(["available": ["known.txt": ["sha256": "x"], "suffixes.txt": ["sha256": "y"]]]))).available,
        ["known.txt", "suffixes.txt"])
+  let sha = String(repeating: "a", count: 64)
+  let pending = parseListsCheck(.data(json([
+    "checked": iso(),
+    "available": ["known.txt": ["sha256": sha], "rdap.txt": ["sha256": "no-es-una-huella"]],
+  ])))
+  same(pending.available, ["known.txt", "rdap.txt"])
+  same(pending.shas, ["known.txt": sha], "solo la huella que sirve")
 }
 
 /// Lo que imprime `lists_info.py info`: las cinco listas, lo que se sabe de las nuevas y los scripts permitidos.
@@ -4598,7 +4605,8 @@ func testListsInfo() {
     [
       "name": "known.txt", "label": "Dominios de malware", "description": "Los de quien publicó malware en npm.",
       "count": 162, "date": "2026-12-29", "version": NSNull(), "updated": "2026-12-29T10:15:00-03:00",
-      "source": "Reportes de OSV",
+      "source": "Reportes de OSV", "sha256": String(repeating: "c", count: 64),
+      "appliedSha256": String(repeating: "d", count: 64),
     ],
     [
       "name": "suffixes.txt", "label": "Terminaciones públicas", "description": "Bajo las que cualquiera registra.",
@@ -4627,6 +4635,10 @@ func testListsInfo() {
   same(known?.date, parseDay("2026-12-29"))
   same(known?.version, nil)
   same(known?.updated, parseTime("2026-12-29T10:15:00-03:00"))
+  same(known?.sha256, String(repeating: "c", count: 64))
+  same(known?.appliedSha256, String(repeating: "d", count: 64))
+  same(suffixes?.sha256, nil, "sin huella no se inventa")
+  same(suffixes?.appliedSha256, nil)
   same(suffixes?.count, nil, "una lista sin entradas que valgan no es una lista de cero entradas")
   same(suffixes?.version, "2026-12-23_14-22-00_UTC")
   same(suffixes?.updated, nil)
@@ -4643,6 +4655,8 @@ func testListsInfo() {
   same(damaged?.allowedError, "No se pudo leer la lista de scripts permitidos.")
   same(parseListsInfo(json(["lists": entries, "allowedError": ""]))?.allowedError, nil)
   same(parseListsInfo(json(["lists": entries, "updated": "ayer"]))?.updated, nil)
+  let badSha = parseListsInfo(json(["lists": [["name": "known.txt", "sha256": "no-es-una-huella"]]]))
+  same(badSha?.lists.first?.sha256, nil, "una huella que no es sha256 se deja de lado")
 
   // El buscador: dónde está, cómo, y qué servidor le toca.
   let search = parseListsSearch(json([
@@ -4749,6 +4763,32 @@ func testListsRow() {
   // La fila no sale de los hallazgos: no hay código que la deje en duda.
   same(ProtectionRow.Kind.lists.source?.section, nil)
   same(ProtectionRow.Kind.lists.unseen(in: openList(warning(1, "hosts_unblocked", section: 9))), [])
+
+  // Después de aplicar la lista, lists-check.json puede seguir nombrándola, con la misma huella que la que vale: no está
+  // pendiente, igual que en lists_info.py.
+  let current = String(repeating: "a", count: 64), other = String(repeating: "b", count: 64)
+  func info(_ name: String, sha: String?, applied: String? = nil) -> ListsInfo {
+    ListsInfo(
+      updated: nil, checked: nil, available: [],
+      lists: [ListInfo(
+        name: name, label: name, detail: "", count: 1, date: nil, version: nil, updated: nil, source: "",
+        sha256: sha, appliedSha256: applied)],
+      allowed: [], allowedError: nil)
+  }
+  let check = ListsCheck(checked: now.addingTimeInterval(-7200), available: ["known.txt"], error: nil,
+                         shas: ["known.txt": current])
+  same(reconcileLists(check, info("known.txt", sha: current)).available, [],
+       "una lista con la huella que vale ya no está pendiente")
+  same(reconcileLists(check, info("known.txt", sha: other)).available, ["known.txt"], "si la que vale es otra")
+  same(reconcileLists(check, info("known.txt", sha: other, applied: current)).available, [],
+       "también cuenta la que dice etc/lists.json que se aplicó")
+  same(reconcileLists(check, nil).available, ["known.txt"], "sin las listas leídas vale lists-check.json")
+  same(reconcileLists(check, info("known.txt", sha: nil)).available, ["known.txt"], "sin huella no se descarta")
+  same(reconcileLists(
+    ListsCheck(checked: check.checked, available: ["known.txt"], error: nil), info("known.txt", sha: current)).available,
+    ["known.txt"], "sin la huella de la pendiente no se descarta")
+  same(row(reconcileLists(check, info("known.txt", sha: current))), row(good),
+       "la fila de Estado queda ✓ Al día como las listas")
 }
 
 /// Los pedidos nuevos, por la ruta del Python instalado y con argumentos. Y la contraseña, con apply-lists.zsh.
@@ -4906,6 +4946,22 @@ func testListsMonitor() {
   same(monitor.listsProblem, nil)
   same(monitor.lists?.allowed, ["vite"])
   same(monitor.lists?.lists.map(\.name), listNames)
+  same(monitor.lists?.lists.allSatisfy { ($0.sha256 ?? "").count == 64 } ?? false, true)
+  // Se aplicó una lista y lists-check.json todavía la nombra, con la misma huella que la que vale: Estado queda al día.
+  let current = monitor.lists?.lists.first { $0.name == "known.txt" }?.sha256 ?? ""
+  same(current.count, 64)
+  write("lists-check.json", [
+    "checked": iso(time), "commit": "", "error": NSNull(), "available": ["known.txt": ["sha256": current]],
+  ])
+  monitor.refresh()
+  same(wait { monitor.report.rows.last?.label == "✓ Al día" }, true)
+  same(monitor.listsCheck.available, [], "la fila de Estado hace la misma cuenta que las listas")
+  write("lists-check.json", [
+    "checked": iso(time), "commit": "", "error": NSNull(),
+    "available": ["known.txt": ["sha256": String(repeating: "0", count: 64)]],
+  ])
+  monitor.refresh()
+  same(wait { monitor.report.rows.last?.label == "Hay listas nuevas" }, true)
   var searched: ListsSearch?
   monitor.searchLists("vite") { searched = $0 }
   same(wait { searched != nil }, true)
@@ -4951,6 +5007,11 @@ func testListsView() {
       list("rdap.txt", "Servidores RDAP", count: nil, date: nil, source: ""),
     ],
     allowed: ["sharp@1.2.3", "vite"], allowedError: nil)
+  same(listsPage(info: nil, problem: nil), .loading, "mientras carga")
+  same(listsPage(info: nil, problem: "sin listas"), .failed("sin listas"), "sin nada que mostrar")
+  same(listsPage(info: info, problem: nil), .ready(info, warning: nil))
+  same(listsPage(info: info, problem: "no se pudo leer"), .ready(info, warning: "no se pudo leer"),
+       "con listas ya leídas, el problema va arriba")
   let rows = listsRows(info, isUpdating: false, now: local(29, 12))
   same(rows.map(\.name), ["known.txt", "suffixes.txt", "rdap.txt"])
   same(rows.map(\.count), ["162 entradas", "1 entrada", "No se sabe"])

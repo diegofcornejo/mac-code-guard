@@ -114,6 +114,7 @@ test_recommendations_are_seen() { in_window recommend; }
 test_browsers_are_seen() { in_window browsers; }
 test_wait_is_chosen_in_settings() { in_window choose nochange; }
 test_trusted_projects_are_shown() { in_window projects; }
+test_lists_warning_is_seen_in_the_window() { in_window listswarning; }
 
 # all_are_run FUNCIÓN PROGRAMA: cada grupo del programa está en una línea «test_… { FUNCIÓN … }».
 all_are_run() {

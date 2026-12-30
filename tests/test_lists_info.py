@@ -2,6 +2,7 @@
 
 Todo pasa en carpetas temporales, con una raíz de mac-code-guard inventada y el .npmrc de una persona.
 """
+import hashlib
 import json
 import subprocess
 import sys
@@ -24,7 +25,8 @@ UPDATED = "2026-12-29T10:15:00-03:00"
 CHECKED = "2026-12-29T11:00:00-03:00"
 COM_RDAP = "https://rdap.verisign.com/com/v1/"
 FIELDS = ["allowed", "allowedError", "available", "checked", "lists", "updated"]
-LIST_FIELDS = ["count", "date", "description", "label", "name", "source", "updated", "version"]
+LIST_FIELDS = ["appliedSha256", "count", "date", "description", "label", "name", "sha256", "source", "updated",
+               "version"]
 
 
 def raw_of(name):
@@ -127,7 +129,12 @@ class InfoTest(ListsCase):
         self.assertEqual(known["date"], UPDATED[:10])
         self.assertEqual(known["count"], lists_store.validate("known.txt", known_raw)["count"])
         self.assertEqual(known["source"], "Reportes de OSV")
+        self.assertEqual(known["sha256"], lists_store.validate("known.txt", known_raw)["sha256"],
+                         "la huella de la lista que vale en esta Mac")
+        self.assertEqual(known["appliedSha256"], known["sha256"], "lo que dice etc/lists.json que se aplicó")
         suffixes = got["lists"][2]
+        self.assertEqual(suffixes["sha256"], lists_store.validate("suffixes.txt", raw_of("suffixes.txt"))["sha256"])
+        self.assertIsNone(suffixes["appliedSha256"])
         self.assertEqual(suffixes["source"], "Public Suffix List")
         self.assertRegex(suffixes["version"], r"^\d{4}-\d\d-\d\d_")
 
@@ -201,9 +208,12 @@ class InfoTest(ListsCase):
         known, _, _, _, rdap = got["lists"]
         self.assertIsNone(known["count"])
         self.assertIsNone(known["version"])
+        self.assertEqual(known["sha256"], hashlib.sha256(b"esto no es una lista\n").hexdigest(),
+                         "la huella es de lo que hay, aunque no valide")
         self.assertIsNone(rdap["count"])
         self.assertIsNone(rdap["date"])
         self.assertIsNone(rdap["version"])
+        self.assertIsNone(rdap["sha256"])
 
 
 class SearchTest(ListsCase):

@@ -1043,6 +1043,29 @@ func testProjectsAreShown() {
   withExtendedLifetime(watching) {}
 }
 
+// --- Las listas ---
+
+/// «Listas»: si releer las listas falla después de haberlas mostrado, el aviso va arriba de lo que ya se sabía.
+func testListsWarning() {
+  turnOnReader()
+  let place = Place(testRoot: folder)
+  let monitor = Monitor(place: place)
+  let actions = ListsActions(monitor)
+  let window = NSWindow(
+    contentRect: NSRect(x: 0, y: 0, width: 700, height: 900), styleMask: [], backing: .buffered, defer: true)
+  window.contentView = NSHostingView(
+    rootView: Form { ListsView(monitor: monitor, actions: actions) }.formStyle(.grouped))
+  func said() -> String { spoken(window.contentView) }
+  monitor.loadLists()
+  check(wait { monitor.lists != nil && said().contains("Dominios de malware") }, "sin listas: \(said())")
+  check(!said().contains("No se pudieron leer las listas"), "avisó sin fallar: \(said())")
+  try! FileManager.default.removeItem(atPath: place.code + "/lib/lists_info.py")
+  monitor.loadLists()
+  check(wait { monitor.listsProblem != nil }, "no dijo que no pudo leer")
+  check(wait { said().contains("No se pudieron leer las listas otra vez") }, "sin aviso arriba: \(said())")
+  check(said().contains("Dominios de malware"), "se perdió lo que ya sabía: \(said())")
+}
+
 let groups = [
   "few": { arrive(40) }, "some": { arrive(300) }, "many": { arrive(1200) }, "person": testNobodyIsTakenBack,
   "scroll": testScrollingLetsGo, "drawn": testEveryDrawnRowIsUpdated, "years": testDatesAreWhole,
@@ -1051,7 +1074,7 @@ let groups = [
   "projects": testProjectsAreShown,
   "whole": testLogComesBackWhole,
   "recommend": testRecommendations, "browsers": testBrowsers, "tight": testTightWindow, "reads": testReadsOnlyInTheLog,
-  "stops": testStopLeavesCleanEvent,
+  "stops": testStopLeavesCleanEvent, "listswarning": testListsWarning,
 ]
 
 guard CommandLine.arguments.count > 1, let group = groups[CommandLine.arguments[1]] else {

@@ -205,6 +205,38 @@ class PrepareTest(unittest.TestCase):
         self.assertEqual((result["stage"], result["changed"]), ("", {}))
         self.assertTrue(result["message"])
         self.assertNotIn("Traceback", result["message"])
+        self.assertIn("No se pudieron consultar las listas nuevas: no hay conexión", result["message"])
+        self.assertNotIn("OSError", result["message"])
+
+    def test_a_timeout_is_explained_without_the_name_of_the_exception(self):
+        class Slow:
+            def __call__(self, *args, **kwargs):
+                raise TimeoutError()
+
+        with mock.patch.object(list_update, "download", Slow()):
+            result = list_update.prepare(["known.txt"], data_dir=str(self.root / "repos/data"),
+                                         overlay=str(self.root / "etc/lists"), parent=str(self.parent))
+        self.assertFalse(result["ok"])
+        self.assertEqual((result["stage"], result["changed"]), ("", {}))
+        self.assertIn("No se pudieron consultar las listas nuevas: la conexión tardó demasiado", result["message"])
+        self.assertNotIn("TimeoutError", result["message"])
+
+    def test_a_list_that_cannot_be_downloaded_is_explained_without_the_name_of_the_exception(self):
+        class Failing(FakeDownload):
+            def __call__(self, url, body, timeout, limit, accept="*/*", same_server=False):
+                if url == raw_url("known.txt"):
+                    raise OSError("sin red")
+                return super().__call__(url, body, timeout, limit, accept=accept, same_server=same_server)
+
+        fake = Failing(answers(self.manifest))
+        with mock.patch.object(list_update, "download", fake):
+            result = list_update.prepare(["known.txt"], data_dir=str(self.root / "repos/data"),
+                                         overlay=str(self.root / "etc/lists"), parent=str(self.parent))
+        self.assertFalse(result["ok"])
+        self.assertEqual((result["stage"], result["changed"]), ("", {}))
+        self.assertIn("No se pudo bajar una lista: no hay conexión", result["message"])
+        self.assertNotIn("OSError", result["message"])
+        self.assertEqual(list(self.parent.iterdir()), [])
 
     def test_a_damaged_installed_list_is_replaced(self):
         overlay = self.root / "etc/lists"

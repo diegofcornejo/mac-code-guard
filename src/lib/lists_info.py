@@ -1,8 +1,10 @@
 """Lo que la ventana muestra de las listas de dominios, el buscador y los scripts de instalación permitidos.
 
 `info` reúne en un JSON lo que se sabe de las cinco listas: su nombre, qué tienen, cuántas entradas, la fecha de su
-contenido, la versión de su fuente, cuándo se aplicaron en esta Mac y de dónde salen. Dice también cuándo se buscaron
-listas nuevas, cuáles hay pendientes y qué paquetes pueden ejecutar scripts de instalación en el .npmrc de la persona.
+contenido, la versión de su fuente, la huella de lo que vale en esta Mac y la última aplicada, cuándo se aplicaron y de
+dónde salen. Dice
+también cuándo se buscaron listas nuevas, cuáles hay pendientes y qué paquetes pueden ejecutar scripts de instalación en
+el .npmrc de la persona.
 Sale de `etc/lists.json`, de `etc/lists/` y `repos/data/` de la raíz instalada, de DATA/lists-check.json y de allow_list,
 la misma implementación que `mcg npm-guard permitir`. Nada de acá ejecuta ni hace `source` de una lista, ni toca lo
 instalado: solo se lee. Lo que no se entiende se deja de lado, y nunca rompe la ventana.
@@ -236,6 +238,8 @@ def info(root: Optional[str] = None, data: Optional[str] = None, npmrc: Optional
             "version": version,
             "updated": was.get("date") if parse_time(was.get("date")) else None,
             "source": SOURCES[name],
+            "sha256": sha,
+            "appliedSha256": was.get("sha256"),
         })
     allowed, allowed_error = _allowed(npmrc)
     return {

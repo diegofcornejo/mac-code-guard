@@ -94,6 +94,8 @@ struct ListInfo: Equatable {
   var version: String?  // la de su fuente, si sale de una pública
   var updated: Date?  // cuándo se aplicó en esta Mac
   var source: String  // de dónde sale
+  var sha256: String? = nil  // la huella de lo que vale en esta Mac
+  var appliedSha256: String? = nil  // la que dice etc/lists.json que se aplicó
 }
 
 /// Lo que dice `lists_info.py info`: las listas, lo que se sabe de las nuevas y los scripts de instalación permitidos.
@@ -124,12 +126,43 @@ func parseListsInfo(_ data: Data) -> ListsInfo? {
       name: name, label: text(entry["label"]) ?? name, detail: text(entry["description"]) ?? "",
       count: count.flatMap { $0 >= 1 ? $0 : nil },
       date: (entry["date"] as? String).flatMap(parseDay), version: text(entry["version"]),
-      updated: time(entry["updated"]), source: text(entry["source"]) ?? ""))
+      updated: time(entry["updated"]), source: text(entry["source"]) ?? "", sha256: parseSha(entry["sha256"]),
+      appliedSha256: parseSha(entry["appliedSha256"])))
   }
   return ListsInfo(
     updated: time(raw["updated"]), checked: time(raw["checked"]), available: names(raw["available"]), lists: lists,
     allowed: ((raw["allowed"] as? [Any]) ?? []).compactMap { ($0 as? String).map { oneLine(visible($0), 214) } },
     allowedError: text(raw["allowedError"]).map { oneLine($0, 300) }.flatMap { $0.isEmpty ? nil : $0 })
+}
+
+/// Las listas nuevas que siguen siéndolo en esta Mac: descarta las que ya tienen la misma huella que la lista que vale,
+/// como hace lists_info.py con etc/lists.json. Sin las listas leídas, deja lo que dijo lists-check.json.
+func reconcileLists(_ check: ListsCheck, _ info: ListsInfo?) -> ListsCheck {
+  guard let info else { return check }
+  var current: [String: String] = [:], applied: [String: String] = [:]
+  for list in info.lists {
+    if let sha = list.sha256 { current[list.name] = sha }
+    if let sha = list.appliedSha256 { applied[list.name] = sha }
+  }
+  var found = check
+  found.available = check.available.filter { name in
+    guard let pending = check.shas[name] else { return true }
+    return pending != current[name] && pending != applied[name]
+  }
+  return found
+}
+
+/// Lo que muestra la página «Listas»: mientras carga, lo que no se pudo leer, o las listas. Con listas ya leídas, un
+/// problema nuevo no se come lo que se mostraba: va arriba como aviso.
+enum ListsPage: Equatable {
+  case loading
+  case failed(String)
+  case ready(ListsInfo, warning: String?)
+}
+
+func listsPage(info: ListsInfo?, problem: String?) -> ListsPage {
+  guard let info else { return problem.map(ListsPage.failed) ?? .loading }
+  return .ready(info, warning: problem)
 }
 
 /// Un resultado del buscador de dominios.

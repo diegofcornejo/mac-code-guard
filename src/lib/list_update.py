@@ -72,6 +72,19 @@ def _reason(error: OSError) -> str:
     return error.strerror or type(error).__name__
 
 
+def _network_reason(error: Exception) -> str:
+    """Por qué no contestó la red, en palabras para la persona y sin nombres de excepciones."""
+    if isinstance(error, TimeoutError):
+        return "la conexión tardó demasiado"
+    if isinstance(error, NotFound):
+        return "GitHub no tiene lo que se pidió"
+    if isinstance(error, TooBig):
+        return "la respuesta es más grande de lo que se acepta"
+    if isinstance(error, OSError):
+        return "no hay conexión"
+    return "la conexión no contestó como se esperaba"
+
+
 def _defaults() -> Tuple[str, str]:
     """Los archivos de fábrica y las listas actualizadas, a partir de donde está este programa."""
     root = os.path.dirname(HERE)  # en lo instalado, la carpeta de MacCodeGuard
@@ -168,7 +181,7 @@ def prepare(names: Optional[Sequence[str]] = None, *, data_dir: Optional[str] = 
     except ValueError as error:
         return _failed(str(error))
     except Exception as error:  # noqa: BLE001  (red, tiempo o un servidor que no contesta como debe)
-        return _failed(f"No se pudieron consultar las listas nuevas ({type(error).__name__}). "
+        return _failed(f"No se pudieron consultar las listas nuevas: {_network_reason(error)}. "
                        "Revisa la conexión e inténtalo otra vez.")
 
     changed: Dict[str, Dict[str, int]] = {}
@@ -199,7 +212,7 @@ def prepare(names: Optional[Sequence[str]] = None, *, data_dir: Optional[str] = 
     except ValueError as error:
         return _failed(str(error))
     except Exception as error:  # noqa: BLE001
-        return _failed(f"No se pudo bajar una lista ({type(error).__name__}). "
+        return _failed(f"No se pudo bajar una lista: {_network_reason(error)}. "
                        "Revisa la conexión e inténtalo otra vez.")
 
     stage = ""

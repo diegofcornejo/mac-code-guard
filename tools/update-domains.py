@@ -1,5 +1,6 @@
-"""Escribe otra vez las listas de src/repos/data con las que se miran los dominios de un repositorio, y dice qué cambió. Es
-para quien publica una versión de mac-code-guard: no se instala, y nada lo corre solo.
+"""Escribe otra vez las listas de src/repos/data con las que se miran los dominios de un repositorio, y dice qué cambió.
+Lo corre a diario el Action «Listas de dominios» (.github/workflows/lists.yml); no se instala. También se puede correr a
+mano, como dice abajo.
 
     /usr/bin/python3 -I -B tools/update-domains.py
     /usr/bin/python3 -I -B tools/update-domains.py --osv
