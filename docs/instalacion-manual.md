@@ -64,7 +64,8 @@ zsh src/mac-code-guard.zsh --check
   Es normal que la revisión quede incompleta, y no hace falta darle ningún permiso a la Terminal.
 - **Sale otra cosa:** a tu copia le falta una parte. Clónala otra vez en una carpeta nueva y vuelve al paso 1.
 
-Esta primera revisión no lo ve todo: sin el permiso del paso 5, macOS no deja leer los navegadores.
+Esta primera revisión no lee los navegadores, y no hace falta para instalar: eso se enciende aparte en el paso 5, y solo si
+quieres.
 
 ### 2. Compila
 
@@ -110,18 +111,35 @@ La línea de yarn dice lo mismo con cualquier versión de yarn, porque no se le 
 yarn 4.10 o más nuevo, y con yarn 1 solo desde una Terminal con npm-guard.
 [Aquí dice qué pasa con las demás.](como-funciona.md#yarn)
 
-### 5. Enciende la vigilancia y dale el permiso
+### 5. Enciende la vigilancia
 
 ```zsh
 zsh install/start.zsh
 ```
 
-La primera vez dice «Falta el permiso de Acceso total al disco (Full Disk Access).» y abre dos ventanas, Ajustes y Finder. En
-otras Mac, ese permiso se llama Acceso completo al disco:
+No pide el permiso de Acceso total al disco: la vigilancia arranca sin él y revisa todo menos tus navegadores. Tiene que
+decir «… cargó.» tres veces y después «Bien: la vigilancia contesta y tiene el permiso de Acceso total al disco.», o una
+línea «Nota:» que dice que no tiene ese permiso, o que no se pudo saber. Esa «Nota:» no es un fallo: si quieres que revise
+tus navegadores, lee [Vigilar tu navegador](#vigilar-tu-navegador). Si sale una línea «Mal:», haz lo que dice y corre este
+paso otra vez.
 
-1. Busca **MacCodeGuard** en la lista de Ajustes. Si no está, arrástrala desde la ventana de Finder. Si ya estaba, quítala
-   con «−» y agrégala otra vez.
-2. Actívala. Si sale una ventana que habla de carpetas (Choose Folders for “MacCodeGuard.app”), toca los botones de esta
+La primera vez que corre, este paso deja guardado si se vigila tu navegador: encendido si la vigilancia ya tiene el permiso,
+apagado si no lo tiene. Si después lo enciendes o lo apagas en «Recomendaciones», queda así.
+
+Acepta también las notificaciones cuando mac-code-guard las pida: sin ellas solo ves las alertas. macOS avisa además de
+que hay programas nuevos en segundo plano. Déjalos encendidos.
+
+#### Vigilar tu navegador
+
+Es opcional: el resto de mac-code-guard funciona sin esto. En la ventana que abre el ícono, en «Recomendaciones», tarjeta
+«Cuida tu navegador», enciende «Vigilar tu navegador». Si falta el permiso, ahí mismo sale el paso a paso, con el botón
+«Abrir Ajustes…», y el botón «Revisar otra vez» para cuando termines. El permiso se da en Ajustes del Sistema:
+
+1. Busca **MacCodeGuard** en la lista de Acceso total al disco (Full Disk Access), que en otras Mac se llama Acceso completo
+   al disco. Si no está, agrégalo con el botón «+»: la app está en
+   `/Library/Application Support/MacCodeGuard/MacCodeGuard.app`, y en el cuadro que se abre se llega ahí con ⌘⇧G. Si ya
+   estaba, quítalo con «−» y agrégalo otra vez.
+2. Actívalo. Si sale una ventana que habla de carpetas (Choose Folders for “MacCodeGuard.app”), toca los botones de esta
    tabla, en este orden. Las versiones anteriores de macOS no la muestran: solo piden la contraseña.
 
    | Qué se hace | En español | En inglés |
@@ -135,12 +153,11 @@ otras Mac, ese permiso se llama Acceso completo al disco:
    Esa ventana es igual para todas las apps que piden este permiso: cuenta lo que el permiso deja hacer, no lo que hace
    mac-code-guard. La vigilancia no mira tus fotos, tus mensajes ni tu correo. No elijas **Choose Folders**: no está
    probado, y una carpeta que falte no se revisaría.
+3. Vuelve a «Recomendaciones» y pulsa «Revisar otra vez». Ahí sale una fila por cada navegador que tienes. La primera vez
+   que los revisa con el permiso, la vigilancia guarda la parte de navegadores de la línea base, para que lo que ya había no
+   salga como nuevo.
 
-3. Corre `zsh install/start.zsh` otra vez. Tiene que decir «Bien: la vigilancia tiene el permiso de Acceso total al disco.»
-   Si a la tercera vez sigue faltando, no sigas.
-
-Acepta también las notificaciones cuando mac-code-guard las pida: sin ellas solo ves las alertas. macOS avisa además de
-que hay programas nuevos en segundo plano. Déjalos encendidos.
+Para apagarlo, desmarca la misma casilla: no pide la contraseña y deja de leer tus navegadores.
 
 ### 6. Haz la revisión inicial
 
@@ -175,7 +192,9 @@ Puede tardar dos minutos. Dice una de estas cosas:
   - Si ya sabes qué fue y está resuelto, el título empieza con «Ya no se ve» en el registro. Márcala como revisada y corre el
     comando otra vez.
 - **«No se pudo comprobar: …»** Haz clic en el ícono, elige «Abrir mac-code-guard…» y mira en «Registro» qué faltó y por qué:
-  - Si es el permiso, o la vigilancia no terminó una revisión, repite el paso 5 y corre el comando otra vez.
+  - Si es el permiso de Acceso total al disco, y encendiste «Vigilar tu navegador», el paso a paso para darlo está en
+    «Recomendaciones», como en el paso 5. Si no lo encendiste, o es que la vigilancia no terminó una revisión, repite el
+    paso 5 y corre el comando otra vez.
   - Si es que la Mac no está en ninguna red, conéctala y corre el comando otra vez.
   - Si es que el acceso remoto no contestó a tiempo, mira qué está encendido en Ajustes → General → Compartir. Si ahí no hay
     nada encendido, cierra el programa que usa el puerto 22, 5900 o 3283. Después, corre el comando otra vez.
@@ -242,7 +261,8 @@ contaste en el repositorio, y que [CHANGELOG.md](../CHANGELOG.md) diga que la ve
 
 3. Haz los pasos [1](#1-comprueba-que-tu-mac-está-lista) a [7](#7-comprueba) de «Instalar». En el 1 no hace falta la revisión
    antes de la contraseña, porque la vigilancia ya está mirando. No te saltes el 5: hasta que corre, sigue funcionando la
-   versión anterior. Solo tienes que dar el permiso otra vez si cambió la app de la vigilancia.
+   versión anterior. El permiso de Acceso total al disco solo lo tienes que dar otra vez si tienes encendido «Vigilar tu
+   navegador» y cambió la app de la vigilancia.
 
    Si el 6 dice «Hay una alerta», mira en el registro cuál es. Si es una que tú ya marcaste como revisada, y sabes a qué se
    debe, atiende primero lo demás que esté sin revisar y sigue con el 7: vale la línea base que ya tenías. Si no la marcaste
@@ -271,7 +291,8 @@ contaste en el repositorio, y que [CHANGELOG.md](../CHANGELOG.md) diga que la ve
    agentes de arranque y la carpeta instalada, con tu lista de dominios y archivos. Si dice «no lo dejó mac-code-guard.», no
    corras todavía el comando que trae: mira primero qué es. Si no lo sabes, trátalo como una alerta.
 
-3. En Ajustes → Privacidad y seguridad → Acceso total al disco, elige MacCodeGuard y toca «−».
+3. Si le diste el permiso de Acceso total al disco, quítalo en Ajustes → Privacidad y seguridad → Acceso total al disco:
+   elige MacCodeGuard y toca «−».
 
 4. Cierra las Terminales abiertas. Si quieres, borra el clon y la carpeta
    `~/Library/Application Support/MacCodeGuard/respaldos`. Ahí están las copias de tus archivos, y las de `~/.npmrc` y

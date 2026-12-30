@@ -31,7 +31,7 @@ entrada por paquetes.
 
 | Parte | Qué hace | Permisos |
 |---|---|---|
-| App de la vigilancia, `MacCodeGuard.app` | Abre el script de la vigilancia y nada más | Acceso total al disco |
+| App de la vigilancia, `MacCodeGuard.app` | Abre el script de la vigilancia y nada más | Acceso total al disco, solo para vigilar tu navegador |
 | Script de la vigilancia, `mac-code-guard.zsh` | Revisa y anota. No muestra nada | Los hereda de esa app |
 | App del ícono, `MacCodeGuardBar.app` | Lee lo anotado y avisa | Ninguno especial |
 | Búsqueda de versiones, `check-update.zsh` | Pregunta en GitHub con el acceso de la persona | Ninguno especial |
@@ -53,7 +53,9 @@ campaña. Se compararon tres caminos:
 | Qué le cuesta a la persona | La contraseña al instalar y actualizar, y un paso en Ajustes | Nada | Un paso en Ajustes |
 | Riesgo | Bajo, con las reglas de abajo | No ve las extensiones maliciosas | Cualquier programa podría cambiar el código y quedarse con el permiso |
 
-**Se eligió A.** B no ve justo lo que hay que ver. C deja la Mac peor que antes.
+**Se eligió A.** B no ve justo lo que hay que ver. C deja la Mac peor que antes. Desde la 1.6.0 el paso en Ajustes es
+opcional: instalar y usar mac-code-guard no necesita el permiso, que solo hace falta para «Vigilar tu navegador». La persona
+lo enciende en «Recomendaciones», que muestra el paso a paso; así, quien no vigila su navegador no da un permiso que no usa.
 
 ### Las reglas del Acceso total al disco
 

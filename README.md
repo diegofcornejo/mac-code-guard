@@ -20,6 +20,7 @@ conocido, llamado «Contagious Interview».
 - Bloquea los dominios de malware conocidos en `/etc/hosts`.
 - Actualiza las listas de dominios desde «Protecciones › Listas», sin esperar una versión nueva, y pide la contraseña de macOS solo al aplicar. También busca un dominio en las cinco listas y te avisa en «Estado» si hay listas nuevas.
 - Por defecto ningún paquete puede correr scripts de instalación por su nombre: eliges cada uno en «Protecciones › Listas» o con `mcg npm-guard permitir`.
+- Revisa las extensiones, los perfiles y los puentes de tus navegadores si enciendes «Vigilar tu navegador» en «Recomendaciones». Instalar no pide el permiso de Acceso total al disco: solo se necesita para eso.
 - Analiza la dirección de un repositorio antes de clonarlo, en una máquina desechable, y te dice si conviene.
 - Antes de un `git clone` de un dueño desconocido, te pregunta si lo analizas en la máquina desechable, lo clonas una vez, confías en ese dueño o cancelas.
 - Cuando hay una versión nueva, «Estado» y «Ajustes › Versión» muestran un botón «Instalar…» que actualiza la app y pide tu contraseña de macOS.
@@ -54,7 +55,8 @@ Todos los comandos están en [Cómo funciona](docs/como-funciona.md#los-comandos
 
 ## Instalar
 
-Necesitas macOS 14 o más nueva. No hace falta una cuenta de GitHub. Sigue la
+Necesitas macOS 14 o más nueva. No hace falta una cuenta de GitHub ni dar el permiso de Acceso total al disco. Si quieres
+que revise tus navegadores, enciende «Vigilar tu navegador» en «Recomendaciones», que muestra el paso a paso. Sigue la
 [instalación manual](docs/instalacion-manual.md) o, si usas un agente de programación, la
 [instalación con agente](docs/instalacion-con-agente.md).
 
@@ -149,6 +151,7 @@ developers: someone poses as a recruiter and asks you to clone a repository or i
 - Blocks known malware domains in `/etc/hosts`.
 - Updates the domain lists from "Protections › Lists", without waiting for a new version, and asks for your macOS password only when applying them. It also searches a domain in the five lists and tells you in "Status" whether there are new lists.
 - By default no package can run install scripts by name: you choose each one in "Protections › Lists" or with `mcg npm-guard permitir`.
+- Checks your browser extensions, profiles, and bridges if you turn on "Watch your browser" in "Recommendations". Installing doesn't ask for Full Disk Access: it's only needed for that.
 - Analyzes a repository address before cloning it, in a disposable machine, and tells you whether to clone it.
 - Before a `git clone` from an unknown owner, asks whether to analyze it in the disposable machine, clone it once, trust that owner, or cancel.
 - When a new version is available, "Status" and "Settings › Version" show an "Install…" button that updates the app and asks for your macOS password.
@@ -183,7 +186,8 @@ All commands are in [How it works](docs/como-funciona.md#los-comandos).
 
 ### Install
 
-You need macOS 14 or newer. No GitHub account is required. Follow the
+You need macOS 14 or newer. No GitHub account is required, and you don't have to give it Full Disk Access. If you want it
+to check your browsers, turn on "Watch your browser" in "Recommendations", which shows the step by step. Follow the
 [manual installation](docs/instalacion-manual.md), or the
 [installation with an agent](docs/instalacion-con-agente.md) if you use a programming agent.
 

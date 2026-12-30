@@ -1,5 +1,23 @@
 # Registro de cambios
 
+## 1.6.0 — 2026-12-30
+
+### Qué cambia para ti
+
+Instalar y usar mac-code-guard ya no pide el permiso de Acceso total al disco: la instalación y la comprobación terminan sin él, y la vigilancia revisa toda la Mac menos los navegadores. El permiso solo hace falta para vigilar tu navegador, que ahora es una opción: en la ventana, en «Recomendaciones», tarjeta «Cuida tu navegador», enciende «Vigilar tu navegador». Apagada no se lee ningún navegador; encendida sin el permiso, ahí mismo sale el paso a paso para darlo, con un botón que abre Ajustes y otro para volver a comprobar. Con el permiso dado, la primera vez guarda la línea base de los navegadores y lo que ya había no sale como nuevo. Apagarla no borra lo que se encontró de tus navegadores.
+En «Estado», la fila «Acceso total al disco» se reemplaza por «Vigilar tu navegador», que dice si está activa, apagada o si falta el permiso, sin cambiar el ícono. Al lado de «Recomendaciones», un número amarillo cuenta lo que queda por resolver: LuLu y «Vigilar tu navegador».
+Corrige la imagen del sandbox: su etiqueta ya no cambia con las listas de dominios, y «Ajustes › Sandbox» muestra el motor que se usa y cómo avanza la preparación de la imagen. También corrige el reinicio del ícono después de una actualización: ahora vuelve a cargarse con la versión nueva.
+
+### Detalles técnicos
+
+- `src/lib/browser_watch.py` lee y escribe la opción `browser-watch` (`on`/`off`) en la carpeta de datos, con `state`, `enable` y `disable`; `install-root.zsh` lo agrega a los archivos obligatorios. `checks.zsh` lee la opción en cada vuelta: apagada, o sin el permiso, no corre las secciones 5, 6, 7 y 12 ni la parte de navegadores de la 2, y la línea base no guarda nada de navegadores.
+- `mac-code-guard.zsh` guarda la parte de navegadores de la línea base una sola vez, la primera vez que la opción está encendida y con el permiso, sin tocar el resto. `install/start.zsh` ya no sale con 3 por falta del permiso: `choose_browser_watch` guarda `on` si la vigilancia ya lo tenía y `off` si no, solo la primera vez. `verify.zsh` y `start.zsh` lo dicen como `Nota:`, con los textos de `install/shared.zsh`.
+- `events.py` y `report.py` aceptan `--browser-watch on|off`: apagada, las secciones de navegador no cuentan como no revisadas ni bloqueadas y el aviso `blocked` de permiso deja de contar; lo que se encontró de verdad sigue abierto. `--check` no sale 5 por los navegadores apagados.
+- `Commands.swift` y `Monitor.swift` leen y cambian la opción; `RecommendationsView.swift` muestra la casilla, el paso a paso y los botones; `Recommendations.swift` tiene los textos y el contador de pendientes; `Sections.swift` lo muestra en la sección; `Overview.swift` reemplaza la fila de Acceso total al disco por «Vigilar tu navegador», que no es urgente ni cambia el estado; `SettingsView.swift` usa la misma fila.
+- `apple_container.py`, `colima.py` y `sandbox_info.py` usan la etiqueta fija `mac-code-guard-sandbox:1.1.0`, sin la huella de las listas; `prepare` dice el motor y cómo avanza, y `analyze.py` dice qué motor usa.
+- `src/restart-bar.zsh` vuelve a cargar el ícono con `bootout` y `bootstrap`; `MainWindow.swift` lo usa en lugar de `launchctl kickstart -k`.
+- Documentos, página y pruebas actualizados.
+
 ## 1.5.1 — 2026-12-30
 
 ### Qué cambia para ti
