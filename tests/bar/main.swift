@@ -5278,6 +5278,20 @@ func testBrowserWatch() {
   same(browserWatchCard(browserWatch: true, fda: false), .needsPermission)
   same(browserWatchCard(browserWatch: true, fda: nil), .needsPermission)
 
+  // Lo que la tarjeta dice de la opción según cómo esté. Apagada no muestra las filas de los navegadores, ni siquiera
+  // viejas: no se lee ninguno. El paso a paso y los botones van solo si falta el permiso.
+  let off = browserWatchTexts(.off), on = browserWatchTexts(.on), needs = browserWatchTexts(.needsPermission)
+  same(off.note != nil, true)
+  inside(off.note ?? "", "no se lee ningún navegador")
+  same([off.rows, off.buttons], [false, false])
+  same(off.steps, [])
+  same(on.note, nil)
+  same([on.rows, on.buttons], [true, false])
+  same(on.steps, [])
+  inside(needs.note ?? "", "Acceso total al disco")
+  same([needs.rows, needs.buttons], [false, true])
+  same(needs.steps, browserWatchSteps)
+
   // El paso a paso para dar el permiso, como lo nombra Ajustes del Sistema.
   same(browserWatchSteps.count, 3)
   inside(browserWatchSteps[0], "Ajustes del Sistema", "Privacidad y seguridad", "Acceso total al disco")
@@ -5337,6 +5351,7 @@ func testBrowserWatch() {
   same(browserWatchCard(browserWatch: monitor.browserWatch, fda: monitor.fda), .on)
 
   let before = [monitor.report.state, monitor.summary.state], message = monitor.summary.message
+  let note = monitor.browsersNote, rows = monitor.browsers
   var changed: String? = "sin respuesta"
   monitor.setBrowserWatch(false) { changed = $0 }
   same(wait { changed != "sin respuesta" && !monitor.browserWatch }, true, "se actualiza al cambiar")
@@ -5345,6 +5360,10 @@ func testBrowserWatch() {
   same([monitor.report.state, monitor.summary.state], before, "no toca el estado ni el ícono")
   same(monitor.summary.message, message)
   same(monitor.fda, true, "el mismo permiso de status.json")
+  // Apagarla no borra lo que la vigilancia sabe de los navegadores: la tarjeta deja de mostrarlo, y nada más.
+  same(note != nil, true, "sin browsers.json, la nota dice por qué")
+  same(monitor.browsersNote, note, "la nota sigue en la vigilancia")
+  same(monitor.browsers, rows, "los navegadores siguen en la vigilancia")
 
   // Encendida sin el permiso: la tarjeta pide el paso a paso, y el estado sigue igual.
   status(fda: false)

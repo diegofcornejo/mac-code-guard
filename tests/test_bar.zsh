@@ -113,6 +113,7 @@ test_log_rows_say_all() { in_window drawn years ended behind; }
 test_what_to_do_is_always_in_view() { in_window tight; }
 test_recommendations_are_seen() { in_window recommend; }
 test_browsers_are_seen() { in_window browsers; }
+test_browser_watch_is_in_the_card() { in_window watchcard; }
 test_wait_is_chosen_in_settings() { in_window choose nochange; }
 test_trusted_projects_are_shown() { in_window projects; }
 test_lists_warning_is_seen_in_the_window() { in_window listswarning; }

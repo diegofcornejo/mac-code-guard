@@ -100,3 +100,32 @@ let browserAdvice = [
   "Nunca cargues una extensión desde una carpeta porque te lo pide un repositorio, una prueba técnica o una entrevista.",
   "Mira de vez en cuando la lista de extensiones y quita las que no usas.",
 ]
+
+/// Lo que dice la tarjeta «Cuida tu navegador» con la opción apagada.
+let browserWatchOffText = "Revisa las extensiones y el modo desarrollador de tus navegadores. "
+  + "Con la opción apagada no se lee ningún navegador."
+
+/// Lo que dice con la opción encendida si falta el Acceso total al disco, antes del paso a paso.
+let browserWatchPermissionText = "Para leer los navegadores necesita el Acceso total al disco, y la app no puede darlo "
+  + "sola: se da en Ajustes del Sistema."
+
+/// Lo que la tarjeta muestra sobre la opción, aparte de los consejos. Nunca cambia el ícono ni el estado de la app.
+struct BrowserWatchTexts: Equatable {
+  /// La línea corta de la opción. nil: con el permiso solo van las filas de los navegadores.
+  var note: String?
+  /// El paso a paso para dar el permiso. Vacío si no hace falta.
+  var steps: [String]
+  /// Si van el botón de Ajustes y el de volver a comprobar: solo sin el permiso, que es lo único que se da ahí.
+  var buttons: Bool
+  /// Si van las filas de los navegadores: solo encendida y con el permiso. Apagada no se muestran, ni siquiera viejas.
+  var rows: Bool
+}
+
+func browserWatchTexts(_ card: BrowserWatchCard) -> BrowserWatchTexts {
+  switch card {
+  case .off: return BrowserWatchTexts(note: browserWatchOffText, steps: [], buttons: false, rows: false)
+  case .on: return BrowserWatchTexts(note: nil, steps: [], buttons: false, rows: true)
+  case .needsPermission:
+    return BrowserWatchTexts(note: browserWatchPermissionText, steps: browserWatchSteps, buttons: true, rows: false)
+  }
+}

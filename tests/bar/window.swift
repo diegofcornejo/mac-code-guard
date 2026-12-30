@@ -46,6 +46,8 @@ final class Stage {
       atPath: place.data, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     try? FileManager.default.removeItem(atPath: place.data + "/events.jsonl")
     write("open.json", [String: Any]())
+    // La opción de vigilar el navegador empieza encendida, como en una Mac que ya tenía el permiso al actualizar.
+    try! Data("on\n".utf8).write(to: URL(fileURLWithPath: place.data + "/browser-watch"))
     review(fullAgo: 60)  // antes de cualquier cosa que pida la prueba
     add(events)
     monitor.onRead = { [unowned self] _ in
@@ -65,10 +67,11 @@ final class Stage {
   func iso(_ date: Date) -> String { date.ISO8601Format().replacingOccurrences(of: "Z", with: "+00:00") }
 
   /// La vigilancia acaba de revisar. `fullAgo`: hace cuántos segundos terminó una revisión completa. nil: ninguna.
-  func review(incomplete: Bool = false, fullAgo: Double? = 0) {
+  /// `fda`: si tiene el Acceso total al disco.
+  func review(incomplete: Bool = false, fullAgo: Double? = 0, fda: Bool = true) {
     let now = Date().addingTimeInterval(late)
     write("status.json", [
-      "state": "ok", "ts": iso(now), "full_ts": fullAgo.map { iso(now.addingTimeInterval(-$0)) } ?? NSNull(), "fda": true,
+      "state": "ok", "ts": iso(now), "full_ts": fullAgo.map { iso(now.addingTimeInterval(-$0)) } ?? NSNull(), "fda": fda,
       "incomplete": incomplete, "unchecked": [Int](),
     ] as [String: Any])
   }
@@ -784,6 +787,77 @@ func testBrowsers() {
   check(lines.rounded() == 3, "ocupa \(lines) líneas")
 }
 
+/// El interruptor de «Cuida tu navegador»: apagado no muestra los estados de los navegadores; encendido sin el permiso
+/// muestra el paso a paso y los dos botones; con el permiso, las filas de siempre. Aquí nunca se pulsa «Abrir Ajustes…»:
+/// abriría los Ajustes del Sistema de quien corre las pruebas.
+func testBrowserWatchCard() {
+  turnOnReader()
+  let stage = Stage(), place = Place(testRoot: folder), toggle = "Vigilar tu navegador"
+  let intro = "Así están hoy los navegadores de esta Mac. Se revisan cada 5 minutos."
+  let row = "Chrome, Revisa 1 cosa", settings = "Abrir Ajustes de Acceso total al disco", again = "Revisar otra vez"
+  let off = browserWatchTexts(.off).note!, needs = browserWatchTexts(.needsPermission).note!
+  let steps = browserWatchSteps
+  func checkbox() -> NSObject? {
+    elements(stage.window.contentView).first {
+      ask($0, "accessibilityRole") as? String == "AXCheckBox" && ask($0, "accessibilityLabel") as? String == toggle
+    }
+  }
+  func isWatched() -> Bool? { (checkbox().flatMap { ask($0, "accessibilityValue") } as? NSNumber)?.boolValue }
+  func pressToggle() { _ = (checkbox() as AnyObject?)?.accessibilityPerformPress?() }
+  func button(_ name: String) -> NSObject? {
+    elements(stage.window.contentView).first {
+      ask($0, "accessibilityRole") as? String == "AXButton" && ask($0, "accessibilityLabel") as? String == name
+    }
+  }
+  func canPress(_ name: String) -> Bool { (button(name) as AnyObject?)?.isAccessibilityEnabled?() == true }
+  func press(_ name: String) { _ = (button(name) as AnyObject?)?.accessibilityPerformPress?() }
+  func shows(_ parts: [String], not others: [String], _ step: String, line: UInt = #line) {
+    func said() -> String { spoken(stage.window.contentView) }
+    func isRight() -> Bool {
+      let text = said()
+      return parts.allSatisfy(text.contains) && !others.contains(where: text.contains)
+    }
+    check(wait(until: isRight), "\(step) dice: \(said())", line: line)
+  }
+
+  stage.see([("Chrome", true)])
+  stage.open(.recommendations)
+  shows([toggle, intro, row], not: [off, needs, settings, again], "encendida con el permiso")
+  check(isWatched() == true, "el interruptor está apagado")
+  check(button(settings) == nil && button(again) == nil, "botones de más con el permiso")
+
+  // Encendida sin el permiso: el paso a paso, y los dos botones se pueden pulsar.
+  stage.review(fda: false)
+  stage.read()
+  shows([toggle, needs] + steps + [settings, again], not: [intro, row, off], "encendida sin el permiso")
+  check(wait { canPress(settings) && canPress(again) }, "los botones no se pueden usar")
+
+  // Al aparecer el permiso, «Revisar otra vez» lo lee y vuelven las filas.
+  stage.review(fda: true)
+  press(again)
+  shows([intro, row], not: [needs, settings, again, steps[0]], "después de revisar otra vez")
+
+  // Apagada: la línea dice qué revisa y que no lee ninguno, sin los estados viejos de los navegadores.
+  pressToggle()
+  check(wait { isWatched() == false }, "no se apagó")
+  shows([toggle, off], not: [intro, row, needs, settings, again, "No se pudo revisar"], "apagada")
+  check(stage.monitor.browsers.map(\.name) == ["Chrome"], "se borraron los navegadores de la vigilancia")
+
+  // Encendida otra vez sin el permiso: vuelve el paso a paso.
+  stage.review(fda: false)
+  stage.read()
+  pressToggle()
+  check(wait { isWatched() == true }, "no se encendió")
+  shows([needs, settings], not: [intro, row], "encendida otra vez sin el permiso")
+
+  // Si no se puede cambiar, se dice por qué y el interruptor queda como estaba.
+  try! FileManager.default.removeItem(atPath: place.code + "/lib/browser_watch.py")
+  let failed = "No se pudo cambiar la vigilancia de tu navegador. Vuelve a instalar mac-code-guard."
+  pressToggle()
+  shows([failed, toggle, needs], not: [off], "sin browser_watch.py")
+  check(isWatched() == true, "cambió visualmente")
+}
+
 // --- La espera ---
 
 /// «Ajustes» en una ventana que nunca se muestra, con lo que se le contesta a cada cuadro y a la contraseña.
@@ -1073,7 +1147,8 @@ let groups = [
   "choose": testWaitIsChosen, "nochange": testTestAppChangesNothing,
   "projects": testProjectsAreShown,
   "whole": testLogComesBackWhole,
-  "recommend": testRecommendations, "browsers": testBrowsers, "tight": testTightWindow, "reads": testReadsOnlyInTheLog,
+  "recommend": testRecommendations, "browsers": testBrowsers, "watchcard": testBrowserWatchCard, "tight": testTightWindow,
+  "reads": testReadsOnlyInTheLog,
   "stops": testStopLeavesCleanEvent, "listswarning": testListsWarning,
 ]
 
