@@ -128,6 +128,11 @@ final class Monitor: ObservableObject {
   /// Lo que dice «Recomendaciones» de cada navegador, y lo que va en lugar de las filas. Vacío hasta la primera lectura.
   @Published private(set) var browsers: [BrowserState] = []
   @Published private(set) var browsersNote: String?
+  /// Si se vigila tu navegador, como lo dice `browser_watch.py state`. Apagada no se lee ningún navegador.
+  @Published private(set) var browserWatch = false
+  @Published private(set) var browserWatchProblem: String?
+  /// El permiso de Acceso total al disco de la vigilancia, tal como lo dice `status.json`. nil: no se sabe.
+  @Published private(set) var fda: Bool?
   /// lists-check.json: cuándo se buscaron listas nuevas y cuáles hay.
   @Published private(set) var listsCheck = ListsCheck()
   /// Las cinco listas, lo que se sabe de las nuevas y los scripts permitidos, como lo dice `lists_info.py info`.
@@ -182,6 +187,7 @@ final class Monitor: ObservableObject {
     RunLoop.main.add(timer, forMode: .common)  // también con el menú abierto
     self.timer = timer
     read()
+    loadBrowserWatch()  // la opción se ve desde el arranque, sin abrir «Recomendaciones»
   }
 
   func refresh() {
@@ -239,6 +245,7 @@ final class Monitor: ObservableObject {
       last.status, open: last.open, version: last.build.version, wait: last.wait, now: now))
     set(\.check, check.next(lastCheck: last.status?.fullTs, now: now))
     set(\.advice, findAdvice(last.status, check: check, unreadable: last.unreadable, now: now))
+    set(\.fda, last.status?.fda)
     let listsNow = reconcileLists(last.listsCheck, lists)
     set(\.listsCheck, listsNow)
     set(\.report, overview(
@@ -420,6 +427,40 @@ final class Monitor: ObservableObject {
       list = parseWatchList(outcome)
       listProblem = list == nil ? problem(.list, outcome) ?? "Vuelve a instalar mac-code-guard." : nil
       show()
+    }
+  }
+
+  // --- Vigilar tu navegador ---
+
+  /// Lee si se vigila tu navegador, como lo dice `browser_watch.py state`. Después dice por qué no se pudo, o nil.
+  func loadBrowserWatch(then: @escaping (String?) -> Void = { _ in }) {
+    ask(.browserWatch) { [self] outcome in
+      let reason: String?
+      if let state = parseBrowserWatch(outcome) {
+        browserWatch = state
+        reason = nil
+      } else {
+        reason = problem(.browserWatch, outcome) ?? "No se pudo leer si se vigilan tus navegadores."
+      }
+      browserWatchProblem = reason
+      then(reason)
+    }
+  }
+
+  /// Enciende o apaga «Vigilar tu navegador». No pide la contraseña de administrador: es un archivo de tu carpeta de
+  /// datos. Después lee lo que quedó guardado y dice por qué no se pudo, o nil.
+  func setBrowserWatch(_ on: Bool, then: @escaping (String?) -> Void = { _ in }) {
+    browserWatchProblem = nil
+    ask(.setBrowserWatch(on)) { [self] outcome in
+      let reason = problem(.setBrowserWatch(on), outcome)
+      loadBrowserWatch { [self] readProblem in
+        if let reason {
+          // Lo que no se pudo al cambiar es lo que hay que decir: si es un error, el archivo quedó como estaba.
+          browserWatchProblem = reason
+          return then(reason)
+        }
+        then(readProblem)
+      }
     }
   }
 

@@ -819,6 +819,40 @@ func findEvent(_ id: String, in events: [GuardEvent]) -> GuardEvent? {
   return id.hasPrefix(start) ? updateEvent(in: events, String(id.dropFirst(start.count))) : nil
 }
 
+// --- Vigilar tu navegador ---
+
+/// Lo que contesta `browser_watch.py state`: «on» u «off». nil si dijo otra cosa: no se sabe. Como en
+/// browser_watch.py, solo «on» está encendida, y sin el archivo está apagada.
+func parseBrowserWatch(_ outcome: Outcome) -> Bool? {
+  guard outcome.code == 0 else { return nil }
+  switch outcome.output {
+  case "on\n": return true
+  case "off\n": return false
+  default: return nil
+  }
+}
+
+/// Cómo se ve la tarjeta «Cuida tu navegador» de «Recomendaciones». No cambia el ícono ni el estado de la app.
+enum BrowserWatchCard: Equatable {
+  case off  // apagada: no lee ningún navegador
+  case on  // encendida, con el permiso de Acceso total al disco
+  case needsPermission  // encendida y sin el permiso, o sin saber si lo tiene
+}
+
+/// `fda` es el de `status.json`. Sin saber si el permiso está, se pide: un ✓ sería haberlo dado por hecho.
+func browserWatchCard(browserWatch: Bool, fda: Bool?) -> BrowserWatchCard {
+  guard browserWatch else { return .off }
+  return fda == true ? .on : .needsPermission
+}
+
+/// El paso a paso para dar el Acceso total al disco, como lo muestra la tarjeta. La app no puede darlo sola: se da en
+/// Ajustes del Sistema.
+let browserWatchSteps = [
+  "Abre Ajustes del Sistema → Privacidad y seguridad → Acceso total al disco.",
+  "Si mac-code-guard no está en la lista, agrégalo; si ya está, actívalo.",
+  "Confirma con tu contraseña; si macOS pide salir y volver a abrir, hazlo.",
+]
+
 // --- Las listas de dominios ---
 
 /// lists-check.json, de check-update.zsh: cuándo se buscaron listas nuevas y cuáles hay.

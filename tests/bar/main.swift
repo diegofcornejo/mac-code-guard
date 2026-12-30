@@ -5257,6 +5257,140 @@ func testListsFlow() {
   same(editing.allowedProblem, nil, "el error de antes no queda pegado")
 }
 
+// --- Vigilar tu navegador ---
+
+/// La opción de la tarjeta «Cuida tu navegador»: cómo se lee, cómo se cambia sin contraseña y lo que muestra.
+func testBrowserWatch() {
+  // Lo que contesta browser_watch.py state: solo «on» lo está.
+  same(parseBrowserWatch(Outcome(code: 0, output: "on\n", error: "")), true)
+  same(parseBrowserWatch(Outcome(code: 0, output: "off\n", error: "")), false)
+  for word in ["on", "off", "ON\n", "On\n", "on\r\n", "on\n\n", " on\n", "on \n", "", "on\nbasura\n", "true\n"] {
+    same(parseBrowserWatch(Outcome(code: 0, output: word, error: "")), nil, word)
+  }
+  same(parseBrowserWatch(Outcome(code: 3, output: "on\n", error: "browser_watch.py: x")), nil)
+  same(parseBrowserWatch(Outcome(code: notStarted, output: "", error: "")), nil)
+
+  // La tarjeta: apagada, encendida con el permiso, o encendida esperándolo. Sin saber si el permiso está, lo pide.
+  same(browserWatchCard(browserWatch: false, fda: nil), .off)
+  same(browserWatchCard(browserWatch: false, fda: false), .off)
+  same(browserWatchCard(browserWatch: false, fda: true), .off)
+  same(browserWatchCard(browserWatch: true, fda: true), .on)
+  same(browserWatchCard(browserWatch: true, fda: false), .needsPermission)
+  same(browserWatchCard(browserWatch: true, fda: nil), .needsPermission)
+
+  // El paso a paso para dar el permiso, como lo nombra Ajustes del Sistema.
+  same(browserWatchSteps.count, 3)
+  inside(browserWatchSteps[0], "Ajustes del Sistema", "Privacidad y seguridad", "Acceso total al disco")
+  inside(browserWatchSteps[1], "mac-code-guard")
+  inside(browserWatchSteps[2], "contraseña")
+
+  // Leer y cambiar la opción es una orden de browser_watch.py, por su ruta completa y sin administrador.
+  let place = Place(testRoot: folder)
+  let program = [place.python, "-I", "-B", place.code + "/lib/browser_watch.py"]
+  same(place.words(for: .browserWatch), program + ["state"])
+  same(place.words(for: .setBrowserWatch(true)), program + ["enable"])
+  same(place.words(for: .setBrowserWatch(false)), program + ["disable"])
+  for order in [Order.browserWatch, .setBrowserWatch(true)] {
+    same(place.words(for: order).allSatisfy { !$0.contains("administrator") }, true, "sin contraseña")
+  }
+
+  // Lo que se le dice a la persona si no se pudo leer o cambiar.
+  same(problem(.browserWatch, Outcome(code: 0, output: "on\n", error: "")), nil)
+  same(problem(.setBrowserWatch(true), Outcome(code: 0, output: "", error: "")), nil)
+  same(problem(.browserWatch, Outcome(code: 3, output: "", error: "browser_watch.py: x")),
+       "No se pudo leer si se vigilan tus navegadores. Vuelve a instalar mac-code-guard.")
+  let link = "browser_watch.py: browser-watch: es un enlace o no es un archivo\n"
+  same(problem(.setBrowserWatch(true), Outcome(code: 3, output: "", error: link)),
+       "No se pudo cambiar la vigilancia de tu navegador: «browser-watch: es un enlace o no es un archivo».")
+  same(problem(.setBrowserWatch(false), Outcome(code: 3, output: "", error: "")),
+       "No se pudo cambiar la vigilancia de tu navegador.")
+  let python = "python3: can't open file '/lugar/browser_watch.py': [Errno 2] No such file or directory\n"
+  same(problem(.setBrowserWatch(false), Outcome(code: 2, output: "", error: python)),
+       "No se pudo cambiar la vigilancia de tu navegador. Vuelve a instalar mac-code-guard.")
+
+  // Con browser_watch.py de verdad: leer y cambiar la opción en la carpeta de datos de la Mac simulada.
+  func runOrder(_ order: Order) -> Outcome { run(place.words(for: order), environment: place.environment) }
+  same(parseBrowserWatch(runOrder(.browserWatch)), false, "sin el archivo está apagada")
+  same(runOrder(.setBrowserWatch(true)).code, 0)
+  same(parseBrowserWatch(runOrder(.browserWatch)), true)
+  same(runOrder(.setBrowserWatch(false)).code, 0)
+  same(parseBrowserWatch(runOrder(.browserWatch)), false)
+
+  // El Monitor la lee al arrancar y la actualiza al cambiarla, sin tocar el estado ni el ícono.
+  let watchFile = place.data + "/browser-watch"
+  func write(_ name: String, _ value: Any) {
+    try! JSONSerialization.data(withJSONObject: value).write(to: URL(fileURLWithPath: place.data + "/" + name))
+  }
+  func status(fda: Bool) {
+    write("status.json", [
+      "state": "ok", "ts": iso(Date()), "full_ts": iso(Date()), "fda": fda, "incomplete": false, "unchecked": [Int](),
+    ])
+  }
+  write("open.json", [String: Any]())
+  status(fda: true)
+  try! Data("on\n".utf8).write(to: URL(fileURLWithPath: watchFile))
+  let monitor = Monitor(place: place)
+  monitor.start()
+  same(wait { monitor.browserWatch }, true, "se lee al arrancar")
+  same(wait { monitor.summary.state == .ok && monitor.fda == true }, true)
+  same(monitor.browserWatchProblem, nil)
+  same(browserWatchCard(browserWatch: monitor.browserWatch, fda: monitor.fda), .on)
+
+  let before = [monitor.report.state, monitor.summary.state], message = monitor.summary.message
+  var changed: String? = "sin respuesta"
+  monitor.setBrowserWatch(false) { changed = $0 }
+  same(wait { changed != "sin respuesta" && !monitor.browserWatch }, true, "se actualiza al cambiar")
+  same(changed, nil)
+  same(try! String(contentsOfFile: watchFile, encoding: .utf8), "off\n")
+  same([monitor.report.state, monitor.summary.state], before, "no toca el estado ni el ícono")
+  same(monitor.summary.message, message)
+  same(monitor.fda, true, "el mismo permiso de status.json")
+
+  // Encendida sin el permiso: la tarjeta pide el paso a paso, y el estado sigue igual.
+  status(fda: false)
+  monitor.refresh()
+  same(wait { monitor.fda == false }, true)
+  changed = "sin respuesta"
+  monitor.setBrowserWatch(true) { changed = $0 }
+  same(wait { changed == nil && monitor.browserWatch }, true)
+  same(browserWatchCard(browserWatch: monitor.browserWatch, fda: monitor.fda), .needsPermission)
+  same(monitor.report.state, before[0], "el estado no cambia por la opción")
+
+  // Sin browser_watch.py, cambiar no se puede: se dice qué hacer, y queda lo último que se sabía.
+  let state = monitor.report.state, programFile = place.code + "/lib/browser_watch.py"
+  let programText = FileManager.default.contents(atPath: programFile)
+  remove(programFile)
+  changed = "sin respuesta"
+  monitor.setBrowserWatch(false) { changed = $0 }
+  same(wait { changed != "sin respuesta" }, true)
+  same(changed, "No se pudo cambiar la vigilancia de tu navegador. Vuelve a instalar mac-code-guard.")
+  same(monitor.browserWatchProblem, changed)
+  same(monitor.browserWatch, true, "lo último que se sabía")
+  same(monitor.report.state, state, "no toca el estado")
+  try! programText!.write(to: URL(fileURLWithPath: programFile))
+
+  // Una carpeta en lugar del archivo: browser_watch.py dice por qué no se pudo, y la lee como apagada.
+  remove(watchFile)
+  mkdir(watchFile, 0o700)
+  changed = "sin respuesta"
+  monitor.setBrowserWatch(false) { changed = $0 }
+  same(wait { changed != "sin respuesta" && !monitor.browserWatch }, true)
+  inside(changed ?? "", "No se pudo cambiar la vigilancia de tu navegador", "es un enlace o no es un archivo")
+  same(monitor.browserWatchProblem, changed)
+  same(monitor.report.state, state)
+
+  // Sin browser_watch.py, leer la opción dice qué falta y no borra lo que se sabía.
+  rmdir(watchFile)
+  remove(programFile)
+  let lastKnown = monitor.browserWatch
+  var readProblem: String? = "sin respuesta"
+  monitor.loadBrowserWatch { readProblem = $0 }
+  same(wait { readProblem != "sin respuesta" }, true)
+  same(readProblem, "No se pudo leer si se vigilan tus navegadores. Vuelve a instalar mac-code-guard.")
+  same(monitor.browserWatchProblem, readProblem)
+  same(monitor.browserWatch, lastKnown, "lo último que se sabía")
+}
+
 let groups = [
   "log": testLog, "hostile": testHostileText, "filters": testFilters, "search": testSearch, "icon": testIconState,
   "cleared": testClearedLogKeepsAlert, "reading": testReading, "open": testOpenList, "summary": testSummary,
@@ -5285,7 +5419,7 @@ let groups = [
   "repositories": testRepositories, "updateinstall": testUpdateInstall,
   "listscheck": testListsCheck, "listsinfo": testListsInfo, "listsdates": testListsDates, "listsrow": testListsRow,
   "listsorders": testListsOrders, "listsreal": testListsReal, "listsmonitor": testListsMonitor,
-  "listsview": testListsView, "listsflow": testListsFlow,
+  "listsview": testListsView, "listsflow": testListsFlow, "browserwatch": testBrowserWatch,
 ]
 
 guard CommandLine.arguments.count > 1, let group = groups[CommandLine.arguments[1]] else {

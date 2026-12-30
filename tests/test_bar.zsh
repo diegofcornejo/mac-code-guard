@@ -99,6 +99,7 @@ test_notices_and_menu() { in_swift notify announcer blocked hiddenalert version 
 test_recommendations() { in_swift texts firewall slowfirewall reminder afterfirewall wrongdates; }
 test_browsers() { in_swift browserstates browserthings browsersdiffer browserdoubts browsersfile browsernotes marks; }
 test_browsers_and_what_is_open() { in_swift browserowners sharednames lyingbrowsers browsersreadlate; }
+test_browser_watch() { in_swift browserwatch; }
 test_reading_never_stops() { in_swift monitor; }
 test_what_it_runs() { in_swift place environment run problems script watchlist projectrows build repositories updateinstall; }
 test_wait() { in_swift wait waitchange seenwait; }

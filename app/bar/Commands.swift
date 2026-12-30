@@ -85,6 +85,7 @@ enum Order: Equatable {
   case updatePrepare(String)
   case updateFinish(String)
   case setClonePrompt(Bool)
+  case browserWatch, setBrowserWatch(Bool)  // si se vigila tu navegador. No pide contraseña de administrador
   case addOwner(String, String)
   case removeOwner(String, String)
   case setAgent(String, Bool)
@@ -118,6 +119,8 @@ enum Order: Equatable {
     case .updatePrepare: return "No se pudo preparar la actualización"
     case .updateFinish: return "La actualización quedó instalada, pero no se terminó de configurar"
     case .setClonePrompt: return "No se pudo cambiar la pregunta al clonar"
+    case .browserWatch: return "No se pudo leer si se vigilan tus navegadores"
+    case .setBrowserWatch: return "No se pudo cambiar la vigilancia de tu navegador"
     case .addOwner: return "No se agregó el dueño"
     case .removeOwner: return "No se quitó el dueño"
     case .setAgent: return "No se pudo cambiar el aviso del agente"
@@ -168,6 +171,8 @@ extension Place {
       return [python, "-I", "-B", code + "/repos/update_install.py", "finish", version]
     case .setClonePrompt(let on):
       return [python, "-I", "-B", code + "/repos/clone_guard.py", on ? "enable" : "disable"]
+    case .browserWatch: return library("browser_watch.py") + ["state"]
+    case .setBrowserWatch(let on): return library("browser_watch.py") + [on ? "enable" : "disable"]
     case .addOwner(let server, let owner):
       return [python, "-I", "-B", code + "/repos/clone_guard.py", "trust", server, owner]
     case .removeOwner(let server, let owner):
@@ -315,6 +320,14 @@ func problem(_ order: Order, _ outcome: Outcome) -> String? {
   case (.cloneRepo, _): return "No se pudo clonar el repositorio."
   case (.removeReport, _): return "No se pudo quitar el análisis."
   case (.setClonePrompt, _): return "No se pudo cambiar la pregunta al clonar."
+  case (.browserWatch, _): return "No se pudo leer si se vigilan tus navegadores. \(reinstall)"
+  case (.setBrowserWatch, _):
+    // browser_watch.py dice en una línea por qué no se pudo, y es para la persona. Lo que diga Python, no.
+    let mark = "browser_watch.py: ", reason = said.hasPrefix(mark) ? String(said.dropFirst(mark.count)) : ""
+    if reason.isEmpty {
+      return "No se pudo cambiar la vigilancia de tu navegador." + (said.isEmpty ? "" : " \(reinstall)")
+    }
+    return "No se pudo cambiar la vigilancia de tu navegador: «\(oneLine(reason, 600))»."
   case (.addOwner, _): return "No se agregó el dueño."
   case (.removeOwner, _): return "No se quitó el dueño."
   case (.setAgent, _): return "No se pudo cambiar el aviso del agente."
