@@ -1,0 +1,79 @@
+# Mantiene al día suffixes.txt, shared_hosting.txt y rdap.txt con lo que publican la Public Suffix List y la lista de IANA,
+# y escribe su manifiesto en src/repos/data/lists.json. Las dos listas curadas no se tocan: se editan a mano. Los dominios
+# que los reportes de malware de npm de OSV nombran y todavía no están revisados se muestran en un issue.
+name: Listas de dominios
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  lists:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # la fecha de cada lista sale de su último commit
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+      - name: Escribir las tres listas públicas
+        run: python3 -I -B tools/update-domains.py
+      - name: Escribir el manifiesto
+        run: python3 -I -B tools/lists-manifest.py
+      - name: Guardar el commit
+        run: |
+          set -eu
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/repos/data/suffixes.txt src/repos/data/shared_hosting.txt src/repos/data/rdap.txt src/repos/data/lists.json
+          if git diff --cached --quiet; then
+            echo "No cambió ninguna lista."
+            exit 0
+          fi
+          names=$(git diff --cached --name-only | xargs -n1 basename | paste -sd, -)
+          git commit -m "update domain lists ($names)"
+          git push
+      - name: Mostrar los dominios de OSV sin revisar
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          title="Dominios de OSV sin revisar"
+          out="$RUNNER_TEMP/osv.txt"
+          body="$RUNNER_TEMP/issue.md"
+          if ! python3 -I -B tools/update-domains.py --osv > "$out" 2>&1; then
+            cat "$out"
+            echo "No se pudo leer OSV." >&2
+            exit 1
+          fi
+          cat "$out"
+          number=$(gh issue list --state open --limit 100 --json number,title | python3 -I -B -c 'import json, sys; wanted = sys.argv[1]; found = [str(one["number"]) for one in json.load(sys.stdin) if one["title"] == wanted]; print(found[0] if found else "")' "$title")
+          if ! grep -q '^  ' "$out"; then
+            echo "No hay dominios de OSV sin revisar."
+            if [ -n "$number" ]; then
+              gh issue close "$number" --comment "Ya no hay dominios de OSV sin revisar."
+            fi
+            exit 0
+          fi
+          {
+            echo "Estos dominios aparecen en reportes de malware de npm de OSV y no están revisados. Revisa cada uno y agrégalo a la lista de dominios conocidos del repositorio o a \`tools/osv-left-out.txt\`. No los visites."
+            echo
+            grep '^  ' "$out" | sed 's/^  /- /'
+            echo
+            echo "Salida de \`python3 -I -B tools/update-domains.py --osv\`:"
+            echo
+            echo '```text'
+            cat "$out"
+            echo '```'
+          } > "$body"
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --title "$title" --body-file "$body"
+          else
+            gh issue create --title "$title" --body-file "$body"
+          fi

@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "lists": {
+    "known.txt": {
+      "sha256": "7ed2c2a4a3e6f165fccf3e967a83ffa45e7be59264647467565a24728193ae48",
+      "count": 162,
+      "date": "2026-12-29",
+      "version": null
+    },
+    "pass_through.txt": {
+      "sha256": "0a0e7d3add9657affa22e0dc405995490ca0fd3fe8da1176e15c3073ce6604f5",
+      "count": 20,
+      "date": "2026-12-28",
+      "version": null
+    },
+    "suffixes.txt": {
+      "sha256": "dc1e34c8579f695801409b62a1233b125f46f25d5f651815701b5a30cedbe9d6",
+      "count": 6953,
+      "date": "2026-12-28",
+      "version": "2026-12-23_14-22-00_UTC"
+    },
+    "shared_hosting.txt": {
+      "sha256": "22a38a63a6d29bd535b4f9b5836f764522229857e8f6a15be5f7562604de5445",
+      "count": 3684,
+      "date": "2026-12-28",
+      "version": "2026-12-23_14-22-00_UTC"
+    },
+    "rdap.txt": {
+      "sha256": "f6166118a4c3ea771304f50c9f2f4b8e9189cf688a588d64e8d577a89bbb3e1c",
+      "count": 1203,
+      "date": "2026-12-28",
+      "version": "2026-12-02T20:00:03Z"
+    }
+  }
+}
