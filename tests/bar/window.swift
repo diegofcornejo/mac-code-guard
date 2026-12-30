@@ -742,7 +742,7 @@ func testBrowsers() {
   let times = spoken(stage.window.contentView).components(separatedBy: "Revisa 1 cosa").count - 1
   check(times == 1, "el estado de Chrome se lee \(times) veces")
   stage.pick(.settings)
-  check(wait { list() == "Estado; Registro, 1 sin revisar; Qué vigila; Repositorios; \(mark); Ajustes" }, "la lista dice: \(list())")
+  check(wait { list() == "Estado; Registro, 1 sin revisar; Protecciones; Repositorios; \(mark); Ajustes" }, "la lista dice: \(list())")
   stage.pick(.recommendations)
   stage.keepOpen(1, reviewed: true, ["code": "developer_mode", "section": 12, "detail": "Chrome «Perfil 1» permite."])
   stage.read()
@@ -963,8 +963,9 @@ func testProjectsAreShown() {
   stage.open(.watch)
   check(!wait(0.5) { stage.monitor.projects != nil }, "leyó la lista sin que hiciera falta")
   let parts = walk(stage.window.contentView!).compactMap { $0 as? NSSegmentedControl }.first!
-  check((0..<parts.segmentCount).map { parts.label(forSegment: $0) } == WatchPart.allCases.map(\.name), "\(parts)")
-  parts.selectedSegment = parts.segmentCount - 1
+  let names = WatchPart.allCases.map(\.name)
+  check((0..<parts.segmentCount).map { parts.label(forSegment: $0) } == names, "\(parts)")
+  parts.selectedSegment = names.firstIndex(of: WatchPart.projects.name)!
   parts.sendAction(parts.action, to: parts.target)
   says([above, empty, below], not: [unread], "sin ninguno", in: stage.window)
   trust(entry(place.home + "/proyectos/mi-tienda", 0), entry("/x/api\u{202e}", 400 * 86400))

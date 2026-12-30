@@ -1,4 +1,4 @@
-// «Qué vigila»: lo que se bloquea y se vigila, y lo que la persona agrega o quita. También los proyectos en que confía. Las
+// «Protecciones»: lo que se bloquea y se vigila, y lo que la persona agrega o quita. También los proyectos en que confía. Las
 // vistas están en WatchView.swift y ProjectsView.swift.
 
 import Foundation

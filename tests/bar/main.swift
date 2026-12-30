@@ -1132,7 +1132,7 @@ func testProtections() {
       "npm 11.19, pnpm 11, bun 1.3 y yarn 4.10, o más nuevos, no instalan versiones recién publicadas. yarn\u{a0}1, solo desde "
         + "una Terminal con npm-guard.",
     ],
-    ["Pregunta antes de clonar", "Apagada", "Se enciende en Ajustes."],
+    ["Pregunta antes de clonar (clone-guard)", "Apagada", "Se enciende en Ajustes."],
     ["Dominios bloqueados", "✓ Bloqueados", "Tu Mac no abre los de la lista."],
     ["Acceso total al disco", "✓ Dado", "Permite leer los perfiles de tus navegadores."],
   ]
@@ -1929,10 +1929,21 @@ func testNewVersion() {
 
 // --- Las secciones ---
 
+/// Los nombres que ve la persona: «Protecciones», con «Listas», y el de la fila de clone-guard.
+func testProtectionNames() {
+  let sections = Section.allCases.map(\.name), parts = WatchPart.allCases.map(\.name)
+  same(sections, ["Estado", "Registro", "Protecciones", "Repositorios", "Recomendaciones", "Ajustes"])
+  same(parts, ["Qué revisa", "Dominios", "Archivos de inicio", "Proyectos", "Listas"])
+  same(sections + parts, (sections + parts).filter { !$0.contains("vigila") }, "el nombre viejo no queda")
+  let clone = protections(status(), open: OpenList(), check: .idle, list: nil, wait: Wait(), now: now)
+    .first { $0.kind == .clonePrompt }?.name
+  same(clone, "Pregunta antes de clonar (clone-guard)")
+}
+
 func testClicks() {
-  same(Section.allCases.map(\.name), ["Estado", "Registro", "Qué vigila", "Repositorios", "Recomendaciones", "Ajustes"])
+  same(Section.allCases.map(\.name), ["Estado", "Registro", "Protecciones", "Repositorios", "Recomendaciones", "Ajustes"])
   same(SettingsPart.allCases.map(\.name), ["General", "Sandbox"])
-  same(WatchPart.allCases.map(\.name), ["Qué revisa", "Dominios", "Archivos de inicio", "Proyectos"])
+  same(WatchPart.allCases.map(\.name), ["Qué revisa", "Dominios", "Archivos de inicio", "Proyectos", "Listas"])
   for symbol in Section.allCases.map(\.symbol) {
     same(NSImage(systemSymbolName: symbol, accessibilityDescription: nil) == nil, false, symbol)
   }
@@ -1989,7 +2000,7 @@ func testClicks() {
   choice.open(Destination(section: .overview), wasOpen: true)
   same(choice.part, .files)
   choice.open(Destination(section: .watch), wasOpen: false)
-  same([choice.section.name, choice.part.name], ["Qué vigila", "Archivos de inicio"], "la respuesta sale donde se pidió")
+  same([choice.section.name, choice.part.name], ["Protecciones", "Archivos de inicio"], "la respuesta sale donde se pidió")
   choice.open(Destination(section: .overview), wasOpen: false)
   same(choice.part, .areas)
 }
@@ -3693,7 +3704,7 @@ func testProblems() {
   same(text(.forget("/x"), 2, "can't open file"), "Vuelve a instalar mac-code-guard.")
 }
 
-// --- «Qué vigila» ---
+// --- «Protecciones» ---
 
 func testAdminScript() {
   let program = "/bin/zsh -f '/Library/Application Support/MacCodeGuard/own-list.zsh'"
@@ -4559,6 +4570,7 @@ let groups = [
   "combinations": testCombinations, "codes": testCodes, "overview": testOverview, "build": testBuild,
   "unchecked": testUnchecked, "checkagain": testCheckAgain, "tablenote": testTableNote, "drawings": testDrawings,
   "report": testReport, "clicks": testClicks, "areas": testAreas, "settings": testSettings,
+  "protectionnames": testProtectionNames,
   "statewords": testStateWords, "texts": testRecommendationTexts, "firewall": testFirewall,
   "slowfirewall": testFirewallThatDoesNotAnswer, "unseennames": testUnseenNames, "unseenparts": testUnseenParts,
   "rows": testRows, "rowsapart": testRowsApart, "cutlog": testCutLog, "roworder": testRowOrder, "manyrows": testManyRows,

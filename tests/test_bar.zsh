@@ -94,7 +94,7 @@ test_log_rows() { in_swift rows rowsapart cutlog roworder manyrows lengths secon
 test_what_a_row_says() { in_swift wholestory waitingrows visiblerows; }
 test_state() { in_swift icon hiddenicon open summary check checkagain ended unchecked; }
 test_overview() { in_swift protections protectiontexts unseennames combinations codes overview; }
-test_window() { in_swift dates times advice choice tablenote clicks areas settings statewords; }
+test_window() { in_swift dates times advice choice tablenote clicks protectionnames areas settings statewords; }
 test_notices_and_menu() { in_swift notify announcer blocked hiddenalert version menu; }
 test_recommendations() { in_swift texts firewall slowfirewall reminder afterfirewall wrongdates; }
 test_browsers() { in_swift browserstates browserthings browsersdiffer browserdoubts browsersfile browsernotes marks; }

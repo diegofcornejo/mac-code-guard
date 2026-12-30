@@ -1,4 +1,4 @@
-// «Proyectos», una parte de «Qué vigila»: en cuáles confió la persona al instalar, y quitarlos. Lo que dice cada fila se
+// «Proyectos», una parte de «Protecciones»: en cuáles confió la persona al instalar, y quitarlos. Lo que dice cada fila se
 // decide en WatchList.swift.
 
 import SwiftUI

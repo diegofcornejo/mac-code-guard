@@ -1,4 +1,4 @@
-// La sección «Qué vigila»: qué se revisa, las listas, y agregar o quitar lo propio.
+// La sección «Protecciones»: qué se revisa, las listas, y agregar o quitar lo propio.
 
 import AppKit
 import SwiftUI
@@ -13,8 +13,8 @@ struct WatchView: View {
     SectionPage {
       VStack(alignment: .leading, spacing: 14) {
         SectionTitle(
-          title: "Qué vigila", text: "Lo que viene del repositorio no se puede quitar. Puedes sumar lo tuyo.")
-        Picker("Partes de «Qué vigila»", selection: $choice.part) {
+          title: "Protecciones", text: "Lo que viene del repositorio no se puede quitar. Puedes sumar lo tuyo.")
+        Picker("Partes de «Protecciones»", selection: $choice.part) {
           ForEach(WatchPart.allCases, id: \.self) { Text(verbatim: $0.name).tag($0) }
         }
         .pickerStyle(.segmented).labelsHidden().fixedSize()
@@ -26,6 +26,7 @@ struct WatchView: View {
       case .domains: entries("Agregar dominio…", .domain, monitor.list?.domains)
       case .files: entries("Agregar archivo…", .file, monitor.list?.files)
       case .projects: ProjectsView(monitor: monitor, actions: projects)
+      case .lists: EmptyView()  // todavía no tiene página: la pestaña existe y no muestra nada
       }
     }
   }
@@ -138,7 +139,7 @@ final class WatchActions: ObservableObject {
   private let monitor: Monitor
   private let front: () -> NSWindow
 
-  /// `front` trae la ventana adelante. Si estaba cerrada, la abre en «Qué vigila».
+  /// `front` trae la ventana adelante. Si estaba cerrada, la abre en «Protecciones».
   init(_ monitor: Monitor, front: @escaping () -> NSWindow) { (self.monitor, self.front) = (monitor, front) }
 
   /// Lo que responde un programa. La persona pudo cerrar la ventana mientras tanto.

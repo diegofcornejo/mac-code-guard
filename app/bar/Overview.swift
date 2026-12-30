@@ -25,7 +25,7 @@ extension ProtectionRow.Kind {
     case .watch: return "Vigilancia de la Mac"
     case .npmGuard: return "npm-guard"
     case .wait: return wait.days.map { "Espera de \(daysText($0))" } ?? "Espera antes de instalar"
-    case .clonePrompt: return "Pregunta antes de clonar"
+    case .clonePrompt: return "Pregunta antes de clonar (clone-guard)"
     case .domains: return "Dominios bloqueados"
     case .fullDiskAccess: return "Acceso total al disco"
     }

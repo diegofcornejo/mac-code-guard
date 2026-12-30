@@ -1,4 +1,4 @@
-// Las secciones de la ventana: a cuál va cada clic, y lo que dicen «Qué vigila» y «Ajustes». Lo que dice «Estado» se
+// Las secciones de la ventana: a cuál va cada clic, y lo que dicen «Protecciones» y «Ajustes». Lo que dice «Estado» se
 // decide en Overview.swift, y lo de «Recomendaciones», en Recommendations.swift y en Browsers.swift. Tampoco usa la pantalla.
 
 import Combine
@@ -11,7 +11,7 @@ enum Section: CaseIterable {
     switch self {
     case .overview: return "Estado"
     case .log: return "Registro"
-    case .watch: return "Qué vigila"
+    case .watch: return "Protecciones"
     case .repositories: return "Repositorios"
     case .recommendations: return "Recomendaciones"
     case .settings: return "Ajustes"
@@ -51,9 +51,9 @@ func mark(of section: Section, _ open: OpenList, _ browsers: [BrowserState]) -> 
   }
 }
 
-/// Las partes de «Qué vigila».
+/// Las partes de «Protecciones».
 enum WatchPart: CaseIterable {
-  case areas, domains, files, projects
+  case areas, domains, files, projects, lists
 
   var name: String {
     switch self {
@@ -61,6 +61,7 @@ enum WatchPart: CaseIterable {
     case .domains: return "Dominios"
     case .files: return "Archivos de inicio"
     case .projects: return "Proyectos"
+    case .lists: return "Listas"
     }
   }
 }
@@ -122,7 +123,7 @@ final class WindowChoice: ObservableObject {
   /// `wasOpen`: la ventana ya se veía. Entonces pedir «Estado» solo la trae adelante, donde la persona estaba.
   func open(_ destination: Destination, wasOpen: Bool) {
     if !wasOpen { (section, showsTraces) = (.overview, false) }
-    // Cerrada, solo se abre en «Qué vigila» para contestar lo que se pidió ahí: en la misma parte.
+    // Cerrada, solo se abre en «Protecciones» para contestar lo que se pidió ahí: en la misma parte.
     if !wasOpen && destination.section != .watch { part = .areas }
     if destination.section == .log && (destination.event != nil || section != .log) || !wasOpen {
       (log.event, log.filter, log.query, log.scroll) = (destination.event, .all, "", true)
