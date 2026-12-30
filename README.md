@@ -32,8 +32,6 @@ conocido, llamado «Contagious Interview».
 - No revisa todo lo que se instala ni todo el sistema: [aquí están sus límites](docs/como-funciona.md#lo-que-no-puede-hacer).
 - No le avisa a nadie más: las alertas se quedan en tu Mac.
 
-![La ventana de mac-code-guard, con el estado de la Mac](docs/images/estado.png)
-
 ![Una alerta de mac-code-guard, con el ícono en rojo](docs/images/alerta.png)
 
 ![La pregunta antes de clonar en acción: se activa en Ajustes › Sandbox, el análisis recomienda no clonar y se apaga desde la Terminal](docs/images/clone-guard.gif)
@@ -162,8 +160,6 @@ developers: someone poses as a recruiter and asks you to clone a repository or i
 - It doesn't delete or stop anything: it warns you, and you decide.
 - It doesn't check everything that gets installed or your whole system: [here are its limits](docs/como-funciona.md#lo-que-no-puede-hacer).
 - It doesn't tell anyone else: alerts stay on your Mac.
-
-![The mac-code-guard window, with the Mac's status](docs/images/estado.png)
 
 ![A mac-code-guard alert, with the red icon](docs/images/alerta.png)
 
