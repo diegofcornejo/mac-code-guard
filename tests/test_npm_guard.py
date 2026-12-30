@@ -650,6 +650,46 @@ class ScriptsTest(GuardCase):
             allowed(path)
 
 
+class AllowScriptsCommandTest(GuardCase):
+    """`npm-guard.py npm --permit/--unpermit`: la misma implementación que usa la ventana, sin preguntar a npm."""
+
+    def test_permit_and_unpermit_change_the_file_of_the_person(self):
+        said = self.guard("npm", "--permit", "sharp", "sharp@1.2.3")
+        self.assertIn("npm y yarn 1 ya pueden ejecutar los scripts de instalación de: sharp sharp@1.2.3", said)
+        npmrc = self.home / ".npmrc"
+        self.assertEqual(npmrc.read_text("utf-8"),
+                         PROTECTED[".npmrc"] + "allow-scripts=sharp,sharp@1.2.3\n")
+        said = self.guard("npm", "--unpermit", "sharp")
+        self.assertIn("ya no está en la lista de permitidos: sharp", said)
+        self.assertEqual(npmrc.read_text("utf-8"), PROTECTED[".npmrc"])  # también saca sharp@1.2.3
+        said = self.guard("npm", "--unpermit", "no-esta")
+        self.assertIn("no estaba en la lista de permitidos: no-esta", said)
+        self.assertEqual(npmrc.read_text("utf-8"), PROTECTED[".npmrc"])
+
+    def test_it_keeps_the_way_npm_config_reads_it(self):
+        self.write(self.home / ".npmrc", "# mío\nallow-scripts=esbuild\nmin-release-age=7\n")
+        said = self.guard("npm", "--permit", "@x/y@^2")
+        self.assertIn("@x/y@^2", said)
+        self.assertEqual((self.home / ".npmrc").read_text("utf-8"), "# mío\nallow-scripts=esbuild,@x/y@^2\nmin-release-age=7\n")
+        self.guard("npm", "--unpermit", "@x/y")
+        self.assertEqual((self.home / ".npmrc").read_text("utf-8"), "# mío\nallow-scripts=esbuild\nmin-release-age=7\n")
+
+    def test_bad_names_do_not_write(self):
+        before = (self.home / ".npmrc").read_bytes()
+        for name in ("*", "a b", "a,b", "", "sharp@"):
+            with self.subTest(name=name):
+                said = self.guard("npm", "--permit", name, code=1)
+                self.assertIn("no es un nombre de paquete", said)
+                self.assertEqual((self.home / ".npmrc").read_bytes(), before)
+
+    def test_wrong_usage(self):
+        for arguments in (("npm", "--permit"), ("npm", "--unpermit"), ("npm", "--permit", "--x")):
+            with self.subTest(arguments=arguments):
+                said = self.guard(*arguments, code=2)
+                self.assertIn("uso: mcg npm-guard permitir <paquete>…" if "--permit" in arguments
+                              else "uso: mcg npm-guard quitar <paquete>…", said)
+
+
 class InForceTest(GuardCase):
     """Los archivos del proyecto y las variables les ganan a los de la persona, y un repositorio ajeno trae los suyos."""
 

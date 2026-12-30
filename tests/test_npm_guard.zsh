@@ -16,7 +16,7 @@ install_guard() {
   cp "$REPO/src/npm-guard/"{npm-guard.{py,zsh},filter.py} "$GUARD/npm-guard"
   cp "$REPO/src/npm-guard/"yarn{,_run,_order,_plan,_own,_brings,_after,_scripts,_installed,_published,_project}.py \
     "$GUARD/npm-guard"
-  cp "$REPO/src/npm-guard/"{in_force,workspaces,project,lockfiles,asked,answers,names,specs,options,yaml_text}.py \
+  cp "$REPO/src/npm-guard/"{allow_list,in_force,workspaces,project,lockfiles,asked,answers,names,specs,options,yaml_text}.py \
     "$REPO/src/npm-guard/"{script_words,seals,trusted}.py "$GUARD/npm-guard"
   cp "$REPO/src/lib/"{config_readers,store,download,advice,tasks,wait_days,own_list}.py "$GUARD/lib"
   script python 'own=; [ "${3##*/}" = npm-guard.py ] || own="${3##*/} "
@@ -1961,6 +1961,11 @@ test_allow_and_take_out() {
   person 'mcg npm-guard permitir otro' BROKEN=1  # sin saber qué había, no se escribe
   is "$CODE|$(npmrc)" '1|a,sharp'
   person 'mcg npm-guard quitar a' BROKEN=1
+  is "$CODE|$(npmrc)" '1|a,sharp'
+  person "mcg npm-guard permitir asterisco '*' a,b"
+  is "$CODE|$(npmrc)" '1|a,sharp'
+  [[ $ERR == 'npm-guard: «'*'» no es un nombre'* ]]
+  person 'mcg npm-guard quitar x,y'
   is "$CODE|$(npmrc)" '1|a,sharp'
   local order
   for order in permitir quitar revisar 'revisar --x'; do

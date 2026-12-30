@@ -377,9 +377,9 @@ prepare_copy() {
     /bin/mv -- "$item" "$NEXT/${item:t}" || fail "no se pudo escribir en $NEXT."
   done
   /bin/rmdir -- "$NEXT/src"
-  for name in {mac-code-guard.zsh,check-update.zsh,own-list.zsh,wait-days.zsh,shell.zsh,clone-guard.zsh} \
-    lib/{common.zsh,indicators.zsh,{own_list,wait_days,config_readers,lists_store,store,download,advice,tasks}.py} \
-    npm-guard/{npm-guard.{zsh,py},{in_force,workspaces,project,lockfiles,asked,answers,names,specs,options,yaml_text}.py} \
+  for name in {mac-code-guard.zsh,check-update.zsh,own-list.zsh,wait-days.zsh,apply-lists.zsh,shell.zsh,clone-guard.zsh} \
+    lib/{common.zsh,indicators.zsh,{own_list,wait_days,config_readers,lists_store,list_update,store,download,advice,tasks}.py} \
+    npm-guard/{npm-guard.{zsh,py},{allow_list,in_force,workspaces,project,lockfiles,asked,answers,names,specs,options,yaml_text}.py} \
     npm-guard/{script_words,seals,trusted}.py \
     npm-guard/{yarn{,_run,_order,_plan,_own,_brings,_after,_scripts,_installed,_published,_project},filter}.py \
     repos/{address,activity,advisories,agent_hooks,analysis,analyze,apple_container,apple_installer,autorun,checkout,clone_guard,clone_repo,colima,commands,dependencies,domain_checks,domains,egress,engine,findings,flow,folders,given,image,mentions,net,orders,others,pieces,programs,protocol,proxy,proxy_server,reader,repo_history,runners,sandbox_info,session,settings,shell,signs,texts,update_install,values}.py \

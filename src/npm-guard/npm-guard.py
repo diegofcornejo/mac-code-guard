@@ -29,7 +29,10 @@ Los proyectos en que la persona confió:
         {"projects": [{"path": "…", "at": 1766700000, "gone": true|false|null}], "error": null}
         `gone` es si la carpeta ya no está, y null si no se sabe: lo que macOS protege no se mira
     npm-guard.py npm --forget [carpeta]  quita ese y ningún otro, o el más cercano hacia arriba (mcg npm-guard olvidar)
-Salen con 1 si la lista no se pudo leer, o si no se quitó nada.
+    npm-guard.py npm --permit NOMBRE…  agrega esos paquetes a allow-scripts del .npmrc de la persona (mcg npm-guard permitir)
+    npm-guard.py npm --unpermit NOMBRE…  los quita de esa lista (mcg npm-guard quitar)
+Salen con 1 si la lista no se pudo leer, o si no se quitó nada; --permit y --unpermit, también si un nombre no es válido y
+no se escribió nada. Los dos últimos usan allow_list, la misma implementación que la ventana.
 
 Revisa, por cada paquete: que exista, malware conocido (base OSV, entradas MAL-), versiones
 con vulnerabilidades, antigüedad de la versión y del paquete, descargas, scripts de
@@ -71,9 +74,10 @@ import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # con -I, Python no busca en la carpeta del programa
 
+import allow_list  # noqa: E402
 from answers import ASKS, answer_of, checked, keep_answers, names_in, read_answers  # noqa: E402
 from download import NotFound, TooBig, download, next_of, within  # noqa: E402
-from in_force import OTHER, PER_DAY, Document, InForce, Problem, allowed_entries, in_days, parse, read_file  # noqa: E402
+from in_force import OTHER, PER_DAY, InForce, Problem, in_days  # noqa: E402
 from lockfiles import INSTALLED, LOCKS, installed, program_names  # noqa: E402
 from names import NAMES  # noqa: E402
 from project import NO_WAIT, Project, programs_in, shadows, with_packages  # noqa: E402
@@ -860,11 +864,8 @@ def ask(prompt):
 
 def print_allowed(path):
     try:
-        document = Document(read_file(path).content or b"")
-        entries = allowed_entries(document, parse("npm", document))
-    except Problem:
-        entries = None
-    if entries is None:
+        entries = allow_list.read(path)
+    except (ValueError, OSError):
         return 2
     sys.stdout.buffer.write("".join(entry + "\n" for entry in entries).encode("utf-8", "surrogateescape"))
     return 0
@@ -1449,6 +1450,39 @@ def manage_trusted(argv):
         return 0
 
 
+def manage_allow(argv):
+    """`--permit` y `--unpermit`: cambian allow-scripts del .npmrc de la persona con allow_list."""
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="backslashreplace")
+    permit = argv[1] == "--permit"
+    names = list(argv[2:])
+    if not names or any(name.startswith("-") for name in names):
+        print("uso: mcg npm-guard permitir <paquete>…" if permit else "uso: mcg npm-guard quitar <paquete>…",
+              file=sys.stderr)
+        return 2
+    try:
+        before = allow_list.read()
+    except (ValueError, OSError):
+        out("npm-guard: no se pudo leer qué paquetes tienes permitidos, así que la lista no cambió.")
+        return 1
+    try:
+        after = allow_list.change(names if permit else [], [] if permit else names)
+    except ValueError as error:
+        out(f"npm-guard: {visible(str(error))}")
+        return 1
+    except OSError as error:
+        out(f"npm-guard: no se pudo guardar la lista de permitidos ({visible(error.strerror or type(error).__name__)}).")
+        return 1
+    said = " ".join(names)
+    if permit:
+        print(f"npm-guard: npm y yarn 1 ya pueden ejecutar los scripts de instalación de: {said}")
+    elif after == before:
+        print(f"npm-guard: no estaba en la lista de permitidos: {said}")
+    else:
+        print(f"npm-guard: ya no está en la lista de permitidos: {said}")
+    return 0
+
+
 def in_force_of(manager, folder="", asked=None, written=(), program=""):
     if manager != "yarn":
         found = InForce(manager, folder, asked, written)
@@ -1647,6 +1681,11 @@ def installs(argv):
 def run(argv):
     if argv[1:2] in (["--projects"], ["--forget"]):
         return manage_trusted(argv)
+    if argv[1:2] in (["--permit"], ["--unpermit"]):
+        try:
+            return manage_allow(argv)
+        except KeyboardInterrupt:
+            return 1
     try:
         rc = main(argv)
     except KeyboardInterrupt:

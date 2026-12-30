@@ -795,8 +795,7 @@ function _npm_guard_ready {
   local program=$_npm_guard_folder/$1 saved=$_npm_guard_folder/../etc/python python file
   local -a lines
   shift
-  for file in ${program:h}/npm-guard.py \
-    ${program:h}/{in_force,workspaces,project,lockfiles,asked,answers,names,specs,options,yaml_text}.py \
+  for file in ${program:h}/npm-guard.py ${program:h}/{allow_list,in_force,workspaces,project,lockfiles,asked,answers,names,specs,options,yaml_text}.py \
     ${program:h}/{script_words,seals,trusted}.py \
     ${program:h}/{yarn{,_run,_order,_plan,_own,_brings,_after,_scripts,_installed,_published,_project},filter}.py \
     ${program:h}/../lib/{config_readers,store,download,advice,tasks,wait_days,own_list}.py; do
@@ -1090,7 +1089,7 @@ function _npm_guard_order {
   emulate -L zsh
   shift
   local order=${1-} name code
-  local -a list kept
+  local -a list kept  # `list` es de _npm_guard_allowed, que lo llena en el chequeo previo
   (( $# == 0 )) || shift
   if [[ $order == (revisar|check|permitir|allow|quitar|remove) && -z ${(M)@:#[^-]*} ]]; then
     print -ru2 -- "uso: mcg npm-guard $order <paquete>…"
@@ -1143,20 +1142,17 @@ function _npm_guard_order {
       (( code != 127 )) || print -ru2 -- 'npm-guard: no se encontró Python o npm-guard.py, así que no se quitó nada.'
       return $(( code == 127 ? 1 : code )) ;;
     permitir|allow)
-      for name in "$@"; do (( ${list[(Ie)$name]} )) || list+=("$name"); done
-      _npm_guard_outside npm config set "allow-scripts=${(j:,:)list}" --location=user || return
-      print -r -- "npm-guard: npm y yarn 1 ya pueden ejecutar los scripts de instalación de: $*" ;;
+      _npm_guard_python npm --permit "$@"
+      code=$?
+      (( code != 127 )) || { print -ru2 -- 'npm-guard: no se encontró Python o npm-guard.py, así que la lista no cambió.'
+        return 1; }
+      return $code ;;
     quitar|remove)
-      # «quitar x» también saca x@1.2.3
-      for name in $list; do
-        (( ${@[(Ie)$name]} || ${@[(Ie)${name[1]}${${name[2,-1]}%%@*}]} )) || kept+=("$name")
-      done
-      if (( $#kept == $#list )); then
-        print -r -- "npm-guard: no estaba en la lista de permitidos: $*"
-        return 0
-      fi
-      _npm_guard_outside npm config set "allow-scripts=${(j:,:)kept}" --location=user || return
-      print -r -- "npm-guard: ya no está en la lista de permitidos: $*" ;;
+      _npm_guard_python npm --unpermit "$@"
+      code=$?
+      (( code != 127 )) || { print -ru2 -- 'npm-guard: no se encontró Python o npm-guard.py, así que la lista no cambió.'
+        return 1; }
+      return $code ;;
     estado|status|'') _npm_guard_state ;;
     *) print -r -- 'npm-guard revisa los paquetes que nombras antes de que npm, npx, pnpm, pnpx, pn, pnx, bun, bunx, yarn,
 yarnpkg o corepack los descarguen, y te pregunta la primera vez que instalas un proyecto.

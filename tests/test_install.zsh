@@ -17,11 +17,12 @@ test_install_layout_and_modes() {
   says 'Quedó instalada la versión' 'quedaron bloqueados' 'hay que darle el permiso' LAUNCHER=replaced
   only_ours_is_there
   same "$(cd "$INSTALLED" && LC_ALL=C && print -r -- *(DN) etc/*(DN))" "MacCodeGuard.app MacCodeGuard.srchash \
-MacCodeGuardBar.app MacCodeGuardBar.srchash VERSION check-update.zsh clone-guard.zsh etc install lib mac-code-guard.zsh \
-npm-guard own-list.zsh repos shell.zsh wait-days.zsh etc/own-list.lock etc/python"
+MacCodeGuardBar.app MacCodeGuardBar.srchash VERSION apply-lists.zsh check-update.zsh clone-guard.zsh etc install lib \
+mac-code-guard.zsh npm-guard own-list.zsh repos shell.zsh wait-days.zsh etc/own-list.lock etc/python"
   same "$(<"$INSTALLED/etc/python")" "$APPLE_PYTHON"
   local name
-  for name in lib npm-guard repos check-update.zsh clone-guard.zsh own-list.zsh mac-code-guard.zsh shell.zsh wait-days.zsh; do
+  for name in lib npm-guard repos apply-lists.zsh check-update.zsh clone-guard.zsh own-list.zsh mac-code-guard.zsh \
+    shell.zsh wait-days.zsh; do
     diff -r "$REPO/src/$name" "$INSTALLED/$name"
   done
   diff -r -x build.zsh "$REPO/install" "$INSTALLED/install"  # el compilador es simulado
@@ -267,7 +268,10 @@ test_stage_that_is_not_what_was_built() {
     'rm src/lib/own_list.py' own_list.py \
     'rm src/lib/config_readers.py' config_readers.py \
     'rm src/lib/lists_store.py' lists_store.py \
+    'rm src/lib/list_update.py' list_update.py \
+    'rm src/apply-lists.zsh' apply-lists.zsh \
     'rm src/repos/data/lists.json' lists.json \
+    'rm src/npm-guard/allow_list.py' allow_list.py \
     'rm src/npm-guard/in_force.py' in_force.py \
     'rm src/npm-guard/workspaces.py' workspaces.py \
     'rm src/npm-guard/yarn.py' yarn.py \
