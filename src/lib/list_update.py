@@ -11,7 +11,8 @@ listas: las lee como datos.
 
 `etc/lists.json` dice, por lista aplicada, cuándo se aplicó en esta Mac (`date`, ISO local), de qué commit salió
 (`commit`) y su huella (`sha256`), con la cantidad de entradas y la versión de la fuente si la tiene. `updated` es la
-hora del último cambio.
+hora del último cambio. Si ese archivo está dañado o no se entiende, las entradas se rearman con las listas que hay en
+`etc/lists`: así la persona no queda sin poder aplicar una lista nueva.
 
 Uso: list_update.py prepare [NOMBRE…]    imprime una línea JSON con ok, stage, changed y message
      list_update.py apply STAGE ROOT     sale con 0 si aplicó, 1 si rechazó lo preparado, 2 si el uso está mal y 3 si
@@ -373,21 +374,25 @@ def _read_stage(stage: str) -> Tuple[str, List[str], Dict[str, Dict[str, object]
 
 
 def _load_applied(raw: bytes) -> Dict[str, Dict[str, object]]:
-    """Lo que dice el etc/lists.json de la Mac. Lanza _Refused si no se entiende."""
+    """Lo que dice el etc/lists.json de la Mac. Lo dañado o desconocido se ignora: se rearma con las listas de etc/lists.
+
+    Las entradas válidas de las cinco listas se conservan; un nombre que no es de las cinco o una forma que no se
+    entiende se dejan de lado, sin aceptarlos ni dejar a la persona sin poder aplicar.
+    """
     try:
         document = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError) as error:
-        raise _Refused("El etc/lists.json de mac-code-guard no se entiende. No se cambió nada.") from error
+    except (UnicodeDecodeError, ValueError):
+        return {}
     version = document.get("version") if isinstance(document, dict) else None
     lists = document.get("lists") if isinstance(document, dict) else None
     if isinstance(version, bool) or version != 1 or not isinstance(lists, dict):
-        raise _Refused("El etc/lists.json de mac-code-guard no se entiende. No se cambió nada.")
+        return {}
     found: Dict[str, Dict[str, object]] = {}
     for name, entry in lists.items():
         if name not in lists_store.LISTS or not isinstance(entry, dict):
-            raise _Refused("El etc/lists.json de mac-code-guard no se entiende. No se cambió nada.")
+            continue
         if not isinstance(entry.get("date"), str) or not entry["date"]:
-            raise _Refused("El etc/lists.json de mac-code-guard no se entiende. No se cambió nada.")
+            continue
         found[name] = dict(entry)
     return found
 
@@ -472,7 +477,10 @@ def _apply_into(stage: str, root: str) -> Tuple[int, str]:
         old_entries: Dict[str, Dict[str, object]] = {}
         manifest_kind = _kind(etc_fd, "lists.json")
         if manifest_kind == "file":
-            found = _read_regular(etc_fd, "lists.json", MAX_APPLIED)
+            try:
+                found = _read_regular(etc_fd, "lists.json", MAX_APPLIED)
+            except _Refused:  # dañado o demasiado grande: se rearma desde etc/lists
+                found = None
             if found is not None:
                 old_entries = _load_applied(found[0])
         elif manifest_kind is not None:

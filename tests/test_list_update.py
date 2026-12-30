@@ -14,7 +14,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -303,6 +303,87 @@ class ApplyTest(unittest.TestCase):
         self.assertNotEqual(saved["lists"]["known.txt"]["date"], before["lists"]["known.txt"]["date"])
         self.assertEqual(saved["updated"], saved["lists"]["known.txt"]["date"])
         self.assertEqual(saved["lists"]["pass_through.txt"]["date"], "2025-12-20T08:30:00-03:00")
+
+    def test_a_corrupt_manifest_is_rebuilt_from_the_lists(self):
+        pass_through = (self.old / "pass_through.txt").read_bytes()
+        for corrupt in (b"{ esto no es json\n", b"\xff\xfe", b"[]\n", b'{"version": 1, "lists": []}\n'):
+            with self.subTest(corrupt=corrupt):
+                shutil.rmtree(self.root, ignore_errors=True)
+                self.root.mkdir()
+                self.old_root({"known.txt": (self.old_known, "2026-01-01T10:00:00-03:00"),
+                               "pass_through.txt": (pass_through, "2025-12-20T08:30:00-03:00")})
+                etc = self.root / "etc"
+                (etc / "lists.json").write_bytes(corrupt)
+                path = etc / "lists/pass_through.txt"
+                when = 1767323045.0  # 2026-01-02 UTC
+                os.utime(path, (when, when))
+                expected = datetime.fromtimestamp(path.stat().st_mtime).astimezone().replace(
+                    microsecond=0).isoformat()
+                stage = self.make_stage(["known.txt"], {"known.txt": self.new_known})
+                code, said = self.run_apply(stage)
+                self.assertEqual(code, 0, said)
+                saved = json.loads((etc / "lists.json").read_text("utf-8"))
+                self.assertEqual(list(saved["lists"]), ["known.txt", "pass_through.txt"])
+                entry = saved["lists"]["pass_through.txt"]
+                info = lists_store.validate("pass_through.txt", pass_through)
+                self.assertEqual(entry["date"], expected)
+                self.assertEqual((entry["sha256"], entry["count"], entry["version"]), (info["sha256"], info["count"], None))
+                self.assertEqual(entry["commit"], "")
+                self.assertEqual((etc / "lists/pass_through.txt").read_bytes(), pass_through)
+                self.assertEqual(saved["lists"]["known.txt"]["date"], saved["updated"])
+
+    def test_an_unknown_name_in_the_manifest_is_ignored_and_the_siblings_are_kept(self):
+        pass_through = (self.old / "pass_through.txt").read_bytes()
+        before = self.old_root({"known.txt": (self.old_known, "2026-01-01T10:00:00-03:00"),
+                                "pass_through.txt": (pass_through, "2025-12-20T08:30:00-03:00")})
+        etc = self.root / "etc"
+        document = json.loads((etc / "lists.json").read_text("utf-8"))
+        document["lists"]["otra.txt"] = dict(before["lists"]["known.txt"])
+        (etc / "lists.json").write_text(json.dumps(document), "utf-8")
+        stage = self.make_stage(["known.txt"], {"known.txt": self.new_known})
+        code, said = self.run_apply(stage)
+        self.assertEqual(code, 0, said)
+        saved = json.loads((etc / "lists.json").read_text("utf-8"))
+        self.assertEqual(list(saved["lists"]), ["known.txt", "pass_through.txt"])
+        self.assertEqual(saved["lists"]["pass_through.txt"], before["lists"]["pass_through.txt"])
+        self.assertNotIn("otra.txt", saved["lists"])
+
+    def test_a_manifest_of_another_version_is_rebuilt_from_the_lists(self):
+        pass_through = (self.old / "pass_through.txt").read_bytes()
+        self.old_root({"known.txt": (self.old_known, "2026-01-01T10:00:00-03:00"),
+                       "pass_through.txt": (pass_through, "2025-12-20T08:30:00-03:00")})
+        etc = self.root / "etc"
+        document = json.loads((etc / "lists.json").read_text("utf-8"))
+        document["version"] = 2
+        (etc / "lists.json").write_text(json.dumps(document), "utf-8")
+        path = etc / "lists/pass_through.txt"
+        when = datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc).timestamp()
+        os.utime(path, (when, when))
+        expected = datetime.fromtimestamp(path.stat().st_mtime).astimezone().replace(microsecond=0).isoformat()
+        stage = self.make_stage(["known.txt"], {"known.txt": self.new_known})
+        code, said = self.run_apply(stage)
+        self.assertEqual(code, 0, said)
+        saved = json.loads((etc / "lists.json").read_text("utf-8"))
+        self.assertEqual(saved["version"], 1)
+        self.assertEqual(list(saved["lists"]), ["known.txt", "pass_through.txt"])
+        entry = saved["lists"]["pass_through.txt"]
+        self.assertEqual(entry["date"], expected)
+        self.assertNotEqual(entry["date"], "2025-12-20T08:30:00-03:00")
+        self.assertEqual(entry["commit"], "")
+
+    def test_a_link_in_place_of_the_manifest_is_refused(self):
+        self.old_root({"known.txt": (self.old_known, "2026-01-01T10:00:00-03:00")})
+        etc = self.root / "etc"
+        other = self.base / "otro.json"
+        other.write_bytes((etc / "lists.json").read_bytes())
+        (etc / "lists.json").unlink()
+        (etc / "lists.json").symlink_to(other)
+        before = (etc / "lists/known.txt").read_bytes()
+        stage = self.make_stage(["known.txt"], {"known.txt": self.new_known})
+        code, said = self.run_apply(stage)
+        self.assertEqual(code, 1, said)
+        self.assertEqual((etc / "lists/known.txt").read_bytes(), before)
+        self.assertTrue((etc / "lists.json").is_symlink())
 
     def test_a_bad_stage_changes_nothing(self):
         def copied():
