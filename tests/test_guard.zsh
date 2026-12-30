@@ -194,6 +194,25 @@ test_check_with_a_failed_part_is_not_clean() {
   says incompleta
 }
 
+# Apagada o sin permiso, --check no sale con 5 por los navegadores.
+test_check_does_not_need_full_disk_access_when_browser_watch_is_off() {
+  prepare
+  extension 4
+  guard --check
+  exits 0
+  says 'Todo limpio'
+  mkdir -p "$DATA"
+  print on > "$DATA/browser-watch"
+  guard --check
+  exits 0
+  says 'Todo limpio'
+  mkdir -p "$HOME/Library/Application Support/com.apple.TCC"
+  print x > "$HOME/Library/Application Support/com.apple.TCC/TCC.db"
+  guard --check
+  exits 1
+  says 'está cargada desde una carpeta'
+}
+
 test_check_writes_nothing() {
   prepare
   local before
@@ -531,7 +550,7 @@ test_baseline_request_saves_what_is_there() {
   watch 2
   is_gone "$DATA/request-baseline"
   grep -qxF 'LA ~/Library/LaunchAgents/com.example.plist' "$DATA/baseline.txt"
-  grep -qxF 'MARK browsers' "$DATA/baseline.txt"
+  not grep -qxF 'MARK browsers' "$DATA/baseline.txt"
   pending rc_changed
   guard --ack
   watch 1
@@ -585,7 +604,7 @@ test_baseline_is_refused_with_a_warning_not_accepted() {
 test_baseline_is_refused_if_something_was_not_seen() {
   prepare
   local failure
-  for failure in 'check_files() { return 1; }' 'check_shell_files() { return 1; }' 'check_browsers() { : $(( 1 / 0 )); }'; do
+  for failure in 'check_files() { return 1; }' 'check_shell_files() { return 1; }'; do
     rm -rf "$DATA"
     guard --request baseline
     override TICK=1 QUICK_EVERY=1 REST=1 ROUNDS=2 "$failure"
@@ -593,6 +612,13 @@ test_baseline_is_refused_if_something_was_not_seen() {
     is_gone "$DATA/baseline.txt"
     logged 'No se guardó porque algo no se pudo revisar'
   done
+  rm -rf "$DATA"
+  watch_browsers
+  guard --request baseline
+  override TICK=1 QUICK_EVERY=1 REST=1 ROUNDS=2 'check_browsers() { : $(( 1 / 0 )); }'
+  watch_command
+  is_gone "$DATA/baseline.txt"
+  logged 'No se guardó porque algo no se pudo revisar'
   rm -rf "$DATA"
   chmod 000 ~/.npmrc
   refused 'algo no se pudo revisar'
@@ -687,6 +713,48 @@ test_baseline_that_crashes_does_not_stop_the_watch() {
   logged 'No se guardó la línea base'
 }
 
+# La primera vez que se enciende con permiso se toma la línea base de navegadores, una sola vez, y lo que ya estaba no es
+# nuevo. Apagada nunca se toma.
+test_browser_baseline_is_taken_once_when_enabled_with_permission() {
+  prepare
+  guard --request baseline
+  watch 2
+  [[ -f $DATA/baseline.txt ]]
+  not grep -qxF 'MARK browsers' "$DATA/baseline.txt"
+  native_host "$SUPPORT/Google/Chrome" com.example.app /Applications/X.app/host
+  extension 1
+  mkdir -p "$DATA"
+  print on > "$DATA/browser-watch"
+  watch 1
+  not grep -qxF 'MARK browsers' "$DATA/baseline.txt"
+  mkdir -p "$HOME/Library/Application Support/com.apple.TCC"
+  print x > "$HOME/Library/Application Support/com.apple.TCC/TCC.db"
+  watch 1
+  grep -qxF 'MARK browsers' "$DATA/baseline.txt"
+  grep -q '^NMH ' "$DATA/baseline.txt"
+  not pending new_native_host
+  not pending new_profile
+  not pending new_extension
+  local before=$(<"$DATA/baseline.txt") count=$(grep -c '^MARK browsers$' "$DATA/baseline.txt")
+  watch 1
+  [[ $(<"$DATA/baseline.txt") == $before && $count == 1 ]]
+}
+
+# Apagar no cierra ni borra un hallazgo real de navegador que ya estaba abierto.
+test_turning_off_browser_watch_keeps_real_browser_alerts() {
+  prepare
+  watch_browsers
+  extension 4
+  watch 1
+  pending unpacked_extension
+  state_is alert
+  print off > "$DATA/browser-watch"
+  watch 1
+  pending unpacked_extension
+  [[ $(entry unpacked_extension state) == open ]]
+  state_is alert
+}
+
 # --- Terminar la instalación ---
 
 # Cada prueba espera un solo pedido: una revisión completa tarda unos 2 s y la vigilancia vive 60.
@@ -724,6 +792,7 @@ test_finish_install_with_a_reviewed_alert_that_is_yours() {
   print -r -- '<plist version="1.0"><dict><key>ExtensionInstallForcelist</key><array><string>aaaabbbbccccddddeeeeffffgggghhhh</string></array></dict></plist>' \
     > "$SYS/Library/Managed Preferences/com.google.Chrome.plist"
   mkdir -p ~/"Library/Application Support/Google/Chrome/Default"
+  watch_browsers
   start_watch QUICK_EVERY=2 REST=1 \
     'check_browsers() { "$PYTHON" -I -B "$LIB/browsers.py" check --home "$HOME" --sys "$SYS" | read_findings; }'
   pending forced_policy
@@ -834,6 +903,33 @@ test_finish_install_without_network_and_with_a_port_in_use() {
   exits 4  # ahora se sabe: está encendido
   pending remote_access
   kill $SERVER
+  stop_watch
+}
+
+# Sin la opción, o sin el permiso necesario, la instalación termina y la línea base queda sin navegadores.
+test_finish_install_without_permission_or_browser_watch() {
+  prepare
+  start_watch QUICK_EVERY=2 REST=1
+  guard --finish-install
+  exits 0
+  one_line
+  [[ -f $DATA/baseline.txt ]]
+  not grep -qxF 'MARK browsers' "$DATA/baseline.txt"
+  not grep -q '^NMH ' "$DATA/baseline.txt"
+  stop_watch
+}
+
+test_finish_install_with_browser_watch_on_and_without_permission() {
+  prepare
+  mkdir -p "$DATA"
+  print on > "$DATA/browser-watch"
+  start_watch QUICK_EVERY=2 REST=1
+  guard --finish-install
+  exits 0
+  one_line
+  [[ -f $DATA/baseline.txt ]]
+  not grep -qxF 'MARK browsers' "$DATA/baseline.txt"
+  not grep -q '^NMH ' "$DATA/baseline.txt"
   stop_watch
 }
 
@@ -953,6 +1049,7 @@ test_accept_ack_and_pending() {
 
 test_alert_that_ends_waits_for_a_person() {
   prepare
+  watch_browsers
   guard --request baseline
   watch 2
   connection node 300 104.21.85.56:443

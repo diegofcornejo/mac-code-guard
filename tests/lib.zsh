@@ -247,6 +247,14 @@ baseline() {
   print -rl -- "$@" > "$DATA/baseline.txt"
 }
 
+# watch_browsers: la opción de vigilar el navegador encendida y la vigilancia con Acceso total al disco.
+watch_browsers() {
+  mkdir -p "$DATA" "$HOME/Library/Application Support/com.apple.TCC"
+  print on > "$DATA/browser-watch"
+  print x > "$HOME/Library/Application Support/com.apple.TCC/TCC.db"
+  browser_watch_on
+}
+
 # native_host CARPETA NOMBRE PROGRAMA: un puente entre el navegador de esa carpeta y un programa.
 native_host() {
   mkdir -p "$1/NativeMessagingHosts"

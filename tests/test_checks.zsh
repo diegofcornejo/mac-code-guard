@@ -680,7 +680,7 @@ test_native_host_missing_from_the_baseline_is_warning() {
   touch "$SUPPORT/Google/Chrome/NativeMessagingHosts/"{.DS_Store,leeme.txt}
   check_native_hosts
   nothing
-  baseline 'NMH /Library/Google/Chrome/NativeMessagingHosts/com.example.app.json'
+  baseline 'MARK browsers' 'NMH /Library/Google/Chrome/NativeMessagingHosts/com.example.app.json'
   check_native_hosts
   only aviso 5 new_native_host '~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.example.app.json' \
     $'\0'"Si acabas de instalar algo y lo reconoces, márcalo como revisado. Si no, $SOURCE"$'\0'
@@ -700,7 +700,7 @@ test_native_host_that_cannot_be_read_is_blocked() {
   check_native_hosts
   only alerta 5 malware_native_host
   native_host "${folder:h}" com.example.app /Applications/X.app/host
-  baseline 'LA ~/x'
+  baseline 'MARK browsers' 'LA ~/x'
   stays_open 5 check_native_hosts new_native_host 000 "$DATA/baseline.txt"
 }
 
@@ -725,6 +725,7 @@ test_damaged_native_host_is_warning_and_closes_nothing() {
 # Lo que no se pudo revisar no queda aprobado: cuando se entienda, es nuevo.
 test_damaged_native_host_is_not_in_the_baseline() {
   setup
+  watch_browsers
   local folder="$SUPPORT/Google/Chrome"
   native_host "$folder" com.example.app /Applications/X.app/host
   head -c 1100000 /dev/zero > "$folder/NativeMessagingHosts/com.example.otro.json"
@@ -2332,6 +2333,7 @@ test_reviewed_external_extension_comes_back_if_it_changes() {
 
 test_baseline_accepts_what_is_there() {
   setup
+  watch_browsers
   launch_item ~/Library/LaunchAgents/$'a\nb.plist' /bin/ls
   launch_item ~/Library/LaunchAgents/"l'été [b]*.plist" /bin/ls
   proxy 10.0.0.9
@@ -2387,14 +2389,95 @@ test_incomplete_baseline_fails() {
   not system_baseline > /dev/null
   (( ! $#FINDINGS && ! $#BLOCKED ))
   setup
+  watch_browsers
   extension 1
   system_baseline > /dev/null
   chmod 000 "$SUPPORT/Google/Chrome/Default/Preferences"
   not system_baseline > /dev/null
   setup
+  watch_browsers
   mkdir -p "$SUPPORT/Vivaldi/NativeMessagingHosts"
   system_baseline > /dev/null
   chmod 000 "$SUPPORT/Vivaldi/NativeMessagingHosts"
   not system_baseline > /dev/null
   chmod 700 "$SUPPORT/Vivaldi/NativeMessagingHosts"
+}
+
+# --- Vigilar tu navegador ---
+
+# Apagada no se revisa ningún navegador; encendida sin permiso tampoco, y no es un error de la revisión.
+test_browsers_are_checked_only_with_browser_watch_and_permission() {
+  setup
+  extension 4
+  native_host "$SUPPORT/Google/Chrome" com.example.app "$HOME/.local/bin/AbCd1234/host"
+  mkdir -p "$HOME/Library/Application Support/com.apple.TCC"
+  print x > "$HOME/Library/Application Support/com.apple.TCC/TCC.db"
+  full_checks --no-save
+  (( ! $#FINDINGS && ! $#BLOCKED ))
+  mkdir -p "$DATA"
+  print on > "$DATA/browser-watch"
+  rm "$HOME/Library/Application Support/com.apple.TCC/TCC.db"
+  browser_watch_on
+  full_checks --no-save
+  (( ! $#FINDINGS && ! $#BLOCKED ))
+  print x > "$HOME/Library/Application Support/com.apple.TCC/TCC.db"
+  reset
+  full_checks --no-save
+  found alerta 5 malware_native_host
+  found alerta 6 unpacked_extension
+  (( $#FINDINGS == 2 && ! $#BLOCKED ))
+}
+
+test_browser_checks_are_not_called_when_off_or_without_permission() {
+  setup
+  local called="$T/navegador"
+  check_native_hosts() { print native >> "$called"; }
+  check_browsers() { print browsers >> "$called"; }
+  check_browser_flags() { print flags >> "$called"; }
+  full_checks --no-save
+  [[ ! -e $called ]]
+  mkdir -p "$DATA"
+  print on > "$DATA/browser-watch"
+  browser_watch_on
+  full_checks --no-save
+  [[ ! -e $called ]]
+  mkdir -p "$HOME/Library/Application Support/com.apple.TCC"
+  print x > "$HOME/Library/Application Support/com.apple.TCC/TCC.db"
+  full_checks --no-save
+  [[ $(<"$called") == $'flags\nnative\nbrowsers' ]]
+}
+
+# Apagada o sin permiso, la parte de navegadores no se guarda en la línea base ni hace fallar el resto.
+test_baseline_skips_browsers_when_off_or_without_permission() {
+  setup
+  proxy 10.0.0.1
+  extension 1
+  native_host "$SUPPORT/Google/Chrome" com.example.app /Applications/X.app/host
+  chmod 000 "$SUPPORT/Google/Chrome"
+  system_baseline > "$T/before"
+  [[ $(<"$T/before") == *$'NET proxy\tHTTP'* ]]
+  [[ $(<"$T/before") != *('NMH '|'MARK browsers')* ]]
+  mkdir -p "$DATA"
+  print on > "$DATA/browser-watch"
+  browser_watch_on
+  system_baseline > "$T/without"
+  [[ $(<"$T/without") == *$'NET proxy\tHTTP'* ]]
+  [[ $(<"$T/without") != *('NMH '|'MARK browsers')* ]]
+  chmod 700 "$SUPPORT/Google/Chrome"
+  mkdir -p "$HOME/Library/Application Support/com.apple.TCC"
+  print x > "$HOME/Library/Application Support/com.apple.TCC/TCC.db"
+  system_baseline > "$T/with"
+  [[ $(<"$T/with") == *'NMH '* && $(<"$T/with") == *'MARK browsers'* ]]
+}
+
+# La línea base guardada con la vigilancia apagada no tiene la marca de los navegadores: lo que ya está no es nuevo.
+test_native_host_is_not_new_without_browser_baseline() {
+  setup
+  native_host "$SUPPORT/Google/Chrome" com.example.app /Applications/X.app/host
+  baseline 'LA ~/Library/LaunchAgents/a.plist'
+  check_native_hosts
+  nothing
+  baseline 'MARK browsers' 'LA ~/Library/LaunchAgents/a.plist'
+  check_native_hosts
+  only aviso 5 new_native_host com.example.app.json
 }

@@ -3,6 +3,75 @@
 # Cada check_* agrega sus hallazgos a FINDINGS, así que nunca se llama dentro de $(…).
 # Si no pudo mirar algo lo dice con `blocked`: callar sería decir que está limpio.
 
+# --- Qué revisar en cada vuelta ---
+
+BROWSER_WATCH=off  # on si la persona eligió vigilar su navegador; lo lee browser_watch_on en cada vuelta
+BASELINE_MARK='MARK browsers'  # la línea que browsers.py pone en la línea base cuando revisa navegadores
+
+# browser_watch_on: lee la opción de la persona, sin cargarla, y la deja en BROWSER_WATCH: on u off. Como
+# browser_watch.py, solo un archivo normal que dice «on» con su salto de línea está encendido, y nunca se sigue un enlace.
+browser_watch_on() {
+  local file=$DATA/browser-watch
+  BROWSER_WATCH=off
+  [[ -f $file && ! -L $file ]] || return 0
+  read_start "$file" 5 || return 0  # uno de verdad dice «on\n» u «off\n»: no hay por qué leer más
+  if [[ $REPLY == $'on\n' ]]; then BROWSER_WATCH=on; fi
+  return 0
+}
+
+# browser_checks_on: si hay que revisar los navegadores en esta vuelta: la opción está encendida y la vigilancia tiene
+# Acceso total al disco. Sin el permiso no se revisan: saldría `blocked` en vez de lo que hay, y no es un error de la
+# instalación. Deja el permiso en REPLY: 1, 0 o unknown.
+browser_checks_on() {
+  [[ $BROWSER_WATCH == on ]] || return 1
+  full_disk_access
+  [[ $REPLY == 1 ]]
+}
+
+# survive ORDEN…: la corre y dice si terminó bien. Un error grave de zsh no termina la vigilancia.
+survive() {
+  local failed=1
+  { "$@" && failed=0; } always { TRY_BLOCK_ERROR=0; }
+  return failed
+}
+
+# run_check SECCIONES REVISIÓN…: si falla, esas secciones cuentan como no revisadas y las demás siguen.
+run_check() {
+  local -a sections=(${(s:,:)1})
+  shift
+  survive "$@" && return
+  BLOCKED+=($sections)
+  finding info $sections[1] check_failed $1 'Una revisión falló' \
+    "No terminó «$1», así que no se sabe si ahí hay algo nuevo. Lo que ya estaba abierto sigue abierto." \
+    "$IF_REPEATED"
+  return 1
+}
+
+# quick_checks [--no-save]
+quick_checks() {
+  run_check 1 check_network
+  run_check 2 check_processes
+  ! browser_checks_on || run_check 2 check_browser_flags
+  SHELL_FILES_READY=0
+  ! run_check 4 check_shell_files "$@" || SHELL_FILES_READY=1
+}
+
+# full_checks [--no-save]
+full_checks() {
+  run_check 1 resolve_c2_ips
+  quick_checks "$@"
+  run_check 3 check_persistence
+  if browser_checks_on; then
+    run_check 5 check_native_hosts
+    run_check 6,7,12 check_browsers "$@"
+  fi
+  run_check 8 check_files
+  run_check 9 check_hosts_block
+  run_check 10 check_supply_chain
+  run_check 11 check_campaign_family
+  run_check 13 check_network_config
+}
+
 # --- 1. Red ---
 
 INTERPRETERS='(node|python|python3|python3.<->|Python|bun|deno|osascript|curl|sh|bash|zsh)'
@@ -204,29 +273,51 @@ load_baseline() {
   BASELINE=("${(@f)text}")
 }
 
-# Imprime lo que hay hoy, para guardarlo como línea base. Falla si algo no se pudo leer: con
-# una línea base incompleta, lo que ya estaba parecería nuevo.
-# Los datos de cada línea van separados por tabuladores.
-system_baseline() {
-  local -a FINDINGS lines  # en las listas de abajo `blocked` escribe en estas, no en las globales
+# browser_baseline_saved: si la línea base ya cargada en BASELINE tiene la parte de los navegadores. Sin ella, lo que hay
+# en los navegadores no es «nuevo»: la línea base se guardó con la vigilancia apagada.
+browser_baseline_saved() {
+  (( ${BASELINE[(Ie)$BASELINE_MARK]} ))
+}
+
+# browser_baseline: deja en reply las líneas de la línea base que son de los navegadores: los puentes (5) y los perfiles,
+# extensiones y contactos (12). Falla si no pudo leer todo, y no agrega hallazgos a los globales.
+browser_baseline() {
+  local file output
+  local -a files FINDINGS
   local -aU BLOCKED
-  local file
-  list_launch_items
-  for file in $reply; do
-    show "$file"
-    lines+=("LA $REPLY")
-  done
   list_native_hosts
-  for file in $reply; do
+  files=($reply)
+  reply=()
+  for file in $files; do
     if ! read_file "$file"; then
       ! why_damaged "$file" || continue  # no se revisó: cuando se entienda, será nuevo
       [[ ! -O $file ]] || blocked 5 "$file"
     fi
     show "$file"
-    lines+=("NMH $REPLY")
+    reply+=("NMH $REPLY")
   done
-  file=$("$PYTHON" -I -B "$LIB/browsers.py" baseline --home "$HOME" --sys "$SYS" 2>/dev/null) || blocked 12 'los navegadores'
-  lines+=(${(f)file})
+  output=$("$PYTHON" -I -B "$LIB/browsers.py" baseline --home "$HOME" --sys "$SYS" 2>/dev/null) || blocked 12 'los navegadores'
+  reply+=(${(f)output})
+  (( ! $#BLOCKED ))
+}
+
+# Imprime lo que hay hoy, para guardarlo como línea base. Falla si algo no se pudo leer: con
+# una línea base incompleta, lo que ya estaba parecería nuevo.
+# Los datos de cada línea van separados por tabuladores. Con la vigilancia de navegadores apagada, o sin el permiso que
+# necesita, no guarda nada de los navegadores.
+system_baseline() {
+  local -a FINDINGS lines  # en las listas de abajo `blocked` escribe en estas, no en las globales
+  local -aU BLOCKED
+  local file browser_failed=0
+  list_launch_items
+  for file in $reply; do
+    show "$file"
+    lines+=("LA $REPLY")
+  done
+  if browser_checks_on; then
+    browser_baseline || browser_failed=1
+    lines+=($reply)
+  fi
   list_network_settings
   lines+=($reply)
   list_remote_ports
@@ -234,7 +325,7 @@ system_baseline() {
   list_trusted_certs
   lines+=($reply)
   print -rl -- $lines
-  (( ! $#BLOCKED ))
+  (( ! $#BLOCKED && ! browser_failed ))
 }
 
 # --- 3. Arranque automático ---
@@ -342,6 +433,7 @@ check_native_hosts() {
   local signs='\.local\\?/bin\\?/|/Library\\?/Caches\\?/'
   local hidden='\\u00(2[eEfF]|3[0-9]|[46][1-9a-fA-F]|[57][0-9aA])'
   ! load_baseline 5 || has_baseline=1
+  (( ! has_baseline )) || browser_baseline_saved || has_baseline=0
   list_native_hosts
   for file in $reply; do
     show "$file"

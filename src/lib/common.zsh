@@ -37,6 +37,26 @@ choose_python() {
 }
 choose_python
 
+# full_disk_access: deja en REPLY si la vigilancia tiene Acceso total al disco: 1, 0 o unknown. Sin ese permiso, macOS no
+# deja abrir la lista donde guarda los permisos. Cuenta la del sistema: en macOS 27.3 la de la persona no existe.
+full_disk_access() {
+  local list said fd
+  for list in "$SYS" "$HOME"; do
+    list+='/Library/Application Support/com.apple.TCC/TCC.db'
+    if said=$(sysopen -r -o nonblock -u fd -- "$list" 2>&1); then
+      [[ -f $list && ! -L $list ]] || break  # otra cosa en su lugar se abre sin el permiso
+      REPLY=1
+      return
+    fi
+    case $said in
+      *': '(operation not permitted|permission denied)) REPLY=0; return ;;
+      *': '(no such file or|not a)' directory') ;;
+      *) break ;;  # existe, y no se abrió por otra razón
+    esac
+  done
+  REPLY=unknown
+}
+
 # read_wait: deja en REPLY los días de espera que eligió la persona, o 7 si no eligió. Si el archivo está dañado, falla y deja
 # el motivo. Sin un motivo, lo que falló es el programa.
 read_wait() { REPLY=$("$PYTHON" -I -B "$LIB/wait_days.py" "$WAIT_DAYS" show 2>/dev/null) }

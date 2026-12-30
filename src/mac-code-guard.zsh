@@ -73,73 +73,29 @@ print_findings() { print -rn -- "${(j::)FINDINGS}"; }
 
 # --- Revisiones ---
 
-# survive ORDEN…: la corre y dice si terminó bien. Un error grave de zsh no termina la vigilancia.
-survive() {
-  local failed=1
-  { "$@" && failed=0; } always { TRY_BLOCK_ERROR=0; }
-  return failed
-}
-
-# run_check SECCIONES REVISIÓN…: si falla, esas secciones cuentan como no revisadas y las demás siguen.
-run_check() {
-  local -a sections=(${(s:,:)1})
-  shift
-  survive "$@" && return
-  BLOCKED+=($sections)
-  finding info $sections[1] check_failed $1 'Una revisión falló' \
-    "No terminó «$1», así que no se sabe si ahí hay algo nuevo. Lo que ya estaba abierto sigue abierto." \
-    "$IF_REPEATED"
-  return 1
-}
-
-# quick_checks [--no-save]
-quick_checks() {
-  run_check 1 check_network
-  run_check 2 check_processes
-  run_check 2 check_browser_flags
-  SHELL_FILES_READY=0
-  ! run_check 4 check_shell_files "$@" || SHELL_FILES_READY=1
-}
-
-# full_checks [--no-save]
-full_checks() {
-  run_check 1 resolve_c2_ips
-  quick_checks "$@"
-  run_check 3 check_persistence
-  run_check 5 check_native_hosts
-  run_check 6,7,12 check_browsers "$@"
-  run_check 8 check_files
-  run_check 9 check_hosts_block
-  run_check 10 check_supply_chain
-  run_check 11 check_campaign_family
-  run_check 13 check_network_config
-}
-
-# full_disk_access: deja en REPLY si la vigilancia tiene Acceso total al disco: 1, 0 o unknown. Sin ese permiso, macOS no
-# deja abrir la lista donde guarda los permisos. Cuenta la del sistema: en macOS 27.3 la de la persona no existe.
-full_disk_access() {
-  local list said fd
-  for list in "$SYS" "$HOME"; do
-    list+='/Library/Application Support/com.apple.TCC/TCC.db'
-    if said=$(sysopen -r -o nonblock -u fd -- "$list" 2>&1); then
-      [[ -f $list && ! -L $list ]] || break  # otra cosa en su lugar se abre sin el permiso
-      REPLY=1
-      return
-    fi
-    case $said in
-      *': '(operation not permitted|permission denied)) REPLY=0; return ;;
-      *': '(no such file or|not a)' directory') ;;
-      *) break ;;  # existe, y no se abrió por otra razón
-    esac
-  done
-  REPLY=unknown
-}
-
 # save_findings OPCIÓN…: compara lo encontrado con lo anterior y lo registra. Falla si no pudo con todo.
 save_findings() {
+  local browser_watch=off
+  browser_checks_on && browser_watch=on
   full_disk_access
-  print_findings | events reconcile "$@" --blocked "${(j:,:)BLOCKED}" --fda $REPLY || return
+  print_findings | events reconcile "$@" --blocked "${(j:,:)BLOCKED}" --fda $REPLY --browser-watch $browser_watch || return
   (( ! SHELL_FILES_READY )) || save_shell_files
+}
+
+# save_browser_baseline: la primera vez que la vigilancia de los navegadores está encendida con su permiso, agrega a la
+# línea base lo que ya había en los navegadores: sin eso, al encenderla todo lo existente parecería nuevo. La toma una
+# sola vez y no toca el resto de la línea base. Si todavía no hay línea base, la guarda la instalación o el pedido.
+save_browser_baseline() {
+  local text
+  local -a known
+  browser_checks_on || return 0
+  text=$("$PYTHON" -I -B "$LIB/store.py" "$DATA" read baseline.txt 2>/dev/null) || return 0
+  known=(${(f)text})
+  (( ! ${known[(Ie)$BASELINE_MARK]} )) || return 0
+  browser_baseline || return 0
+  { print -rn -- "$text"; [[ -z $text || $text == *$'\n' ]] || print; print -rl -- $reply } |
+    store write baseline.txt || true  # si no se puede, se vuelve a probar en la próxima revisión completa
+  return 0
 }
 
 check_and_save_quick() {
@@ -149,9 +105,12 @@ check_and_save_quick() {
 }
 
 check_and_save_all() {
+  local sections=1,2,3,4,5,6,7,8,9,10,11,12,13
   FINDINGS=() BLOCKED=()
+  save_browser_baseline
   full_checks
-  save_findings --sections 1,2,3,4,5,6,7,8,9,10,11,12,13 --full
+  browser_checks_on || sections=1,2,3,4,8,9,10,11,13
+  save_findings --sections $sections --full
 }
 
 # --- Vigilancia ---
@@ -178,6 +137,7 @@ watch() {
   integer until_full=FULL_EVERY rest second round
   for (( round = 1; ; round++ )); do
     choose_python  # el de antes puede desaparecer con una actualización, y esto sigue corriendo
+    browser_watch_on
     case $next in
       check) survive check_and_save_all ;;
       baseline) save_baseline ;;
@@ -285,6 +245,7 @@ finish_install() {
 
 check_by_hand() {
   local text result=0
+  browser_watch_on
   full_checks --no-save
   text=$(print_findings | "$PYTHON" -I -B "$LIB/report.py" "${(j:,:)BLOCKED}" 2>/dev/null) || result=$?
   if [[ -z $text ]]; then  # Python también sale con 1 cuando se cae

@@ -32,7 +32,8 @@ from redact import redact  # noqa: E402
 from store import FileTooLarge, Store, StoreError  # noqa: E402
 
 USAGE = """Uso: events.py DATA ORDEN
-  reconcile --sections 1,2,4 [--blocked 6,7] [--full] [--fda 0|1|unknown]   (hallazgos por stdin)
+  reconcile --sections 1,2,4 [--blocked 6,7] [--full] [--fda 0|1|unknown] [--browser-watch on|off]
+                                                                              (hallazgos por stdin)
   add info|actualizacion TITLE DETAIL ACTION
   review KEY [DIGEST [ESTADO]] | accept KEY [DIGEST]   (con DIGEST y ESTADO, solo si no cambió)
   ack | pending | clear | export RUTA
@@ -53,6 +54,7 @@ MAX_RAW = 64 * 1024  # ocultar credenciales puede gastar 130 veces el tamaño de
 
 TEST_SECTION = 0  # la alerta de prueba: siempre avisa y no cuenta como revisión
 SECTIONS = set(range(1, 14))
+BROWSER_SECTIONS = {5, 6, 7, 12}  # las que no se revisan cuando no se vigila el navegador
 # Un archivo que no se entiende se puede aceptar, para que uno viejo no impida terminar la instalación.
 # Pero dañarlo no demuestra que lo que tenía ya no esté: mientras siga ahí, no se cierran las alertas de su sección.
 DAMAGED = "damaged_browser_file"
@@ -766,26 +768,29 @@ def close_missing(
     return events
 
 
-def reconcile_options(args: List[str]) -> Tuple[Set[int], Set[int], bool, Dict[str, Optional[bool]]]:
-    """Las secciones, las que no se vieron, si es completa y lo que se sabe del permiso: vacío si nadie lo miró."""
+def reconcile_options(args: List[str]) -> Tuple[Set[int], Set[int], bool, Dict[str, Optional[bool]], bool]:
+    """Las secciones, las que no se vieron, si es completa, lo que se sabe del permiso y si se vigila el navegador."""
     answers = {"0": False, "1": True, "unknown": None}
+    watches = {"on": True, "off": False}
 
     def sections(text: str) -> Set[int]:
         return {int(number) for number in text.split(",") if number}
 
     try:
-        pairs, extra = getopt.getopt(args, "", ["sections=", "blocked=", "full", "fda="])
+        pairs, extra = getopt.getopt(args, "", ["sections=", "blocked=", "full", "fda=", "browser-watch="])
         options = dict(pairs)
         if extra:
             raise UsageError
         fda = {"fda": answers[options["--fda"]]} if "--fda" in options else {}
-        return sections(options["--sections"]), sections(options.get("--blocked", "")), "--full" in options, fda
+        browsers_watched = watches[options.get("--browser-watch", "on")]
+        return sections(options["--sections"]), sections(options.get("--blocked", "")), "--full" in options, fda, \
+            browsers_watched
     except (getopt.GetoptError, KeyError, ValueError) as error:
         raise UsageError from error
 
 
 def reconcile(folder: Folder, *args: str) -> None:
-    sections, blocked, full, fda = reconcile_options(list(args))
+    sections, blocked, full, fda, browsers_watched = reconcile_options(list(args))
     # Se lee antes de tomar el turno: las revisiones pueden tardar.
     data = sys.stdin.buffer.read(MAX_INPUT + 1)
     findings, understood = parse_findings(data[:MAX_INPUT])
@@ -830,7 +835,10 @@ def reconcile(folder: Folder, *args: str) -> None:
                 update_log(folder.store, [], now, clean=True)
         # Si algo no se pudo leer o guardar, lo que se encontró puede no estar en ninguna parte.
         looked_at = set() if folder.problems else checked
-        fresh["unchecked"] = sorted((unchecked_sections(folder, status) | sections & SECTIONS) - looked_at)
+        unchecked = (unchecked_sections(folder, status) | sections & SECTIONS) - looked_at
+        if not browsers_watched:  # sin vigilar el navegador, esas secciones no se esperan revisar
+            unchecked -= BROWSER_SECTIONS
+        fresh["unchecked"] = sorted(unchecked)
         update_status(folder, status, entries, **fresh)
 
 
@@ -983,7 +991,7 @@ def export(folder: Folder, path: str) -> None:
 
 # Cada orden, con las cantidades de argumentos que admite.
 COMMANDS = {
-    "reconcile": (reconcile, range(1, 9)), "add": (add, [4]), "review": (review, [1, 2, 3]), "accept": (accept, [1, 2]),
+    "reconcile": (reconcile, range(1, 11)), "add": (add, [4]), "review": (review, [1, 2, 3]), "accept": (accept, [1, 2]),
     "ack": (ack, [0]), "pending": (pending, [0]), "clear": (clear, [0]), "export": (export, [1]),
     "verdict": (verdict, [1]), "baseline-saved": (baseline_saved, [0]),
 }

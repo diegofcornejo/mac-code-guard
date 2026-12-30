@@ -65,10 +65,11 @@ class EventsCase(unittest.TestCase):
         self.assertEqual(result.returncode, code, result.stderr.decode())
         return result
 
-    def reconcile(self, findings=(), sections=ALL, blocked="", full=False, fda=None, code=0):
+    def reconcile(self, findings=(), sections=ALL, blocked="", full=False, fda=None, browser_watch=None, code=0):
         args = ["reconcile", "--sections", sections, "--blocked", blocked]
         args += ["--full"] if full else []
         args += ["--fda", fda] if fda else []
+        args += ["--browser-watch", browser_watch] if browser_watch else []
         return self.run_events(*args, stdin=encode(findings), code=code)
 
     def run_inside(self, *args, stdin=b"", now=None):
@@ -763,6 +764,16 @@ class UncheckedTest(EventsCase):
         self.set_old(EVERY)
         self.run_events("clear")
         self.assertEqual({**self.status(), "unchecked": []}, {**clean, "message": UNSEEN})
+
+    def test_browser_sections_are_not_unchecked_when_their_watch_is_off(self):
+        self.assertEqual(self.check(browser_watch="off"), [])
+        self.assertEqual(self.check(blocked="9"), [9])
+        self.assertEqual(self.check(blocked="9,12", browser_watch="off"), [9])
+        self.set_old([2, 5, 6, 7, 12, 13])
+        self.reconcile(sections="1,2,4", browser_watch="off")
+        self.assertEqual(self.status()["unchecked"], [13])
+        self.set_old([2, 5, 6, 7, 12, 13])
+        self.assertEqual(self.check(blocked="5,6,7,12"), [5, 6, 7, 12])
 
 
 UNSEEN = "Nada nuevo: hay partes que no se pudieron revisar"
