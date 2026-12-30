@@ -185,7 +185,9 @@ test_the_files_of_the_person() {
   used_mac
   local left=$REPO/tests/left_by_1_1_0/home name
   protect
-  for name in .npmrc .bunfig.toml .zshrc Library/Preferences/pnpm/config.yaml; do cmp ~/$name "$left/$name"; done
+  # La lista base quedó vacía: se van los ocho nombres que agregó la 1.1.0, y nada de lo que escribió la persona.
+  same "$(<~/.npmrc)" "$(grep -v '^allow-scripts=' "$left/.npmrc")"
+  for name in .bunfig.toml .zshrc Library/Preferences/pnpm/config.yaml; do cmp ~/$name "$left/$name"; done
   same "$(<~/.yarnrc.yml)" $'npmMinimalAgeGate: 10080\nenableScripts: false'
   # Al desinstalar sale todo lo que puso la 1.1.0, y queda lo de la persona.
   for name in npm pnpm bun yarn zshrc; do settings remove --home "$HOME" --part $name; done

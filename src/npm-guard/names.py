@@ -1,4 +1,4 @@
-"""Lo que pidió alguna vez, en cualquier versión, cada paquete que la instalación deja correr scripts: es lo que pueden buscar
+"""Lo que pidió alguna vez, en cualquier versión, cada paquete que la instalación permitía de fábrica: es lo que pueden buscar
 sus instaladores. Preguntarlo cada vez serían 14 MB entre todos. La tabla la escribe tools/update-names.py.
 
 Los que empiezan igual van juntos: @esbuild/{linux-x64 win32-x64} son @esbuild/linux-x64 y @esbuild/win32-x64.

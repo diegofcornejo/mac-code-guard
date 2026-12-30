@@ -13,7 +13,6 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "src/npm-guard"), str(ROOT / "install")]
 
 from names import NAMES, asked_by  # noqa: E402
-from user_config import BASE_LIST  # noqa: E402
 
 spec = importlib.util.spec_from_file_location("update_names", ROOT / "tools/update-names.py")
 update_names = importlib.util.module_from_spec(spec)
@@ -25,8 +24,8 @@ KNOWN = json.loads((ROOT / "tests/npm_names.json").read_text())  # lo que dijo e
 class NamesTest(unittest.TestCase):
     def test_table_has_every_name(self):
         """Los de las versiones viejas no se van: una tabla nueva solo puede tener más."""
-        self.assertEqual(sorted(NAMES), sorted(BASE_LIST))
-        self.assertEqual(sorted(KNOWN), sorted(BASE_LIST))
+        self.assertEqual(sorted(NAMES), sorted(update_names.PACKAGES))
+        self.assertEqual(sorted(KNOWN), sorted(update_names.PACKAGES))
         for name, names in KNOWN.items():
             self.assertEqual(sorted(set(names) - set(asked_by(name))), [])
             self.assertEqual(len(asked_by(name)), len(set(asked_by(name))))
@@ -73,7 +72,7 @@ class UpdateTest(unittest.TestCase):
         self.assertEqual(code, 0, said)
         self.assertEqual({name: sorted(names) for name, names in self.table().items()}, {**KNOWN, "bcrypt": ["@bcrypt/linux-x64", "nan", "node-gyp-build"]})
         self.assertIn("bcrypt: 3 nombres", said)
-        self.assertEqual(sorted(self.sent), sorted((name, update_names.npm_guard.SHORT) for name in BASE_LIST))
+        self.assertEqual(sorted(self.sent), sorted((name, update_names.npm_guard.SHORT) for name in update_names.PACKAGES))
 
     def test_changes_nothing_if_something_is_missing_or_odd(self):
         before = self.file.read_text()

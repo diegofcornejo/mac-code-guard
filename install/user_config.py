@@ -16,6 +16,10 @@ cambió o que no se pudo cambiar.
 Lo que se cambió, y qué había antes, queda en protections.json. Con marcas en el propio archivo no bastaría: npm
 escribe ~/.npmrc otra vez, sin comentarios, con cada «npm login» o «npm config set».
 
+La lista base de scripts permitidos está vacía: no se agrega allow-scripts si no hay nada que permitir. Al aplicar se
+quitan de allow-scripts los nombres de LEGACY_BASE_LIST que el registro dice que agregó mac-code-guard; los de la persona
+quedan.
+
 Nunca imprime valores, tampoco en un error: ahí hay contraseñas. Solo nombres de opciones y de archivos.
 
 Sale con 0 si todo quedó como debe, 1 si algo le toca a la persona (dice qué), 2 si el uso es incorrecto y 3 si no se
@@ -68,7 +72,9 @@ LOADS_GUARD = re.compile(
 MAX_LINE = 4096  # LOADS_GUARD ocupa cientos de veces el tamaño de una línea con muchas comillas
 LOADS_OLD_GUARD = re.compile(r"[^#]*npm-guard\.zsh")
 
-BASE_LIST = ("esbuild", "sharp", "prisma", "@prisma/client", "@prisma/engines", "bcrypt", "@swc/core", "fsevents")
+BASE_LIST = ()  # los paquetes con scripts de instalación que se permiten de fábrica: ninguno, los elige la persona
+# Los que agregaba mac-code-guard a allow-scripts hasta la 1.4.0. Al aplicar se quitan de la lista, solo los del registro.
+LEGACY_BASE_LIST = ("esbuild", "sharp", "prisma", "@prisma/client", "@prisma/engines", "bcrypt", "@swc/core", "fsevents")
 FORMATS = {"npm": "{}={}", "pnpm": "{}: {}", "bun": "{} = {}", "yarn": "{}: {}"}
 NONE_IN_NPM_12 = ("allow-git", "allow-remote")  # desde npm 12, si no están valen «none», que es más estricto
 
@@ -182,7 +188,7 @@ def _valid_record(part: str, raw: Dict[str, Any]) -> Record:
         {setting.name: before[setting.name] for setting in limits if setting.name in before
          and (before[setting.name] is None
               or (isinstance(before[setting.name], str) and setting.is_weaker(before[setting.name])))},
-        tuple(name for name in BASE_LIST if name in added),
+        tuple(name for name in BASE_LIST + LEGACY_BASE_LIST if name in added),
         *(raw.get(field) is True for field in ("line", "newline", "created")),
         wrote if type(wrote) is int and wrote in CHOICES else DEFAULT)  # para Python, true también es 1
 
@@ -250,9 +256,9 @@ def our_lines(part: str, order: Order) -> List[str]:
         return [ZSHRC_LINE]
     lines = [FORMATS[part].format(setting.name, setting.value) for setting in settings(part, order.days)
              if setting.name not in order.skipped]
+    scripts = [f"{ALLOW_SCRIPTS}={','.join(BASE_LIST)}"] if BASE_LIST else []
     return {
-        "npm": [*lines, f"{ALLOW_SCRIPTS}={','.join(BASE_LIST)}"], "pnpm": lines, "bun": ["[install]", *lines],
-        "yarn": lines,
+        "npm": [*lines, *scripts], "pnpm": lines, "bun": ["[install]", *lines], "yarn": lines,
     }[part]
 
 
@@ -312,6 +318,29 @@ def what_cancels_the_wait(part: str, layout: Layout, days: int) -> List[str]:
     return []
 
 
+def drop_old_defaults(document: Document, layout: Layout, record: Record, report: Report) -> Record:
+    """Quita de allow-scripts los nombres que agregaba mac-code-guard hasta la 1.4.0, de los que siguen en el registro."""
+    legacy = [name for name in record.added if name in LEGACY_BASE_LIST]
+    if not legacy:
+        return record
+    gone: List[int] = []
+    removed: List[str] = []
+    for place in layout.scripts or ():
+        entries = document.value(place).split(",")
+        left = [entry for entry in entries if entry.strip() not in legacy]
+        if len(left) == len(entries):
+            continue
+        removed += [entry.strip() for entry in entries if entry.strip() in legacy and entry.strip() not in removed]
+        if "".join(left).strip() or not (layout.has_script_list or record.line):
+            document.replace(place, ",".join(left).strip())  # vacía, la línea queda como la había puesto la persona
+        else:
+            gone.append(place.line)  # era nuestra, y sin nada adentro sobra
+    document.delete(gone, record.newline)
+    if removed:
+        report.done.append(f"{were(removed, 'quit')}: ya no se permiten paquetes de scripts de instalación de fábrica")
+    return record._replace(added=tuple(name for name in record.added if name not in legacy), line=False)
+
+
 def apply_settings(part: str, document: Document, record: Record, order: Order, report: Report) -> Record:
     """Pone lo que falta. Con `wait`, solo la espera."""
     is_wait = order.command == "wait"
@@ -359,9 +388,15 @@ def apply_settings(part: str, document: Document, record: Record, order: Order, 
 
     if part == "npm" and not is_wait:
         if layout.scripts is None:
-            what = add_by_hand(our_lines(part, order)[-1:])
-            report.pending.append(f"no se entiende el valor de {ALLOW_SCRIPTS}, así que quedó como estaba. {what}")
+            legacy = [name for name in names if name in LEGACY_BASE_LIST]
+            if legacy:  # no se sabe qué hay en esa línea, así que se dice qué quitar a mano
+                report.pending.append(
+                    f"no se entiende el valor de {ALLOW_SCRIPTS}, así que quedó como estaba. "
+                    f"Quítale a mano lo que agregó mac-code-guard: {listed(legacy)}.")
         else:
+            record = drop_old_defaults(document, layout, record, report)
+            names, line = record.added, record.line
+            layout = parse(part, document)  # las líneas pudieron moverse
             present = {package_name(name) for place in layout.scripts for name in document.value(place).split(",")}
             # Un nombre que ya agregamos y no está lo quitó la persona, aunque se haya ido la línea entera
             missing = [name for name in BASE_LIST if name not in present and name not in names]
@@ -490,9 +525,10 @@ def make_plan(order: Order, part: str, path: str, data: str, report: Report) -> 
         record = (apply_zshrc(document, record, report) if part == "zshrc"
                   else apply_settings(part, document, record, order, report))
         content = document.content()
-        if content == (file.content or b""):
-            return Plan(file, file.content, old, old)
-        require_replaceable(file)
+        if content == (file.content or b"") and record == (Record() if old is None else old):
+            return Plan(file, file.content, old, old)  # tampoco cambió lo anotado
+        if content != file.content:
+            require_replaceable(file)
         return Plan(file, content, record._replace(
             newline=record.newline or document.closed_last_line, created=record.created or file.content is None), old)
     if part == "zshrc":
@@ -509,17 +545,18 @@ def make_plan(order: Order, part: str, path: str, data: str, report: Report) -> 
 
 def carry_out(command: str, part: str, path: str, data: str, plan: Plan, report: Report) -> None:
     file = plan.file
-    if plan.content != file.content:
-        if file.content is not None:
-            where = back_up(data, os.path.basename(FILES[part]), file.content)
-            report.notes.append(f"antes se guardó una copia en ~/{DATA}/{where}")
-        if command != "remove":  # antes que el archivo: un cambio sin anotar no se podría deshacer
-            save_record(data, part, plan.record)
+    replaces = plan.content != file.content
+    if replaces and file.content is not None:
+        where = back_up(data, os.path.basename(FILES[part]), file.content)
+        report.notes.append(f"antes se guardó una copia en ~/{DATA}/{where}")
+    if command != "remove" and plan.record != plan.old_record:
+        save_record(data, part, plan.record)  # antes que el archivo: un cambio sin anotar no se podría deshacer
+    if replaces:
         try:
             # «npm login» y «yarn npm login» guardan ahí la contraseña
             replace_file(path, file, plan.content, 0o600 if part in ("npm", "yarn") else 0o644)
         except BaseException as error:
-            if command != "remove":
+            if command != "remove" and plan.record != plan.old_record:
                 save_record(data, part, plan.old_record)
             if isinstance(error, OSError):
                 raise Problem("no se puede escribir") from error

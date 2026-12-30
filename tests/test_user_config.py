@@ -17,7 +17,8 @@ sys.path.insert(0, str(ROOT / "install"))
 
 import user_config  # noqa: E402
 
-BASE = "esbuild,sharp,prisma,@prisma/client,@prisma/engines,bcrypt,@swc/core,fsevents".split(",")
+# Los ocho que mac-code-guard permitía de fábrica hasta la 1.4.0. La lista base quedó vacía.
+LEGACY = "esbuild,sharp,prisma,@prisma/client,@prisma/engines,bcrypt,@swc/core,fsevents".split(",")
 TOKEN = "npm_" + "S3creto" * 5 + "12"  # inventado, y en partes: entero, quien busca credenciales lo toma por una
 LINE = (
     '[[ -r "/Library/Application Support/MacCodeGuard/shell.zsh" ]] && '
@@ -31,8 +32,7 @@ FILES = {
     "zshrc": ".zshrc",
 }
 PROTECTED = {  # lo que queda en un archivo que no existía
-    "npm": "min-release-age=7\nstrict-allow-scripts=true\nallow-git=root\nallow-remote=root\nallow-scripts="
-           + ",".join(BASE) + "\n",
+    "npm": "min-release-age=7\nstrict-allow-scripts=true\nallow-git=root\nallow-remote=root\n",
     "pnpm": "minimumReleaseAge: 10080\n",
     "bun": "[install]\nminimumReleaseAge = 604800\n",
     "yarn": "npmMinimalAgeGate: 10080\nenableScripts: false\n",
@@ -95,6 +95,14 @@ class ConfigCase(unittest.TestCase):
         path.parent.mkdir(exist_ok=True)
         path.write_bytes(content if isinstance(content, bytes) else content.encode())
         return path
+
+    def old_record(self, part, **changes):
+        """Lo que anotó una versión anterior en protections.json: el registro entero, con esos campos."""
+        record = {"before": {}, "added": [], "line": False, "newline": False, "created": False, "wrote": 7, **changes}
+        self.data.mkdir(parents=True, exist_ok=True)
+        path = self.data / "protections.json"
+        records = json.loads(path.read_text()) if path.exists() else {}
+        path.write_text(json.dumps({**records, part: record}))
 
     def run_config(self, *args, code=0):
         output, errors = (io.TextIOWrapper(io.BytesIO(), encoding="utf-8", write_through=True) for _ in range(2))
@@ -528,9 +536,10 @@ class BackupTest(ConfigCase):
         self.write("npm", "x\0\n")
         with self.nothing_changes():
             said = self.remove("npm", code=1)
-        for name in ("strict-allow-scripts", "allow-git", "allow-remote", "allow-scripts", "esbuild"):
+        for name in ("strict-allow-scripts", "allow-git", "allow-remote"):
             self.assertIn(name, said)
-        for name in ("min-release-age", "sharp", "foo"):
+        self.assertNotIn("    allow-scripts=", said)
+        for name in ("min-release-age", "esbuild", "sharp", "foo"):
             self.assertNotIn(name, said)
 
     def test_record_that_cannot_be_deleted_is_reported(self):
@@ -569,24 +578,23 @@ class NpmTest(ConfigCase):
         self.apply("npm")
         self.assertEqual(self.npmrc.read_text(), content + PROTECTED["npm"])
 
-    def test_npmrc_merges_allow_scripts(self):
-        self.write("npm", "allow-scripts=foo, esbuild@0.21.5 ,@swc/core@1.0.0 || 1.0.1,sharp ; míos\n")
+    def test_npmrc_keeps_allow_scripts_as_the_person_wrote_it(self):
+        content = "allow-scripts=foo, esbuild@0.21.5 ,@swc/core@1.0.0 || 1.0.1,sharp ; míos\n"
+        self.write("npm", content)
         self.apply("npm")
-        first = self.npmrc.read_text().splitlines()[0]
-        self.assertEqual(
-            first, "allow-scripts=foo, esbuild@0.21.5 ,@swc/core@1.0.0 || 1.0.1,sharp,prisma,@prisma/client,"
-                   "@prisma/engines,bcrypt,fsevents ; míos")
+        self.assertEqual(self.npmrc.read_text(), content + PROTECTED["npm"])
 
     def test_allow_scripts_shapes(self):
+        """La lista de la persona queda como está: la instalación ya no agrega ningún nombre."""
         for before, after in (
-            ("allow-scripts=", "allow-scripts=" + ",".join(BASE)),
-            ("allow-scripts = 'foo'", "allow-scripts = 'foo," + ",".join(BASE) + "'"),
-            ('allow-scripts="foo,"', 'allow-scripts="foo,' + ",".join(BASE) + ',"'),
-            ("allow-scripts=esbuild\nallow-scripts=foo", "allow-scripts=esbuild\nallow-scripts=foo," + ",".join(BASE)),
-            ("allow-scripts=" + ",".join(BASE), "allow-scripts=" + ",".join(BASE)),
+            ("allow-scripts=", "allow-scripts="),
+            ("allow-scripts = 'foo'", "allow-scripts = 'foo'"),
+            ('allow-scripts="foo,"', 'allow-scripts="foo,"'),
+            ("allow-scripts=esbuild\nallow-scripts=foo", "allow-scripts=esbuild\nallow-scripts=foo"),
+            ("allow-scripts=" + ",".join(LEGACY), "allow-scripts=" + ",".join(LEGACY)),
         ):
             with self.subTest(before=before):
-                self.new_home(before.replace("/", "_"))
+                self.new_home(re.sub(r"\W", "_", before))
                 self.write("npm", before + "\n")
                 self.apply("npm")
                 self.assertTrue(self.npmrc.read_text().startswith(after + "\nmin-release-age=7\n"))
@@ -596,21 +604,22 @@ class NpmTest(ConfigCase):
         self.write("npm", "allow-scripts[]=foo\nallow-scripts[]=esbuild@1.0.0, bar\n[otra]\nallow-scripts[]=sharp\n")
         self.apply("npm")
         entries = self.reads()["allow-scripts"]
-        self.assertEqual(",".join(entries), "foo,esbuild@1.0.0, bar," + ",".join(BASE[1:]))
+        self.assertEqual(",".join(entries), "foo,esbuild@1.0.0, bar")
         npm_rewrites(self.npmrc)
         self.remove("npm")
         self.assertEqual(self.reads()["allow-scripts"], ["foo", "esbuild@1.0.0, bar"])
 
-    def test_names_before_the_list_count(self):
-        self.write("npm", "allow-scripts=x\nallow-scripts=esbuild\nallow-scripts[]=sharp\nallow-scripts[]=y\n")
+    def test_names_already_in_the_file_stay_as_they_are(self):
+        content = "allow-scripts=x\nallow-scripts=esbuild\nallow-scripts[]=sharp\nallow-scripts[]=y\n"
+        self.write("npm", content)
         self.apply("npm")
-        self.assertEqual(self.npmrc.read_text().splitlines()[-1], "allow-scripts[]=" + ",".join(BASE[2:]))
+        self.assertEqual(self.npmrc.read_text(), content + PROTECTED["npm"])
 
     def test_stricter_age_is_kept(self):
         content = "min-release-age=14\nallow-git=none\nallow-remote=none\nstrict-allow-scripts=true\n"
         self.write("npm", content)
-        self.apply("npm")
-        self.assertEqual(self.npmrc.read_text(), content + PROTECTED["npm"].splitlines(True)[-1])
+        with self.nothing_changes():
+            self.apply("npm")
         self.remove("npm")
         self.assertEqual(self.npmrc.read_text(), content)
 
@@ -621,7 +630,7 @@ class NpmTest(ConfigCase):
         self.assertEqual(
             self.npmrc.read_text(),
             "min-release-age = 7 ; días\nallow-git=root\nallow-remote='root'\nstrict-allow-scripts=true\n"
-            f"allow-scripts=x,{','.join(BASE)}\n")
+            "allow-scripts=x\n")
         npm_rewrites(self.npmrc, registry="https://x.com/")
         self.remove("npm")
         self.assertEqual(
@@ -649,7 +658,6 @@ class NpmTest(ConfigCase):
             ("[dangerously-allow-all-scripts]", "tiene «dangerously-allow-all-scripts», que deja correr los scripts"),
             ("x=y\n[otra]\n['dangerously-allow-all-scripts'.x]", "tiene «dangerously-allow-all-scripts», que deja correr los scripts"),
             ("[before]", "tiene «before», que le gana a min-release-age"), ("[min-release-age]", "no se entiende el valor de min-release-age"),
-            ("[allow-scripts]", "no se entiende el valor de allow-scripts"),
         ):
             with self.subTest(text=text):
                 self.new_home(re.sub(r"\W", "_", text))
@@ -658,6 +666,10 @@ class NpmTest(ConfigCase):
                 self.assertTrue(self.npmrc.read_text().endswith(text.partition("\n")[2] + "\n"))
                 self.remove("npm")
                 self.assertEqual(self.npmrc.read_text(), text + "\n")
+        # allow-scripts ya no se escribe: no hace falta entenderlo
+        path = self.write("npm", "[allow-scripts]\n")
+        self.apply("npm")
+        self.assertEqual(path.read_text(), PROTECTED["npm"] + "[allow-scripts]\n")
 
     def test_similar_keys_belong_to_the_person(self):
         content = "min-release-age-exclude[]=@x/*\n//min-release-age=1\n#min-release-age=1\nx=min-release-age=1\n"
@@ -719,8 +731,7 @@ class NpmTest(ConfigCase):
         for line in (
             "min-release-age=${AGE}", "min-release-age=7.5", 'min-release-age="14" ; dos semanas', "min-release-age=",
             "min-release-age", "min-release-age[]=3", '"min-release-age"=3', "allow-git=none-of-them", "allow-git",
-            "strict-allow-scripts=${X}", "strict-allow-scripts=no", "allow-scripts=${LIST}", "allow-scripts",
-            "allow-scripts=a\\;b",
+            "strict-allow-scripts=${X}", "strict-allow-scripts=no",
         ):
             with self.subTest(line=line):
                 self.write("npm", line + "\n")
@@ -728,10 +739,29 @@ class NpmTest(ConfigCase):
                 name = re.match(r'"?([a-z-]+)', line)[1]
                 self.assertTrue(self.npmrc.read_text().startswith(line + "\n"))
                 self.assertEqual(len(re.findall(f'^"?{name}', self.npmrc.read_text(), re.M)), 1)  # lo demás sí se puso
-                self.assertEqual(self.npmrc.read_text().count("\n"), 5)
+                self.assertEqual(self.npmrc.read_text().count("\n"), 4)
                 self.assertIn(next(x for x in PROTECTED["npm"].splitlines() if x.startswith(name)), said)
                 self.remove("npm")
                 self.assertEqual(self.npmrc.read_text(), line + "\n")
+
+    def test_allow_scripts_that_is_not_understood_stays(self):
+        """Ya no se escribe, así que no importa entenderlo: queda como la persona lo dejó."""
+        for line in ("allow-scripts=${LIST}", "allow-scripts", "allow-scripts=a\\;b"):
+            with self.subTest(line=line):
+                self.new_home(os.urandom(8).hex())
+                self.write("npm", line + "\n")
+                self.apply("npm")
+                self.assertEqual(self.npmrc.read_text(), line + "\n" + PROTECTED["npm"])
+
+    def test_allow_scripts_that_is_not_understood_is_said_when_our_names_stay(self):
+        self.write("npm", "allow-scripts=${LIST}\n")
+        self.old_record("npm", added=["esbuild", "sharp"], line=True)
+        said = self.apply("npm", code=1)
+        self.assertIn("no se entiende el valor de allow-scripts", said)
+        self.assertIn("esbuild y sharp", said)
+        self.assertEqual(self.npmrc.read_text(), "allow-scripts=${LIST}\n" + PROTECTED["npm"])
+        self.assertEqual(json.loads((self.data / "protections.json").read_text())["npm"]["added"],
+                         ["esbuild", "sharp"])  # se vuelve a intentar al aplicar otra vez
 
     def test_what_cancels_the_protection_is_reported_and_stays(self):
         for line in (
@@ -832,14 +862,12 @@ class NpmTest(ConfigCase):
         self.remove("npm")
         self.assertEqual(
             self.reads(), {"strict-allow-scripts": "false", "allow-git": "none", "min-release-age": "3",
-                           "allow-scripts": "esbuild@1.0.0,foo"})
+                           "allow-scripts": "esbuild@1.0.0,sharp,foo"})
 
-    def test_name_the_person_took_out_is_not_added_again(self):
+    def test_no_names_are_added_even_if_the_person_has_removed_them_all(self):
         self.apply("npm")
-        npm_rewrites(self.npmrc, allow_scripts=",".join(name for name in BASE if name != "bcrypt"))
-        with self.nothing_changes():
-            self.apply("npm")
-        npm_rewrites(self.npmrc, allow_scripts="")  # mcg npm-guard quitar, con el último
+        self.assertNotIn("allow-scripts", self.reads())
+        npm_rewrites(self.npmrc, allow_scripts="")
         for _ in range(2):
             self.apply("npm")
             self.assertNotIn("allow-scripts", self.reads())
@@ -899,6 +927,110 @@ class NpmTest(ConfigCase):
         path.write_text(json.dumps(record))
         self.remove("npm")
         self.assertEqual(self.npmrc.read_text(), "allow-scripts=foo,sharp\n")
+
+
+class BaseListTest(ConfigCase):
+    """La lista base de scripts permitidos quedó vacía; lo que agregaba mac-code-guard hasta la 1.4.0 se quita."""
+
+    def reads(self):
+        return npm_reads(self.npmrc.read_text())
+
+    def added(self):
+        return json.loads((self.data / "protections.json").read_text())["npm"]["added"]
+
+    def test_nothing_is_allowed_of_factory(self):
+        self.assertEqual(user_config.BASE_LIST, ())
+        self.assertEqual(user_config.LEGACY_BASE_LIST, tuple(LEGACY))
+        self.apply("npm")
+        self.assertNotIn("allow-scripts", self.reads())
+        self.assertEqual(self.reads()["strict-allow-scripts"], "true")
+
+    def test_only_the_names_that_the_record_says_are_taken_out(self):
+        self.write("npm", "allow-scripts=esbuild,sharp,mio\n")
+        self.old_record("npm", added=["esbuild", "sharp", "@swc/core"])
+        self.apply("npm")
+        self.assertEqual(self.reads()["allow-scripts"], "mio")
+        self.assertEqual(self.added(), [])
+        self.remove("npm")
+        self.assertEqual(self.npmrc.read_text(), "allow-scripts=mio\n")  # lo que había antes de instalar
+
+    def test_the_line_that_was_ours_goes_away_when_it_has_nothing_left(self):
+        self.write("npm", "save-exact=true\nallow-scripts=esbuild,sharp\n")
+        self.old_record("npm", added=["esbuild", "sharp"], line=True)
+        self.apply("npm")
+        self.assertEqual(self.npmrc.read_text(), "save-exact=true\n" + PROTECTED["npm"])
+        self.assertEqual(self.added(), [])
+
+    def test_the_line_of_the_person_is_emptied_and_not_removed(self):
+        self.write("npm", "save-exact=true\nallow-scripts=esbuild\n")
+        self.old_record("npm", added=["esbuild"])
+        self.apply("npm")
+        self.assertEqual(self.npmrc.read_text(), "save-exact=true\nallow-scripts=\n" + PROTECTED["npm"])
+
+    def test_nothing_is_touched_without_a_record(self):
+        self.write("npm", "allow-scripts=esbuild\n")
+        self.apply("npm")
+        self.assertEqual(self.npmrc.read_text(), "allow-scripts=esbuild\n" + PROTECTED["npm"])
+
+    def test_only_the_exact_names_are_taken_out(self):
+        for value, left in (("esbuild@1.0.0,mio", "esbuild@1.0.0,mio"), ("sharp,mio", "sharp,mio"),
+                            ("mio,esbuild", "mio"), ("mio, esbuild", "mio")):
+            with self.subTest(value=value):
+                self.new_home(os.urandom(8).hex())
+                self.write("npm", f"allow-scripts={value}\n")
+                self.old_record("npm", added=["esbuild"])
+                self.apply("npm")
+                self.assertEqual(self.reads()["allow-scripts"], left)
+
+    def test_the_names_that_the_person_had_stay(self):
+        """Un nombre de la lista vieja que ya estaba antes de instalar no está en el registro y no se toca."""
+        self.write("npm", "allow-scripts=esbuild,sharp\n")
+        self.apply("npm")
+        self.assertEqual(self.reads()["allow-scripts"], "esbuild,sharp")
+        self.assertEqual(self.added(), [])
+        with self.nothing_changes():
+            self.apply("npm")
+        self.assertEqual(self.reads()["allow-scripts"], "esbuild,sharp")
+
+    def test_list_form_keeps_comments_bom_and_crlf(self):
+        self.write("npm", b"\xef\xbb\xbf# m\xc3\xado\r\nallow-scripts[]=esbuild,mio\r\nallow-scripts[]=sharp\r\n"
+                         b"registry=https://x.com/ ; nota\r\n")
+        self.old_record("npm", added=["esbuild", "sharp"])
+        self.apply("npm")
+        self.assertEqual(self.npmrc.read_bytes(), b"\xef\xbb\xbf# m\xc3\xado\r\nallow-scripts[]=mio\r\n"
+                         b"registry=https://x.com/ ; nota\r\n" + PROTECTED["npm"].replace("\n", "\r\n").encode())
+
+    def test_the_record_of_1_4_0_is_read_and_left_empty(self):
+        self.write("npm", "allow-scripts=" + ",".join(LEGACY) + "\n")
+        self.old_record("npm", added=list(LEGACY), line=True)
+        self.apply("npm")
+        self.assertEqual(self.npmrc.read_text(), PROTECTED["npm"])
+        self.assertEqual(self.added(), [])
+        with self.nothing_changes():
+            self.apply("npm")
+
+    def test_the_record_is_cleaned_even_if_the_names_are_already_gone(self):
+        """Sin nombres que quitar el archivo no cambia, pero el registro sí, o se comería uno que agregue la persona."""
+        self.write("npm", "allow-scripts=mio\n")
+        self.old_record("npm", added=["esbuild", "sharp"], line=True)
+        self.apply("npm")
+        self.assertEqual(self.added(), [])
+        self.npmrc.write_text("allow-scripts=esbuild,mio\n")  # ahora lo agregó la persona
+        self.apply("npm")
+        self.assertEqual(self.reads()["allow-scripts"], "esbuild,mio")
+
+    def test_it_is_said(self):
+        self.write("npm", "allow-scripts=esbuild,sharp\n")
+        self.old_record("npm", added=["esbuild", "sharp"], line=True)
+        self.assertIn("se quitaron esbuild y sharp", self.apply("npm"))
+
+    def test_the_names_are_not_printed_as_a_value(self):
+        """«npm login» y «npm config set» no cambian la lista; quitarla se dice sin secretos."""
+        self.write("npm", f"allow-scripts=esbuild,{TOKEN}\n")
+        self.old_record("npm", added=["esbuild"])
+        said = self.apply("npm")
+        self.assertIn("se quitó esbuild", said)
+        self.assertNotIn(TOKEN, said)
 
 
 class PnpmTest(ConfigCase):

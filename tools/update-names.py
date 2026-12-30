@@ -13,9 +13,10 @@ import urllib.parse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "install"))
 
-from user_config import BASE_LIST  # noqa: E402
+# Los paquetes de los que la tabla guarda los nombres. La instalación ya no permite ninguno de fábrica: estos son los ocho
+# que permitía hasta la 1.4.0, y la tabla sigue sirviendo cuando la persona permite uno de ellos.
+PACKAGES = ("esbuild", "sharp", "prisma", "@prisma/client", "@prisma/engines", "bcrypt", "@swc/core", "fsevents")
 
 spec = importlib.util.spec_from_file_location("npm_guard", ROOT / "src/npm-guard/npm-guard.py")
 npm_guard = importlib.util.module_from_spec(spec)
@@ -58,7 +59,7 @@ def names_of(name):
 
 def main(file=FILE):
     table = {}
-    for name in BASE_LIST:
+    for name in PACKAGES:
         try:
             table[name] = names_of(name)
         except Exception:  # noqa: BLE001  (con una tabla a medias, npm-guard dejaría de avisar)

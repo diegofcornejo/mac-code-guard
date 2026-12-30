@@ -931,6 +931,18 @@ test_missing_domain_in_hosts_is_warning() {
 
 # --- 10. Protecciones de los gestores ---
 
+# La lista base de scripts permitidos quedó vacía: la instalación no escribe allow-scripts, y que no esté no es un aviso.
+test_allowlist_without_names_is_not_a_warning() {
+  setup
+  print -rl -- '//registry.npmjs.org/:_authToken=x' 'min-release-age=7' 'strict-allow-scripts=true' 'allow-git=root' \
+    'allow-remote=root' > ~/.npmrc
+  check_supply_chain
+  nothing
+  print 'allow-scripts=sharp' >> ~/.npmrc  # lo que permite la persona tampoco cambia nada
+  check_supply_chain
+  nothing
+}
+
 test_missing_protections_are_warnings() {
   setup
   rm ~/.npmrc ~/Library/Preferences/pnpm/config.yaml ~/.bunfig.toml ~/.yarnrc.yml ~/.zshrc
