@@ -242,7 +242,7 @@ final class Monitor: ObservableObject {
     set(\.build, last.build)
     set(\.wait, last.wait)
     set(\.summary, summarize(
-      last.status, open: last.open, version: last.build.version, wait: last.wait, now: now))
+      last.status, open: last.open, version: last.build.version, wait: last.wait, now: now, browserWatch: browserWatch))
     set(\.check, check.next(lastCheck: last.status?.fullTs, now: now))
     set(\.advice, findAdvice(last.status, check: check, unreadable: last.unreadable, now: now))
     set(\.fda, last.status?.fda)

@@ -814,8 +814,8 @@ func testTableNote() {
 }
 
 func testSummary() {
-  func text(_ status: GuardStatus?, _ open: OpenList = OpenList()) -> String {
-    summarize(status, open: open, version: "1.2.0", wait: Wait(), now: now).message
+  func text(_ status: GuardStatus?, _ open: OpenList = OpenList(), browserWatch: Bool = false) -> String {
+    summarize(status, open: open, version: "1.2.0", wait: Wait(), now: now, browserWatch: browserWatch).message
   }
   same(text(status()), "Todo limpio")
   // Con una alerta revisada que sigue ahí no está limpio. Dice lo mismo que events.py.
@@ -867,7 +867,16 @@ func testSummary() {
     "2 avisos y 1 cambio sin revisar")
   same(text(status("alert"), openList(entry(1, ["level": "cambio"]), entry(2, ["level": "aviso"]), entry(3), entry(4))),
     "2 alertas, 1 aviso y 1 cambio sin revisar")
-  same(text(status("change", ["incomplete": true, "fda": false])),
+  // El permiso que falta solo se nombra si la persona encendió «Vigilar tu navegador»: apagada no hace falta para nada,
+  // y la revisión puede quedar incompleta por otra cosa.
+  same(text(status("change", ["incomplete": true, "fda": false])), "Una revisión quedó incompleta",
+    "apagada, no se reclama el permiso")
+  for fda in [NSNull(), "sí"] as [Any] {
+    let incomplete = status("change", ["incomplete": true, "fda": fda])
+    same(text(incomplete), "Una revisión quedó incompleta", "apagada, \(fda)")
+    same(text(incomplete, browserWatch: true), "Una revisión quedó incompleta", "sin saber si está, \(fda)")
+  }
+  same(text(status("change", ["incomplete": true, "fda": false]), browserWatch: true),
     "Una revisión quedó incompleta: falta el permiso de Acceso total al disco")
 
   let summary = summarize(status(ago: 150), open: OpenList(), version: "1.2.0", wait: Wait(), now: now)
@@ -1523,7 +1532,7 @@ func testOverview() {
     browserWatch: Bool = false
   ) -> Overview {
     let advice = findAdvice(status, check: check, unreadable: unreadable, now: now)
-    let summary = summarize(status, open: open, version: nil, wait: Wait(), now: now)
+    let summary = summarize(status, open: open, version: nil, wait: Wait(), now: now, browserWatch: browserWatch)
     return overview(
       summary, status: status, open: open, advice: advice, check: check, list: nil, wait: Wait(), now: now,
       lists: ListsCheck(checked: now, available: []), browserWatch: browserWatch)
@@ -4408,6 +4417,20 @@ func testReport() {
   monitor.loadList()
   wait { monitor.listProblem != nil }
   same([monitor.list == nil, monitor.listProblem?.isEmpty], [true, false])
+
+  // El título de «Estado» solo nombra el permiso que falta si «Vigilar tu navegador» está encendida, y lo lee del Monitor.
+  let clock = Date()
+  try! json([
+    "state": "change", "ts": iso(clock), "full_ts": iso(clock), "fda": false, "incomplete": true, "unchecked": [Int](),
+  ] as [String: Any]).write(to: URL(fileURLWithPath: place.data + "/status.json"))
+  let recent = Monitor(place: place)
+  recent.start()
+  same(wait { recent.summary.message == "Una revisión quedó incompleta" }, true,
+    "apagada, el título dice: \(recent.summary.message)")
+  try! Data("on\n".utf8).write(to: URL(fileURLWithPath: place.data + "/browser-watch"))
+  recent.loadBrowserWatch()
+  same(wait { recent.summary.message == "Una revisión quedó incompleta: falta el permiso de Acceso total al disco" }, true,
+    "encendida, el título dice: \(recent.summary.message)")
 }
 
 /// Lo que se ve de un ícono a ese tamaño, en puntos de la pantalla. `at` recibe el lugar en el dibujo, de 18 × 18.

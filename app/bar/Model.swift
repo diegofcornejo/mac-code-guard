@@ -494,9 +494,10 @@ struct Summary: Equatable {
   var version: String?
 }
 
-/// El mensaje se arma aquí y no se copia de status.json, para que siempre diga lo mismo que el ícono.
+/// El mensaje se arma aquí y no se copia de status.json, para que siempre diga lo mismo que el ícono. `browserWatch`: el
+/// Acceso total al disco solo hace falta para «Vigilar tu navegador»; apagada, no se nombra.
 func summarize(
-  _ status: GuardStatus?, open: OpenList, version: String?, wait: Wait, now: Date
+  _ status: GuardStatus?, open: OpenList, version: String?, wait: Wait, now: Date, browserWatch: Bool = false
 ) -> Summary {
   let state = iconState(status, open: open, now: now), waiting = open.waiting
   let count = countText(waiting) + (open.damaged ? ", y hay algo más que no se puede leer" : "")
@@ -512,7 +513,7 @@ func summarize(
     if isStale(status, now: now) { message += ". " + stoppedText(status) }
   case .change:
     message = "Una revisión quedó incompleta"
-    if status?.fda == false { message += ": falta el permiso de Acceso total al disco" }
+    if status?.fda == false && browserWatch { message += ": falta el permiso de Acceso total al disco" }
     if open.damaged { message = damaged.prefix(1).capitalized + damaged.dropFirst() }
     if !waiting.isEmpty { message = count }
   }
