@@ -1988,7 +1988,7 @@ func testNewVersion() {
 /// Los nombres que ve la persona: «Protecciones», con «Listas», y el de la fila de clone-guard.
 func testProtectionNames() {
   let sections = Section.allCases.map(\.name), parts = WatchPart.allCases.map(\.name)
-  same(sections, ["Estado", "Registro", "Protecciones", "Repositorios", "Recomendaciones", "Ajustes"])
+  same(sections, ["Estado", "Registro", "Protecciones", "Repositorios", "Recomendaciones", "Ajustes", "Información"])
   same(parts, ["Qué revisa", "Dominios", "Archivos de inicio", "Proyectos", "Listas"])
   same(sections + parts, (sections + parts).filter { !$0.contains("vigila") }, "el nombre viejo no queda")
   let clone = protections(status(), open: OpenList(), check: .idle, list: nil, wait: Wait(), now: now)
@@ -2001,7 +2001,7 @@ func testProtectionNames() {
 }
 
 func testClicks() {
-  same(Section.allCases.map(\.name), ["Estado", "Registro", "Protecciones", "Repositorios", "Recomendaciones", "Ajustes"])
+  same(Section.allCases.map(\.name), ["Estado", "Registro", "Protecciones", "Repositorios", "Recomendaciones", "Ajustes", "Información"])
   same(SettingsPart.allCases.map(\.name), ["General", "Sandbox"])
   same(WatchPart.allCases.map(\.name), ["Qué revisa", "Dominios", "Archivos de inicio", "Proyectos", "Listas"])
   for symbol in Section.allCases.map(\.symbol) {
@@ -2125,15 +2125,22 @@ func testSettings() {
   same(whatChanged(build("1.1.0"), Update(version: "1.1.0")), nil, "la página del proyecto")
 
   same(creditsLicense, "Licencia MIT")
-  same(creditsProjects.map(\.name).contains("osv-scanner y OSV"), true)
+  same(creditsLicenseDetail.contains("Diego Cornejo"), true)
+  same(creditsProjects.map(\.name).contains("osv-scanner"), true)
   same(creditsProjects.map(\.name).contains("Apple container"), true)
+  same(creditsProjects.allSatisfy { $0.page.url.absoluteString.hasPrefix("https://") }, true)
 
   // Nada de lo que se abre sale de un archivo.
   same(Page.allCases.map(\.url.absoluteString), [
-    project, project + "/blob/main/CHANGELOG.md",
+    project, project + "/blob/main/LICENSE", project + "/blob/main/CHANGELOG.md",
     "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles",
     "x-apple.systempreferences:com.apple.Notifications-Settings.extension",
     "https://objective-see.org/products/lulu.html",
+    "https://github.com/apple/container", "https://github.com/abiosoft/colima",
+    "https://github.com/google/osv-scanner", "https://osv.dev", "https://www.debian.org",
+    "https://nodejs.org", "https://www.npmjs.com", "https://pnpm.io", "https://yarnpkg.com",
+    "https://bun.sh", "https://www.python.org", "https://git-scm.com",
+    "https://github.com/hagezi/dns-blocklists", "https://www.swift.org",
   ])
 
   func words(_ row: StateRow) -> [String] { [row.name, row.detail, "\(row.state)", row.word] }

@@ -6,7 +6,7 @@
 
 Ahora se pregunta si quieres revisar el código de todos los paquetes antes de analizar un repositorio. Por defecto no se revisa: el análisis consulta OSV, las fechas de publicación y el código del proyecto, y es mucho más rápido. Si dices que sí (o usas la opción --review-package-code), revisa también el código de cada paquete buscando dominios y el informe lo dice. Cuando no se revisa, aparece como comprobación omitida y no cambia la conclusión por sí solo.
 Corrige los análisis que pedían instalar las dependencias: un plazo agotado o un fallo puntual de red durante la revisión ya no cierra todo el tráfico del sandbox ni impide la instalación pedida. La revisión de paquetes tiene hasta 20 minutos, y el informe dice el motivo real cuando un paso no se puede abrir.
-El informe de la Terminal y de la ventana tiene una estructura nueva: la decisión primero, las vulnerabilidades agrupadas por paquete y gravedad, los indicadores por categoría y la cobertura en una sola tabla. La Terminal suma --summary (predeterminado), --quiet, --verbose, --full, --json, --severity, --no-color y --no-icons, y el avance muestra las seis etapas con su icono y una frase. La ventana presenta el resultado con la misma estructura y suma «Créditos» en «Ajustes», con la licencia MIT y los proyectos que usa.
+El informe de la Terminal y de la ventana tiene una estructura nueva: la decisión primero, las vulnerabilidades agrupadas por paquete y gravedad, los indicadores por categoría y la cobertura en una sola tabla. La Terminal suma --summary (predeterminado), --quiet, --verbose, --full, --json, --severity, --no-color y --no-icons, y el avance muestra las seis etapas con su icono y una frase. La ventana presenta el resultado con la misma estructura y suma la sección «Información» en el menú, con la licencia MIT a nombre de su autor y los proyectos que usa, con sus direcciones.
 
 ### Detalles técnicos
 
@@ -20,8 +20,8 @@ El informe de la Terminal y de la ventana tiene una estructura nueva: la decisi�
   con la ventana. `protocol.py` lleva las vulnerabilidades estructuradas y la cobertura detallada en `Report`;
   `advisories.py` y `analysis.py` las completan; `analyze.py` y `mac-code-guard.zsh` aceptan los modos y opciones nuevos.
 - `Repositories.swift` y `RepositoriesView.swift` leen el informe estructurado (con respaldo para el historial anterior) y
-  muestran vulnerabilidades, indicadores y cobertura con la misma organización que la CLI. `SettingsView.swift` agrega
-  «Créditos» con la licencia MIT y los proyectos usados.
+  muestran vulnerabilidades, indicadores y cobertura con la misma organización que la CLI. `InformationView.swift` agrega
+  la sección «Información» con la licencia MIT a nombre de su autor y los proyectos usados, con sus enlaces.
 - Documentos y pruebas actualizados.
 
 ## 1.6.1 — 2026-12-30

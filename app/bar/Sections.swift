@@ -5,7 +5,7 @@ import Combine
 import Foundation
 
 enum Section: CaseIterable {
-  case overview, log, watch, repositories, recommendations, settings
+  case overview, log, watch, repositories, recommendations, settings, information
 
   var name: String {
     switch self {
@@ -15,6 +15,7 @@ enum Section: CaseIterable {
     case .repositories: return "Repositorios"
     case .recommendations: return "Recomendaciones"
     case .settings: return "Ajustes"
+    case .information: return "Información"
     }
   }
 
@@ -27,6 +28,7 @@ enum Section: CaseIterable {
     case .repositories: return "shippingbox"
     case .recommendations: return "star"
     case .settings: return "slider.horizontal.3"
+    case .information: return "info.circle"
     }
   }
 }
@@ -53,7 +55,7 @@ func mark(of section: Section, _ open: OpenList, _ browsers: [BrowserState], pen
         spoken: pending == 1 ? "1 recomendación pendiente" : "\(pending) recomendaciones pendientes")
     }
     return hasBrowserWaiting(browsers, open) ? SectionMark(text: "!", level: .aviso, spoken: "hay algo por revisar") : nil
-  case .overview, .watch, .repositories, .settings: return nil
+  case .overview, .watch, .repositories, .settings, .information: return nil
   }
 }
 
@@ -74,17 +76,27 @@ enum WatchPart: CaseIterable {
 
 /// Licencia del proyecto y los proyectos abiertos que usa la aplicación.
 let creditsLicense = "Licencia MIT"
-let creditsLicenseDetail = "mac-code-guard se distribuye bajo la licencia MIT. El texto está en el archivo LICENSE del repositorio."
-let creditsProjects: [(name: String, detail: String)] = [
-  ("Apple container", "Motor del sandbox: crea y borra la máquina desechable."),
-  ("Colima", "Motor alternativo para el sandbox."),
-  ("osv-scanner y OSV", "Consulta de vulnerabilidades y malware conocidos."),
-  ("Debian", "Imagen base del sandbox."),
-  ("Node.js, npm, pnpm, Yarn y Bun", "Gestores de paquetes que se usan dentro del sandbox."),
-  ("Python", "Lector y programas del guard, también dentro del sandbox."),
-  ("Git", "Descarga del repositorio y control de versiones."),
-  ("HaGeZi DNS Blocklists", "Lista pública de dominios peligrosos."),
-  ("SwiftUI, AppKit y Foundation", "La ventana y la app de la barra de menú."),
+let creditsLicenseDetail = "mac-code-guard está bajo la licencia MIT. Copyright © 2026 Diego Cornejo. El texto completo está en el archivo LICENSE del repositorio."
+struct CreditProject: Equatable {
+  var name: String
+  var detail: String
+  var page: Page
+}
+let creditsProjects: [CreditProject] = [
+  CreditProject(name: "Apple container", detail: "Motor del sandbox: crea y borra la máquina desechable.", page: .appleContainer),
+  CreditProject(name: "Colima", detail: "Motor alternativo para el sandbox.", page: .colima),
+  CreditProject(name: "osv-scanner", detail: "Consulta de vulnerabilidades y malware conocidos.", page: .osvScanner),
+  CreditProject(name: "OSV", detail: "Base pública de vulnerabilidades y malware.", page: .osv),
+  CreditProject(name: "Debian", detail: "Imagen base del sandbox.", page: .debian),
+  CreditProject(name: "Node.js", detail: "Entorno de JavaScript dentro del sandbox.", page: .node),
+  CreditProject(name: "npm", detail: "Gestor de paquetes de JavaScript.", page: .npm),
+  CreditProject(name: "pnpm", detail: "Gestor de paquetes de JavaScript.", page: .pnpm),
+  CreditProject(name: "Yarn", detail: "Gestor de paquetes de JavaScript.", page: .yarn),
+  CreditProject(name: "Bun", detail: "Gestor de paquetes y entorno de JavaScript.", page: .bun),
+  CreditProject(name: "Python", detail: "Lector y programas del guard, también dentro del sandbox.", page: .python),
+  CreditProject(name: "Git", detail: "Descarga del repositorio y control de versiones.", page: .git),
+  CreditProject(name: "HaGeZi DNS Blocklists", detail: "Lista pública de dominios peligrosos.", page: .hagezi),
+  CreditProject(name: "Swift, SwiftUI y AppKit", detail: "La ventana y la app de la barra de menú.", page: .swift),
 ]
 
 /// Las partes de «Ajustes», cuando el sandbox está disponible.
@@ -249,15 +261,31 @@ let containerAddress = "https://github.com/apple/container"
 
 /// Lo único que la app abre fuera de ella, además de `Build.link`. Ninguna dirección sale de un archivo.
 enum Page: CaseIterable {
-  case project, changelog, privacy, notifications, lulu
+  case project, license, changelog, privacy, notifications, lulu
+  case appleContainer, colima, osvScanner, osv, debian, node, npm, pnpm, yarn, bun, python, git, hagezi, swift
 
   var url: URL {
     switch self {
     case .project: return URL(string: projectAddress)!
+    case .license: return URL(string: projectAddress + "/blob/main/LICENSE")!
     case .changelog: return URL(string: projectAddress + "/blob/main/CHANGELOG.md")!
     case .privacy: return URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!
     case .notifications: return URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!
     case .lulu: return URL(string: "https://objective-see.org/products/lulu.html")!
+    case .appleContainer: return URL(string: containerAddress)!
+    case .colima: return URL(string: "https://github.com/abiosoft/colima")!
+    case .osvScanner: return URL(string: "https://github.com/google/osv-scanner")!
+    case .osv: return URL(string: "https://osv.dev")!
+    case .debian: return URL(string: "https://www.debian.org")!
+    case .node: return URL(string: "https://nodejs.org")!
+    case .npm: return URL(string: "https://www.npmjs.com")!
+    case .pnpm: return URL(string: "https://pnpm.io")!
+    case .yarn: return URL(string: "https://yarnpkg.com")!
+    case .bun: return URL(string: "https://bun.sh")!
+    case .python: return URL(string: "https://www.python.org")!
+    case .git: return URL(string: "https://git-scm.com")!
+    case .hagezi: return URL(string: "https://github.com/hagezi/dns-blocklists")!
+    case .swift: return URL(string: "https://www.swift.org")!
     }
   }
 }

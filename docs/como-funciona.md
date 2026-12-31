@@ -93,7 +93,7 @@ La ventana de una alerta sale sola y queda encima de todo hasta que la cierras. 
 
 ### La ventana
 
-Tiene seis secciones, en la lista de la izquierda. Con el teclado, ⌘1 abre la primera y ⌘6 la última, y ⌘W cierra la ventana.
+Tiene siete secciones, en la lista de la izquierda. Con el teclado, ⌘1 abre la primera y ⌘7 la última, y ⌘W cierra la ventana.
 Al cerrarla, la vigilancia y el ícono siguen.
 
 | Sección | Qué tiene |
@@ -104,14 +104,15 @@ Al cerrarla, la vigilancia y el ícono siguen.
 | **Repositorios** | [Analizar un repositorio antes de clonarlo](#analizar-un-repositorio-antes-de-clonarlo), ver el resultado y los análisis anteriores |
 | **Recomendaciones** | Lo que conviene hacer además de tener mac-code-guard: [LuLu](#la-recomendación-de-lulu) y [«Vigilar tu navegador»](#tus-navegadores), con el paso a paso para darle el permiso y cómo está cada navegador. Al lado, un número amarillo dice cuántas quedan por resolver |
 | **Ajustes** | Mostrar u ocultar el ícono, [cuántos días esperar](#elegir-cuántos-días-esperar) antes de instalar una versión nueva, los permisos de macOS, el sandbox y la pregunta al clonar, la versión y el commit que tienes instalados, y cómo desinstalar |
+| **Información** | La licencia MIT a nombre de su autor y los proyectos que usa mac-code-guard, con su enlace |
 
 **Ningún botón apaga una protección,** porque un malware podría usar el mismo botón. Con
 [tu contraseña](#cuándo-te-pide-la-contraseña) puedes quitar lo que tú agregaste a tu lista y elegir cuántos días esperar,
 que nunca son cero. Quitar un proyecto de los que confías no la pide: solo hace que npm-guard pregunte otra vez.
 
-**La ventana no abre páginas web por su cuenta.** «Ver en GitHub», «Abrir en GitHub» y «Qué cambió» abren tu navegador, y
-solo en la página del proyecto. Si hay una versión nueva, «Qué cambió» la muestra en «Registro». «Abrir la página oficial»
-abre la de LuLu. Para analizar un repositorio o descargar Apple container, la ventana pide a los programas del sandbox que
+**La ventana no abre páginas web por su cuenta.** «Ver en GitHub», «Abrir en GitHub», «Qué cambió» y los enlaces de
+«Información» abren tu navegador, y solo en direcciones que conoce mac-code-guard. Si hay una versión nueva, «Qué cambió»
+la muestra en «Registro». «Abrir la página oficial» abre la de LuLu. Para analizar un repositorio o descargar Apple container, la ventana pide a los programas del sandbox que
 salgan a internet; [ahí está lo que se envía](#analizar-un-repositorio-antes-de-clonarlo).
 
 ### Lo que te está cuidando

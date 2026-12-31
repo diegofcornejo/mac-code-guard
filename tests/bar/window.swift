@@ -748,7 +748,7 @@ func testBrowsers() {
   let times = spoken(stage.window.contentView).components(separatedBy: "Revisa 1 cosa").count - 1
   check(times == 1, "el estado de Chrome se lee \(times) veces")
   stage.pick(.settings)
-  check(wait { list() == "Estado; Registro, 1 sin revisar; Protecciones; Repositorios; \(mark); Ajustes" }, "la lista dice: \(list())")
+  check(wait { list() == "Estado; Registro, 1 sin revisar; Protecciones; Repositorios; \(mark); Ajustes; Información" }, "la lista dice: \(list())")
   stage.pick(.recommendations)
   stage.keepOpen(1, reviewed: true, ["code": "developer_mode", "section": 12, "detail": "Chrome «Perfil 1» permite."])
   stage.read()
@@ -929,7 +929,7 @@ func testBrowserWatchRow() {
   // Con el permiso de vuelta y LuLu descartado no queda ninguna; sin nada de navegador por revisar, no hay marca.
   stage.review(fda: true)
   stage.read()
-  check(wait { list() == "Estado; Registro; Protecciones; Repositorios; Recomendaciones; Ajustes" },
+  check(wait { list() == "Estado; Registro; Protecciones; Repositorios; Recomendaciones; Ajustes; Información" },
     "sin recomendaciones pendientes, la lista dice: \(list())")
 
   // Con algo de un navegador sin revisar y ninguna recomendación pendiente, queda el «!».
@@ -939,11 +939,11 @@ func testBrowserWatchRow() {
   stage.read()
   check(
     wait { list() == "Estado; Registro, 1 sin revisar; Protecciones; Repositorios; "
-      + "Recomendaciones, hay algo por revisar; Ajustes" }, "con algo por revisar, la lista dice: \(list())")
+      + "Recomendaciones, hay algo por revisar; Ajustes; Información" }, "con algo por revisar, la lista dice: \(list())")
   stage.keepOpen(1, reviewed: true, finding)
   stage.read()
   check(
-    wait { list() == "Estado; Registro; Protecciones; Repositorios; Recomendaciones; Ajustes" },
+    wait { list() == "Estado; Registro; Protecciones; Repositorios; Recomendaciones; Ajustes; Información" },
     "revisado, la lista dice: \(list())")
 
   // Apagada: la fila dice que está apagada, y sin el permiso no hay ningún aviso urgente ni falta nada.

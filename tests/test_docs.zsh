@@ -542,7 +542,9 @@ EOF
 # another_person RUTA…: lo que manda avisarle a otra persona, o nombra a alguien. mac-code-guard le avisa a quien está frente
 # a la Mac, y esa persona es la que actúa. En una dirección o en un identificador el nombre va pegado a otras letras.
 another_person() {
-  phrases all '\{contacto\}|\b(tu|su|al) contacto\b|avísale|avisarle|foto de la pantalla|\bdiego\b' "$@"
+  # La línea de copyright de la licencia lleva el nombre del autor; no manda a avisarle a nadie.
+  phrases all '\{contacto\}|\b(tu|su|al) contacto\b|avísale|avisarle|foto de la pantalla|\bdiego\b' "$@" |
+    grep -v 'Copyright © 2026 Diego Cornejo\.' || true
 }
 
 test_nobody_has_to_tell_another_person() {

@@ -84,6 +84,7 @@ struct MainView: View {
     case .settings:
       SettingsView(monitor: monitor, choice: choice, notifier: notifier, icon: icon, wait: wait, updates: updates,
                    showIcon: showIcon, open: open)
+    case .information: InformationView()
     }
   }
 }

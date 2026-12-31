@@ -174,7 +174,8 @@ test_app_opens_only_known_addresses() {
     > "$T/app/a.swift"
   same "$(addresses "$T/app")" $'https://ejemplo.com\nhttps://ejemplo.com/x\nmailto:a@ejemplo.com'
 
-  same "$(openers "$REPO/app")" './bar/SettingsView.swift:func show(_ url: URL) { NSWorkspace.shared.open(url) }'
+  same "$(openers "$REPO/app")" './bar/SettingsView.swift:func show(_ url: URL) { NSWorkspace.shared.open(url) }
+./bar/RepositoriesView.swift:              Link("Ver el reporte en OSV", destination: url)'
   same "$(grep -oE '[^.[:alnum:]]show\([^)]*\)' "$REPO/app/bar/SettingsView.swift" | LC_ALL=C sort)" \
     $' show(Page.changelog.url)\n show(_ url: URL)\n show(link)\n show(page.url)'
   # Las de las extensiones de cada navegador solo se copian.
@@ -187,11 +188,24 @@ chrome://extensions
 chrome://extensions
 edge://extensions
 https://
+https://bun.sh
+https://git-scm.com
+https://github.com/abiosoft/colima
 https://github.com/apple/container
 https://github.com/diegofcornejo/mac-code-guard
+https://github.com/google/osv-scanner
+https://github.com/hagezi/dns-blocklists
+https://nodejs.org
 https://objective-see.org/products/lulu.html
+https://osv.dev
 https://osv.dev/vulnerability/
+https://pnpm.io
+https://www.debian.org
+https://www.npmjs.com
+https://www.python.org
+https://www.swift.org
 https://www.urlvoid.com/scan/
+https://yarnpkg.com
 opera://extensions
 vivaldi://extensions
 x-apple.systempreferences:com.apple.Notifications-Settings.extension
