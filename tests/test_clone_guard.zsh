@@ -118,6 +118,49 @@ test_clone_guard_analyzes_and_clones_commit() {
   [[ $(<"$T/clones/b/.head") == aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ]] || { print -r -- "no quedó el commit"; return 1; }
 }
 
+test_clone_guard_notice_only_once() {
+  make_home
+  data_and_reports
+  mkdir -p "$T/cli/repos"
+  print -r -- 'print("Motor de prueba")' > "$T/cli/repos/sandbox_info.py"
+  cp "$REPO/src/shell.zsh" "$T/cli/"
+  cat > "$T/cli/mac-code-guard.zsh" <<'ZSH'
+[[ ${MACGUARD_QUIET_INSTALL_NOTICE-} == 1 ]] || print 'Los servidores externos pueden ver tu IP.'
+print -r -- "color:${NO_COLOR-unset} motor:${MACGUARD_QUIET_ENGINE-unset} args:$*"
+ZSH
+  HOME="$T/home" NO_COLOR=privado /bin/zsh -fc '
+    source "$1"
+    source "$2"
+    _clone_guard_folder=${1:h}
+    _clone_guard_analyze https://github.com/a/b ""' _ "$T/cli/shell.zsh" "$REPO/src/clone-guard.zsh" \
+    <<< $'s\n\n\n' > "$T/output" 2>&1 && return 1
+  [[ $(grep -c 'pueden ver tu IP' "$T/output") == 1 ]] || return 1
+  [[ $(<"$T/output") == *"color:1 motor:1 args:--analyze-repo https://github.com/a/b --install"* ]] || return 1
+  [[ $(<"$T/output") == *"¿Clonar el repositorio? [s/N]"*"no se clonó nada"* ]] || return 1
+  HOME="$T/home" MACGUARD_QUIET_INSTALL_NOTICE=1 /bin/zsh -fc '
+    unset NO_COLOR
+    source "$1"
+    mac-code-guard --analyze-repo https://github.com/a/b --install' _ "$T/cli/shell.zsh" > "$T/output"
+  [[ $(grep -c 'pueden ver tu IP' "$T/output") == 1 ]] || return 1
+  [[ $(<"$T/output") == *"color:unset motor:unset"* ]]
+}
+
+test_clone_guard_requires_explicit_word() {
+  make_home
+  data_and_reports
+  fake_git
+  mkdir -p "$T/clones"
+  sed -i '' 's/"conclusion":"review"/"conclusion":"no"/' "$T/home/Library/Application Support/MacCodeGuard/repositories.json"
+  (cd "$T/clones" && HOME="$T/home" PATH="$T/bin:/usr/bin:/bin" /bin/zsh -fc '
+    source "$1"
+    function mac-code-guard { return 1; }
+    _clone_guard_analyze https://github.com/a/b "" && exit 1
+    [[ ! -d b ]] || exit 1
+    _clone_guard_analyze https://github.com/a/b ""' _ "$REPO/src/clone-guard.zsh" \
+    <<< $'n\nn\ns\nn\nn\nclonar' > "$T/output" 2>&1) || return 1
+  [[ -f "$T/clones/b/.head" && $(<"$T/output") == *"escribe «clonar»"* ]]
+}
+
 test_clone_guard_asks_package_code() {
   make_home
   data_and_reports
@@ -129,7 +172,7 @@ test_clone_guard_asks_package_code() {
      function mac-code-guard { print -r -- "ANALIZADO:$*"; return 1; }
      _clone_guard_analyze "https://github.com/a/b" ""' _ "$REPO/src/clone-guard.zsh" <<< $'n\ns\ns\n' 2>&1) || {
       print -r -- "falló el análisis: $out"; return 1; }
-  [[ $out == *"¿Revisar el código de todos los paquetes? (s/N):"* ]] || { print -r -- "no preguntó: $out"; return 1; }
+  [[ $out == *"¿Buscar dominios en el código de los paquetes? [s/N]"* ]] || { print -r -- "no preguntó: $out"; return 1; }
   [[ $out == *"Los servidores externos pueden ver tu IP."$'\n'*"Las consultas a OSV incluyen nombres y versiones de paquetes."$'\n'* ]] || {
     print -r -- "el aviso no va una nota por línea: $out"; return 1; }
   [[ $out == *"Tarda varios minutos más y no ejecuta nada."$'\n'*"OSV y las fechas de publicación se consultan siempre."* ]] || {

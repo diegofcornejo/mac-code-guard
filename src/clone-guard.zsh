@@ -73,13 +73,22 @@ function _clone_guard_read {
   print -r -- "$said"
 }
 
+function _clone_guard_prompt {
+  local start='' end=''
+  if [[ -t 2 && ! -v NO_COLOR ]]; then
+    start=$'\033[36;1m'
+    end=$'\033[0m'
+  fi
+  print -ru2 -n -- "${start}${1}${end} "
+}
+
 function _clone_guard_analyze {
   local py=$(_clone_guard_python) helper=$_clone_guard_helper
   local url=$1 directory=$2
   local pref declared
   local engine
   engine=$("$py" -I -B "${_clone_guard_folder}/repos/sandbox_info.py" name 2>/dev/null)
-  [[ -z $engine ]] || print -ru2 -- "Entorno aislado  $engine"
+  [[ -z $engine ]] || print -ru2 -- "Sandbox · $engine"
   print -ru2 -- 'La instalación puede ejecutar código en una máquina desechable.'
   print -ru2 -- 'Los servidores externos pueden ver tu IP.'
   print -ru2 -- 'Las consultas a OSV incluyen nombres y versiones de paquetes.'
@@ -87,9 +96,9 @@ function _clone_guard_analyze {
   print -ru2 -- 'La herramienta no envía credenciales en esas consultas.'
   print -ru2 -- ''
   pref=$("$py" -I -B "$helper" get-install 2>/dev/null)
-  local hint='[S/n] >' default=s
-  if [[ $pref == n ]]; then hint='[s/N] >'; default=n; fi
-  print -ru2 -n -- "¿Instalar las dependencias en el entorno aislado? $hint "
+  local hint='[S/n]' default=s
+  if [[ $pref == n ]]; then hint='[s/N]'; default=n; fi
+  _clone_guard_prompt "¿Instalar las dependencias en el sandbox? $hint"
   local said said2 install=0 review=0
   said=$(_clone_guard_read) || return 1
   said=${said//[[:space:]]/}
@@ -103,11 +112,12 @@ function _clone_guard_analyze {
   else
     "$py" -I -B "$helper" set-install n >/dev/null 2>&1
   fi
-  print -ru2 -- 'Revisar el código de los paquetes descarga y lee cada paquete, también los indirectos, para buscar dominios escritos en su código.'
+  print -ru2 -- ''
+  print -ru2 -- 'Buscar dominios descarga y lee todos los paquetes, incluidos los indirectos.'
   print -ru2 -- 'Tarda varios minutos más y no ejecuta nada.'
   print -ru2 -- 'OSV y las fechas de publicación se consultan siempre.'
   print -ru2 -- ''
-  print -ru2 -n -- '¿Revisar el código de todos los paquetes? (s/N): '
+  _clone_guard_prompt '¿Buscar dominios en el código de los paquetes? [s/N]'
   if said2=$(_clone_guard_read); then
     said2=${said2//[[:space:]]/}
     [[ ${said2:l} == (s|si|sí|y|yes) ]] && review=1
@@ -119,7 +129,7 @@ function _clone_guard_analyze {
     print -ru2 -- "mac-code-guard: no está la orden para analizar. No se clonó nada."
     return 1
   fi
-  MACGUARD_QUIET_INSTALL_NOTICE=1 MACGUARD_QUIET_ENGINE=1 mac-code-guard "${args[@]}"
+  MACGUARD_QUIET_ENGINE=${engine:+1} mac-code-guard "${args[@]}"
   local code=$?
   if (( code == 130 || code == 3 )); then
     print -ru2 -- "mac-code-guard: no se clonó nada."
@@ -134,11 +144,11 @@ function _clone_guard_analyze {
   local conclusion=${fields[1]-} address=${fields[2]-} branch=${fields[3]-} commit=${fields[4]-}
   local can_clone=0 word
   if [[ $conclusion == no ]]; then
-    print -ru2 -n -- "El análisis dio «No lo clones (recomendación)». Para clonarlo igual, escribe «clonar»: "
+    _clone_guard_prompt 'Te recomendamos no clonarlo. Para continuar, escribe «clonar»:'
     word=$(_clone_guard_read) || return 1
     [[ ${word:l} == clonar ]] && can_clone=1
   else
-    print -ru2 -n -- "¿Clonarlo? (s/N): "
+    _clone_guard_prompt '¿Clonar el repositorio? [s/N]'
     word=$(_clone_guard_read) || return 1
     word=${word//[[:space:]]/}
     [[ ${word:l} == (s|si|sí|y|yes) ]] && can_clone=1
@@ -187,12 +197,14 @@ function _clone_guard_run {
     print -ru2 -- "  MAC_CODE_GUARD_CLONE=once ${(q)prog} ${(@q)@}"
     return 1
   fi
-  print -ru2 -- "mac-code-guard: «$owner», de $server, no está entre los dueños en los que confías."
-  print -ru2 -- "  1) Analizarlo primero en el sandbox"
-  print -ru2 -- "  2) Clonarlo sin analizar, solo esta vez"
-  print -ru2 -- "  3) Confiar siempre en «$owner», y clonarlo"
+  print -ru2 -- "mac-code-guard · «$owner» aún no está en tu lista de confianza en $server."
+  print -ru2 -- ''
+  _clone_guard_prompt '  1) Analizar en el sandbox antes de clonar'
+  print -ru2 -- ' ← Enter'
+  print -ru2 -- "  2) Clonar esta vez sin analizar"
+  print -ru2 -- "  3) Confiar siempre en «$owner» en $server y clonar"
   print -ru2 -- "  4) Cancelar"
-  print -ru2 -n -- "Elige una (Enter: 1): "
+  _clone_guard_prompt 'Elige una opción [1]:'
   local answer
   answer=$(_clone_guard_read) || return 1
   answer=${answer//[[:space:]]/}

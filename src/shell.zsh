@@ -12,7 +12,21 @@ function {
   local name file=${(qq)MAC_CODE_GUARD}/mac-code-guard.zsh
   local npm_guard=${(qq)MAC_CODE_GUARD}/npm-guard/npm-guard.zsh
   for name in mac-code-guard mcg; do
-    functions[$name]="if [[ \${1-} == npm-guard ]]; then shift; if [[ -z \${_npm_guard_folder-} ]] || (( ! \${+functions[_npm_guard_order]} )); then [[ ! -r $npm_guard ]] || source $npm_guard; fi; if (( \${+functions[_npm_guard_order]} )); then _npm_guard_order npm-guard \"\$@\"; else print -ru2 -- 'No se encontró npm-guard: se desinstaló o le falta una parte. Si lo quieres, vuelve a instalarlo.'; return 5; fi; elif [[ -r $file ]]; then /usr/bin/env -i HOME=\"\$HOME\" USER=\"\${USER-}\" TMPDIR=\"\${TMPDIR:-/tmp}\" LANG=es_ES.UTF-8 /bin/zsh -f $file \"\$@\"; else print -ru2 -- 'No se encontró mac-code-guard: se desinstaló o le falta una parte. Si lo quieres, vuelve a instalarlo.'; return 5; fi"
+    functions[$name]="if [[ \${1-} == npm-guard ]]; then shift; if [[ -z \${_npm_guard_folder-} ]] || (( ! \${+functions[_npm_guard_order]} )); then [[ ! -r $npm_guard ]] || source $npm_guard; fi; if (( \${+functions[_npm_guard_order]} )); then _npm_guard_order npm-guard \"\$@\"; else print -ru2 -- 'No se encontró npm-guard: se desinstaló o le falta una parte. Si lo quieres, vuelve a instalarlo.'; return 5; fi
+elif [[ -r $file ]]; then
+  local -a _mcg_display=()
+  if [[ \${1-} == --analyze-repo ]]; then
+    if (( \${+NO_COLOR} )); then _mcg_display+=(NO_COLOR=1); fi
+    if [[ \${funcstack[2]-} == _clone_guard_analyze ]]; then
+      _mcg_display+=(MACGUARD_QUIET_INSTALL_NOTICE=1)
+      if [[ \${MACGUARD_QUIET_ENGINE-} == 1 ]]; then _mcg_display+=(MACGUARD_QUIET_ENGINE=1); fi
+    fi
+  fi
+  /usr/bin/env -i HOME=\"\$HOME\" USER=\"\${USER-}\" TMPDIR=\"\${TMPDIR:-/tmp}\" LANG=es_ES.UTF-8 \"\${_mcg_display[@]}\" /bin/zsh -f $file \"\$@\"
+else
+  print -ru2 -- 'No se encontró mac-code-guard: se desinstaló o le falta una parte. Si lo quieres, vuelve a instalarlo.'
+  return 5
+fi"
   done
 }
 
