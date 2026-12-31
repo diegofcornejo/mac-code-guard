@@ -1096,7 +1096,7 @@ function _npm_guard_state {
   else
     print -r -- 'yarn: no está instalado'
   fi
-  print -r -- 'npm-guard: encendido (preferencia guardada)'
+  print -r -- 'npm-guard: encendido'
   if [[ ${NPM_GUARD-} == off ]]; then
     print -r -- 'revisión antes de instalar: APAGADA (NPM_GUARD=off)'
   elif _npm_guard_python npm --report; then  # sin paquetes no revisa nada

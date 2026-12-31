@@ -439,7 +439,7 @@ final class Monitor: ObservableObject {
     }
   }
 
-  // --- Vigilar tu navegador ---
+  // --- npm-guard ---
 
   /// Los pedidos se ejecutan en serie. Si se pidió guardar durante la lectura,
   /// descarta ese resultado: después de guardar se lee otra vez.
@@ -467,6 +467,8 @@ final class Monitor: ObservableObject {
       loadNpmGuard(afterSave: true)
     }
   }
+
+  // --- Vigilar tu navegador ---
 
   /// Lee si se vigila tu navegador, como lo dice `browser_watch.py state`. Después dice por qué no se pudo, o nil.
   func loadBrowserWatch(then: @escaping (String?) -> Void = { _ in }) {

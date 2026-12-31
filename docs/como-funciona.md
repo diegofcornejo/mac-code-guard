@@ -103,12 +103,13 @@ Al cerrarla, la vigilancia y el ícono siguen.
 | **Protecciones** | Qué se revisa y cada cuánto, los dominios bloqueados, los archivos de inicio, [los proyectos en que confías](#los-proyectos-en-que-confías) y [las listas](#las-listas-de-dominios). Aquí cambias [tu lista](#tu-lista), actualizas las listas de dominios y eliges [qué paquetes pueden correr scripts de instalación](#los-scripts-de-instalación-permitidos) |
 | **Repositorios** | [Analizar un repositorio antes de clonarlo](#analizar-un-repositorio-antes-de-clonarlo), ver el resultado y los análisis anteriores |
 | **Recomendaciones** | Lo que conviene hacer además de tener mac-code-guard: [LuLu](#la-recomendación-de-lulu) y [«Vigilar tu navegador»](#tus-navegadores), con el paso a paso para darle el permiso y cómo está cada navegador. Al lado, un número amarillo dice cuántas quedan por resolver |
-| **Ajustes** | Mostrar u ocultar el ícono, [cuántos días esperar](#elegir-cuántos-días-esperar) antes de instalar una versión nueva, los permisos de macOS, el sandbox y la pregunta al clonar, la versión y el commit que tienes instalados, y cómo desinstalar |
+| **Ajustes** | Mostrar u ocultar el ícono, encender o apagar npm-guard, [cuántos días esperar](#elegir-cuántos-días-esperar) antes de instalar una versión nueva, los permisos de macOS, el sandbox y la pregunta al clonar, la versión y el commit que tienes instalados, y cómo desinstalar |
 | **Información** | La licencia MIT a nombre de su autor y los proyectos que usa mac-code-guard, con su enlace |
 
-**Apagar npm-guard en Ajustes no detiene la vigilancia.** Con
+La vigilancia no se apaga desde la ventana. Con
 [tu contraseña](#cuándo-te-pide-la-contraseña) puedes quitar lo que tú agregaste a tu lista y elegir cuántos días esperar,
 que nunca son cero. Quitar un proyecto de los que confías no la pide: solo hace que npm-guard pregunte otra vez.
+npm-guard se apaga en «Ajustes › General» sin contraseña, y la vigilancia sigue igual.
 
 **La ventana no abre páginas web por su cuenta.** «Ver en GitHub», «Abrir en GitHub», «Qué cambió» y los enlaces de
 «Información» abren tu navegador, y solo en direcciones que conoce mac-code-guard. Si hay una versión nueva, «Qué cambió»
