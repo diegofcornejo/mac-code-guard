@@ -2124,6 +2124,10 @@ func testSettings() {
   same(whatChanged(build("1.1.0"), Update(version: "1.2.0")), Destination(section: .log, event: updateId("1.2.0")))
   same(whatChanged(build("1.1.0"), Update(version: "1.1.0")), nil, "la página del proyecto")
 
+  same(creditsLicense, "Licencia MIT")
+  same(creditsProjects.map(\.name).contains("osv-scanner y OSV"), true)
+  same(creditsProjects.map(\.name).contains("Apple container"), true)
+
   // Nada de lo que se abre sale de un archivo.
   same(Page.allCases.map(\.url.absoluteString), [
     project, project + "/blob/main/CHANGELOG.md",

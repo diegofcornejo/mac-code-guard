@@ -186,6 +186,7 @@ struct SettingsView: View {
       permission(notificationsRow(isAllowed: notifier.isAllowed), .notifications)
     }
     SwiftUI.Section("Versión") { version }
+    SwiftUI.Section("Créditos") { credits }
     SwiftUI.Section("Desinstalar") {
       Text("Abre tu agente en la carpeta del repositorio y dile: «Desinstala mac-code-guard».")
         .textSelection(.enabled)
@@ -325,6 +326,14 @@ struct SettingsView: View {
       if let sandboxProblem = monitor.sandboxProblem {
         RowText(name: "No se pudo preparar la imagen", detail: sandboxProblem)
       }
+    }
+  }
+
+  @ViewBuilder private var credits: some View {
+    RowText(name: creditsLicense, detail: creditsLicenseDetail)
+    RowText(name: "Proyectos usados", detail: "mac-code-guard usa estos proyectos abiertos y les agradece:")
+    ForEach(Array(creditsProjects.enumerated()), id: \.offset) { _, row in
+      RowText(name: row.name, detail: row.detail)
     }
   }
 

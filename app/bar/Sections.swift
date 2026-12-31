@@ -72,6 +72,21 @@ enum WatchPart: CaseIterable {
   }
 }
 
+/// Licencia del proyecto y los proyectos abiertos que usa la aplicación.
+let creditsLicense = "Licencia MIT"
+let creditsLicenseDetail = "mac-code-guard se distribuye bajo la licencia MIT. El texto está en el archivo LICENSE del repositorio."
+let creditsProjects: [(name: String, detail: String)] = [
+  ("Apple container", "Motor del sandbox: crea y borra la máquina desechable."),
+  ("Colima", "Motor alternativo para el sandbox."),
+  ("osv-scanner y OSV", "Consulta de vulnerabilidades y malware conocidos."),
+  ("Debian", "Imagen base del sandbox."),
+  ("Node.js, npm, pnpm, Yarn y Bun", "Gestores de paquetes que se usan dentro del sandbox."),
+  ("Python", "Lector y programas del guard, también dentro del sandbox."),
+  ("Git", "Descarga del repositorio y control de versiones."),
+  ("HaGeZi DNS Blocklists", "Lista pública de dominios peligrosos."),
+  ("SwiftUI, AppKit y Foundation", "La ventana y la app de la barra de menú."),
+]
+
 /// Las partes de «Ajustes», cuando el sandbox está disponible.
 enum SettingsPart: CaseIterable {
   case general, sandbox
