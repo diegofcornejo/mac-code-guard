@@ -15,6 +15,11 @@ struct LogView: View {
     let shown = filterRows(found, choice.filter, monitor.open, query: "")
     let now = Date()
     VStack(spacing: 0) {
+      // El último aviso se marca aquí: lo que sigue no puede estar solo en «Estado».
+      if let urgent = monitor.report.urgent, urgent.canFinish {
+        UrgentBox(urgent: urgent, isFinishing: monitor.isFinishing, finish: actions.finishInstall)
+          .padding(.horizontal, 14).padding(.top, 10)
+      }
       toolbar(found).padding(.horizontal, 14).padding(.vertical, 8)
       Divider()
       LogTable(rows: shown, open: monitor.open, now: now, choice: choice)
@@ -222,6 +227,8 @@ final class LogActions {
   init(_ monitor: Monitor, front: @escaping (Section) -> NSWindow) { (self.monitor, self.front) = (monitor, front) }
 
   func check() { monitor.checkNow(then: showProblem(.check, in: .overview)) }
+
+  func finishInstall() { monitor.finishInstall(then: showProblem(.finishInstall, in: .overview)) }
 
   /// Busca una versión nueva ahora y dice cómo fue.
   func checkUpdate() {

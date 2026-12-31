@@ -859,7 +859,7 @@ test_finish_install_with_a_warning() {
   start_watch QUICK_EVERY=2 REST=1
   guard --finish-install
   exits 4
-  says --accept
+  says --accept 'Ver qué falta…'
   one_line
   is_gone "$DATA/baseline.txt"
   stop_watch
@@ -871,6 +871,7 @@ test_finish_install_with_an_accepted_warning() {
   start_watch QUICK_EVERY=2 REST=1
   guard --accept $(entry proxy_configured key) $(entry proxy_configured digest)
   exits 0
+  state_is setup
   guard --finish-install
   exits 0
   one_line

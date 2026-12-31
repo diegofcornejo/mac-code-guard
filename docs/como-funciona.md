@@ -75,11 +75,12 @@ El ícono es un candado:
 | Con `</>` adentro | Todo limpio. Si dice «Nada nuevo», todavía hay alertas que alguien marcó como revisadas, hay partes que no se pudieron revisar, falta una revisión completa reciente, como cuando la Mac acaba de despertar, o falta revisar la espera que acabas de elegir |
 | Amarillo, con un signo de exclamación | Hay avisos o cambios sin revisar, o una revisión quedó incompleta |
 | Rojo y relleno | Hay una alerta sin revisar, aunque ya no se vea |
-| Naranja, lleno a la mitad | Falta terminar la instalación |
+| Naranja, lleno a la mitad | Falta terminar la instalación. Elige «Ver qué falta…» en su menú: [ahí se termina](#falta-terminar-la-instalación) |
 | Naranja y tachado | La vigilancia parece detenida, o no hay datos. Mira [abajo](#la-vigilancia-parece-detenida) |
 
 Haz clic en él para ver el estado, los cambios sin revisar y estas opciones:
 
+- **Ver qué falta…** sale solo mientras [falta terminar la instalación](#falta-terminar-la-instalación).
 - **Abrir mac-code-guard…** abre [la ventana](#la-ventana).
 - **Revisar ahora** pide una revisión completa.
 - **Ocultar ícono** lo esconde. La vigilancia y los avisos siguen. Vuelve solo si hay una alerta o si la vigilancia se
@@ -232,8 +233,19 @@ repositorio, y haz lo que diga cada línea «Mal:»:
 zsh install/verify.zsh
 ```
 
-Si dice «Falta terminar la instalación», pídele a tu agente que la termine, o sigue desde el paso 6 de la
-[instalación manual](instalacion-manual.md#6-haz-la-revisión-inicial).
+### Falta terminar la instalación
+
+La vigilancia ya funciona, y falta guardar [la línea base](#qué-revisa), que es con lo que se sabe qué es nuevo en tu Mac. Pasa
+una sola vez, al instalar: al actualizar se conserva la que ya tienes. Haz clic en el ícono y elige «Ver qué falta…». «Estado»
+dice una de estas cosas:
+
+- **«Falta que confirmes … avisos.»** Están ahí mismo, en «Sin revisar». Pulsa «Ver» en cada uno, lee qué es y, si lo
+  reconoces, pulsa «Marcar como revisado».
+- **«Hay algo que no se pudo revisar.»** «Registro» dice qué faltó y qué hacer. Marcarlo como revisado no alcanza.
+- **«Solo falta un paso.»** Pulsa «Terminar la instalación», que sale también en «Registro» al marcar el último aviso. Revisa
+  todo otra vez y guarda la línea base. Puede tardar dos minutos, y después el ícono dice «Todo limpio».
+
+El botón hace lo mismo que `mac-code-guard --finish-install`, y tampoco confirma nada por ti.
 
 ## Qué revisa
 

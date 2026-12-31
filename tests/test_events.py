@@ -1724,6 +1724,18 @@ class BaselineSavedTest(EventsCase):
         after = self.files()
         self.assertEqual([name for name in after if after[name] != before[name]], ["open.json"])
 
+    def test_the_status_says_it_at_once(self):
+        """La persona acaba de terminar la instalación: el ícono no puede esperar a la próxima revisión para decirlo."""
+        (self.data / "baseline.txt").unlink()
+        self.check(CERT)
+        self.run_events("review", CERT_KEY)
+        before = self.status()
+        self.assertEqual(before["state"], "setup")
+        Store(str(self.data)).write("baseline.txt", "")
+        self.run_events("baseline-saved")
+        self.assertEqual({**self.status(), "state": "setup", "message": before["message"]}, before)
+        self.assertEqual((self.status()["state"], self.status()["message"]), ("ok", "Todo limpio"))
+
     def test_if_it_fails_everything_ends_as_always(self):
         self.check(CERT)
         self.run_events("review", CERT_KEY)

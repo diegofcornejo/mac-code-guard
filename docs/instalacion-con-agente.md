@@ -274,6 +274,9 @@ la persona enciende en «Recomendaciones», en la ventana que abre el ícono.
 | 0 | Tres líneas «… cargó.» y una línea «Nota:» que empieza «la vigilancia contesta, pero no tiene el permiso de Acceso total al disco» o «la vigilancia contesta, pero no pudo saber si tiene el permiso» | Es normal, y no es un fallo: sin ese permiso la vigilancia revisa todo lo demás. Muéstrale la línea a la persona, y si quiere vigilar su navegador lee abajo. Sigue con el paso 6. |
 | 1 | Líneas `Mal:`, u otro texto | Haz lo que dice y repite este paso. Si dice «no está instalado, o le falta una parte», vuelve al paso 2. Si sale lo mismo dos veces, detente. |
 
+**Al instalar sale además una línea `Nota:` que empieza «falta terminar la instalación».** Es lo normal: es el paso 6, que haces
+tú. La persona también lo puede terminar desde el ícono, con «Ver qué falta…».
+
 **La primera vez que corre,** este paso deja guardado si se vigila el navegador: encendido si la vigilancia ya tiene el
 permiso, apagado si no lo tiene o no lo sabe. Si la persona ya lo eligió en «Recomendaciones», no lo cambia.
 
@@ -442,6 +445,7 @@ sigues.
 | «… deja que otros la cambien.» o «… no es de root.» | La persona pega en su Terminal el comando que sale en esa línea. |
 | «La Terminal ya no revisa los paquetes antes de instalarlos» | Paso 4. |
 | «La Mac no bloquea todos los dominios de la lista» | Pasos 2, 3 y 5. |
+| «falta terminar la instalación …» | Paso 6. |
 | «hay Python compilado …» | **Detente.** Python corre ese archivo en lugar del código que está al lado, y mac-code-guard nunca lo instala: alguien lo puso ahí. La persona averigua qué programa lo hizo. Si no lo logra, ve a [Si hay una alerta](#si-hay-una-alerta). Cuando lo sepa, pasos 2, 3 y 5. |
 | «el Python que anotó la instalación ya no se puede correr …» | Pasos 1, 2, 3 y 5. Pasa después de actualizar las Command Line Tools de Apple. |
 | «la versión instalada no es la del clon …», «esto no es igual en el clon y en lo instalado …» u «otro programa podría cambiar …» | Pasos 2, 3 y 5. |

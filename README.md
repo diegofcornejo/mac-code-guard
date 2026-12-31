@@ -122,8 +122,9 @@ pídele que te explique el aviso, sin borrar ni correr nada. Si no lo logras, tr
 reconoces, tampoco abras otra Terminal.
 [Aquí se explica cada tipo.](docs/como-funciona.md#qué-significa-cada-tipo)
 
-**¿El ícono está naranja?** La Mac no está protegida del todo: falta terminar la instalación, o la vigilancia parece
-detenida. [Aquí dice qué hacer.](docs/como-funciona.md#la-vigilancia-parece-detenida)
+**¿El ícono está naranja?** La Mac no está protegida del todo. Haz clic en él: si sale «Ver qué falta…», ahí
+[terminas la instalación](docs/como-funciona.md#falta-terminar-la-instalación). Si no, la vigilancia parece detenida:
+[aquí dice qué hacer](docs/como-funciona.md#la-vigilancia-parece-detenida).
 
 **¿Un cuadro te pide la contraseña, tú no pulsaste nada y tu agente no te avisó justo antes?** No la escribas: no es de
 mac-code-guard. Hay malware que roba contraseñas con cuadros falsos.
@@ -254,8 +255,9 @@ agent, ask it to explain the notice, without deleting or running anything. If yo
 CHANGE you don't recognize, don't open another Terminal either.
 [Here's what each type means.](docs/como-funciona.md#qué-significa-cada-tipo)
 
-**Is the icon orange?** The Mac isn't fully protected: the installation isn't finished, or the watchdog looks stopped.
-[Here's what to do.](docs/como-funciona.md#la-vigilancia-parece-detenida)
+**Is the icon orange?** The Mac isn't fully protected. Click it: if you see "Ver qué falta…" (See what's left), that's where you
+[finish the installation](docs/como-funciona.md#falta-terminar-la-instalación). If not, the watchdog looks stopped:
+[here's what to do](docs/como-funciona.md#la-vigilancia-parece-detenida).
 
 **Does a dialog ask for your password when you didn't click anything and your agent didn't warn you right before?** Don't
 type it: it's not mac-code-guard. There's malware that steals passwords with fake dialogs.

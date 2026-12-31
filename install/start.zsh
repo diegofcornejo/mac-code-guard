@@ -101,4 +101,5 @@ elif [[ $REPLY == no ]]; then
 else
   note "$UNKNOWN_PERMISSION"  # no se sabe: nunca decir que no tiene el permiso
 fi
+is_finished || note "$NOT_FINISHED"
 exit RESULT

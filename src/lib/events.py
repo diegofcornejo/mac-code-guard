@@ -945,13 +945,17 @@ def ack(folder: Folder) -> None:
 
 
 def baseline_saved(folder: Folder) -> None:
-    """Marca lo abierto y ya revisado. La marca vale para la próxima revisión de su sección: si no aparece, sigue ahí."""
+    """Marca lo abierto y ya revisado. La marca vale para la próxima revisión de su sección: si no aparece, sigue ahí.
+
+    También recalcula el estado: con la línea base, la instalación ya terminó, y la persona lo está esperando.
+    """
     with folder.store.lock():
-        _, entries = load_for_person(folder)
+        status, entries = load_for_person(folder)
         for entry in entries.values():
             if entry["reviewed"] and entry["level"] in ("alerta", "aviso"):
                 entry["baselined"] = True
         folder.save(OPEN, entries)
+        update_status(folder, status, entries)
 
 
 def pending(folder: Folder) -> None:

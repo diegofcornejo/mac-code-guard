@@ -298,6 +298,7 @@ working() {
   person "$CLONE/install/setup-user.zsh"
   person "$CLONE/install/start.zsh"
   exits 0
+  : > "$DATA/baseline.txt"  # ya terminó la instalación
   : > "$T/asked"
 }
 

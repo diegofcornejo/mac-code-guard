@@ -13,6 +13,19 @@ launchctl bootstrap GUI LAUNCH/ID.bar.plist
 launchctl bootstrap GUI LAUNCH/ID.update.plist'
 }
 
+# Lo que sigue se dice aquí: el ícono naranja no explica nada hasta que alguien lo abre.
+test_start_says_what_is_left() {
+  installed
+  session
+  person "$REPO/install/start.zsh"
+  exits 0
+  says 'Nota: falta terminar la instalación.' '«Ver qué falta…»' 'mac-code-guard --finish-install'
+  : > "$DATA/baseline.txt"
+  person "$REPO/install/start.zsh"
+  exits 0
+  lacks 'falta terminar' 'Ver qué falta'
+}
+
 # Una actualización: primero salen los tres, y uno puede tardar en terminar.
 test_start_again_takes_them_out_first() {
   installed

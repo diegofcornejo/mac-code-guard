@@ -146,6 +146,7 @@ test_browsers_and_what_is_open() { in_swift browserowners sharednames lyingbrows
 test_browser_watch() { in_swift browserwatch; }
 test_npm_guard_switch() { in_window npmswitch; }
 test_uninstall_button() { in_window uninstall; }
+test_finish_button() { in_window finish; }
 test_reading_never_stops() { in_swift monitor; }
 test_what_it_runs() { in_swift place environment run problems script watchlist projectrows build repositories updateinstall; }
 test_wait() { in_swift wait waitchange seenwait; }

@@ -68,10 +68,10 @@ final class Stage {
 
   /// La vigilancia acaba de revisar. `fullAgo`: hace cuántos segundos terminó una revisión completa. nil: ninguna.
   /// `fda`: si tiene el Acceso total al disco.
-  func review(incomplete: Bool = false, fullAgo: Double? = 0, fda: Bool = true) {
+  func review(_ state: String = "ok", incomplete: Bool = false, fullAgo: Double? = 0, fda: Bool = true) {
     let now = Date().addingTimeInterval(late)
     write("status.json", [
-      "state": "ok", "ts": iso(now), "full_ts": fullAgo.map { iso(now.addingTimeInterval(-$0)) } ?? NSNull(), "fda": fda,
+      "state": state, "ts": iso(now), "full_ts": fullAgo.map { iso(now.addingTimeInterval(-$0)) } ?? NSNull(), "fda": fda,
       "incomplete": incomplete, "unchecked": [Int](),
     ] as [String: Any])
   }
@@ -1159,6 +1159,74 @@ func testUninstall() {
   mac.close()
 }
 
+/// Terminar la instalación desde «Estado», con lo que contestaría `--finish-install`.
+func testFinishInstall() {
+  turnOnReader()
+  let stage = Stage(), place = Place(testRoot: folder), name = "Terminar la instalación"
+  // Espera a que la prueba le diga con qué código salir, y anota cada vez que lo llaman. Lo demás que pide la app no importa.
+  let program = """
+    #!/bin/zsh -f
+    [[ "$*" == --finish-install ]] || exit 1
+    print -r -- "$*" >> \(folder)/called
+    while [[ ! -e \(folder)/answer ]]; do sleep 0.05; done
+    code=$(<\(folder)/answer)
+    rm \(folder)/answer
+    exit $code
+
+    """
+  try! Data(program.utf8).write(to: URL(fileURLWithPath: place.code + "/mac-code-guard.zsh"))
+  func answer(_ code: Int) { try! Data("\(code)".utf8).write(to: URL(fileURLWithPath: folder + "/answer"), options: .atomic) }
+  func calls() -> [String] {
+    let text = FileManager.default.contents(atPath: folder + "/called").map { String(decoding: $0, as: UTF8.self) } ?? ""
+    return text.split(separator: "\n").map(String.init)
+  }
+  func said() -> String { spoken(stage.window.contentView) }
+  func isThere(_ name: String, enabled: Bool) -> Bool {
+    button(name, in: stage.window).map { $0.isAccessibilityEnabled?() == enabled } ?? false
+  }
+  func press() { _ = button(name, in: stage.window)?.accessibilityPerformPress?() }
+
+  // Con un aviso por confirmar no hay botón: dice cuántos faltan y qué hacer con ellos.
+  stage.review("setup")
+  stage.keepOpen(1, reviewed: false)
+  stage.read()
+  stage.open(.overview)
+  check(wait { said().contains("Falta que confirmes 1 aviso.") }, "no dice qué falta: \(said())")
+  check(button("Ver en el registro: Algo número 1", in: stage.window) != nil, "sin «Ver»: \(said())")
+  check(button(name, in: stage.window) == nil, "se puede terminar con un aviso sin confirmar")
+
+  // El aviso se marca en «Registro»: el botón sale ahí mismo, sin que la persona tenga que saber a dónde volver.
+  stage.open(.log, "e1")
+  stage.read()
+  check(!wait(0.5) { button(name, in: stage.window) != nil }, "en «Registro», con un aviso sin confirmar")
+  stage.keepOpen(1, reviewed: true)
+  stage.read()
+  check(wait { isThere(name, enabled: true) }, "sin el botón en «Registro»: \(said())")
+
+  // También en «Estado». Un segundo clic no lo pide dos veces.
+  stage.pick(.overview)
+  check(wait { isThere(name, enabled: true) }, "sin el botón: \(said())")
+  press()
+  stage.monitor.finishInstall { _ in check(false, "contestó el segundo") }
+  check(wait { isThere("Terminando…", enabled: false) }, "no dice que está en eso: \(said())")
+  check(wait { calls() == ["--finish-install"] }, "\(calls())")
+
+  // Si no se pudo, el botón vuelve.
+  answer(5)
+  check(wait { isThere(name, enabled: true) }, "no volvió: \(said())")
+
+  // Terminó, pero el estado todavía no lo dice: el botón no vuelve a ofrecer lo que ya se hizo.
+  press()
+  answer(0)
+  check(wait { calls().count == 2 && !FileManager.default.fileExists(atPath: folder + "/answer") }, "\(calls())")
+  check(!wait(0.5) { isThere(name, enabled: true) }, "ofrece terminar otra vez")
+  stage.review()
+  stage.read()
+  check(wait { said().contains("Todo limpio") && !said().contains("Terminando…") }, "sigue sin terminar: \(said())")
+  check(!stage.monitor.isFinishing, "sigue terminando")
+  stage.close()
+}
+
 func testWaitIsChosen() {
   turnOnReader()
   let place = Place(testRoot: folder), file = place.code + "/etc/wait-days", home = place.home
@@ -1397,7 +1465,7 @@ let groups = [
   "whole": testLogComesBackWhole,
   "recommend": testRecommendations, "browsers": testBrowsers, "watchcard": testBrowserWatchCard,
   "watchrow": testBrowserWatchRow, "tight": testTightWindow,
-  "npmswitch": testNpmGuardSwitch, "uninstall": testUninstall,
+  "npmswitch": testNpmGuardSwitch, "uninstall": testUninstall, "finish": testFinishInstall,
   "reads": testReadsOnlyInTheLog,
   "stops": testStopLeavesCleanEvent, "listswarning": testListsWarning,
 ]

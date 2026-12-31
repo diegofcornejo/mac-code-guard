@@ -1640,9 +1640,36 @@ func testOverview() {
   same(urgent(status("change", ["fda": false])), [], "apagada, sin el permiso")
   same(urgent(status("change", ["fda": false]), browserWatch: true), permission)
   same(urgent(status("change", ["fda": NSNull()]), browserWatch: true), [])
-  same(urgent(status("setup")), [
-    "setup", "Falta terminar la instalación.", "Vuelve a la guía de instalación y sigue desde donde quedó.",
-  ])
+  // Sin terminar de instalar, dice qué falta. El botón sale solo cuando lo que sigue es pulsarlo.
+  let finish = [
+    "setup", "Solo falta un paso.",
+    "No queda nada por confirmar. Al terminar, mac-code-guard guarda cómo está tu Mac hoy, para avisarte de lo que cambie.",
+  ]
+  func confirm(_ title: String) -> [String] {
+    ["setup", title, "Pulsa «Ver» y lee qué es. Si lo reconoces, márcalo como revisado; si no, haz lo que dice ahí. "
+      + "Después termina aquí la instalación."]
+  }
+  let unseenPart = [
+    "setup", "Hay algo que no se pudo revisar.",
+    "En «Registro» dice qué faltó y qué hacer. Cuando esté arreglado, pulsa «Revisar ahora» para seguir con la instalación.",
+  ]
+  func canFinish(_ status: GuardStatus?, _ open: OpenList = OpenList()) -> Bool { look(status, open).urgent!.canFinish }
+  let aCert = warning(1, "custom_trust_cert", section: 13), aProxy = warning(2, "proxy_configured", section: 13)
+  let noNetwork = warning(3, "blocked", section: 13)
+  same(urgent(status("setup")), finish)
+  same(canFinish(status("setup")), true)
+  same(urgent(status("setup"), openList(aCert)), confirm("Falta que confirmes 1 aviso."))
+  same(urgent(status("setup"), openList(aCert, aProxy, noNetwork)), confirm("Falta que confirmes 2 avisos."),
+    "lo que no se pudo revisar no se confirma")
+  same(canFinish(status("setup"), openList(aCert)), false)
+  same(urgent(status("setup"), openList(warning(1, "custom_trust_cert", section: 13, ["reviewed": true]))), finish)
+  same(urgent(status("setup"), openList(entry(1, ["level": "cambio", "state": "point"]))), finish, "un cambio no detiene")
+  // Marcar como revisado que algo no se pudo mirar no hace que se haya mirado.
+  same(urgent(status("setup"), openList(noNetwork)), unseenPart)
+  same(urgent(status("setup"), openList(warning(3, "blocked", section: 13, ["reviewed": true]))), unseenPart)
+  same(urgent(status("setup", ["incomplete": true])), unseenPart)
+  same(urgent(status("setup"), parseOpen(.unreadable)), unseenPart)
+  same(canFinish(status("setup", ["incomplete": true])), false)
   same(urgent(status("change"), openList(warning(1, "x", section: 5))), [], "un aviso no es urgente")
   // El candado, el título y la nota no cambian por la opción ni por su fila: el permiso es otra cosa.
   let without = look(status("ok", ["fda": false]), browserWatch: true)
@@ -3351,6 +3378,10 @@ func testMenu() {
   let silent = Advice(title: "La vigilancia no respondió", reason: "x", action: "x")
   same(menu(.unanswered(now), silent)[2], .item("La vigilancia no respondió…", .open(.log)))
   same(menu(.unanswered(now), silent).contains(.item("Revisar ahora", .check)), true)
+  same(Array(lines(openList(), Update(), status("setup")).prefix(4)), [
+    .text("Falta terminar la instalación"), .text("Última revisión completa: hace un momento"),
+    .item("Ver qué falta…", .open(.overview)), .separator,
+  ])
   let known = Advice(title: "Todo limpio", reason: "x", action: "x")
   same(menu(.idle, known).count, menu().count, "lo que ya dice arriba no se repite")
   let off = MenuLine.text("macOS no está mostrando los avisos. Mira Ajustes › Notificaciones")
@@ -3442,7 +3473,7 @@ func testPlace() {
   // Todo por su ruta completa.
   let change = ListChange(action: .add, kind: .file, value: "a")
   let orders: [Order] = [
-    .check, .checkUpdate, .list, .forgetShowIcon, .clear, .export("/x"), .validate(change),
+    .check, .checkUpdate, .list, .forgetShowIcon, .clear, .export("/x"), .validate(change), .finishInstall,
     .review(key: "k", digest: "d", state: .open), .updateWait(was: 7), .projects, .forget("/x"),
   ]
   for order in orders {
@@ -3452,6 +3483,9 @@ func testPlace() {
   }
   same(real.words(for: .updateWait(was: 30)), [
     "/bin/zsh", "-f", "/Library/Application Support/MacCodeGuard/mac-code-guard.zsh", "--update-wait", "30",
+  ])
+  same(real.words(for: .finishInstall), [
+    "/bin/zsh", "-f", "/Library/Application Support/MacCodeGuard/mac-code-guard.zsh", "--finish-install",
   ])
   same(real.words(for: .checkUpdate), [
     "/bin/zsh", "-f", "/Library/Application Support/MacCodeGuard/check-update.zsh", "--force",
@@ -3818,6 +3852,16 @@ func testProblems() {
   inside(text(review, 1, "events.py: no hay")!, "cambió o ya no está")
   inside(text(review, 3, "events.py: open.json: es un enlace\u{202e}\n")!, "«open.json: es un enlace?»")
   inside(text(.check, 3, "No se pudo hacer: mira el registro.\n")!, "No se pudo hacer: mira el registro.")
+  // Lo que dice --finish-install es para la Terminal.
+  let terminal = "Míralos con «mac-code-guard --pending» y vuelve a correr esto.\n"
+  same(text(.finishInstall, 0, "", terminal), nil)
+  for (code, said) in [(3, "Hay una alerta que sigue abierta"), (4, "Apareció un aviso"), (5, "no se pudo revisar o guardar")] {
+    let shown = text(.finishInstall, Int32(code), "", terminal)!
+    inside(shown, said)
+    inside(shown, "«Registro»")
+    same(shown.contains("--pending") || shown.contains("correr"), false, shown)
+  }
+  inside(text(.finishInstall, tookTooLong)!, "No respondió a tiempo")
   inside(text(.clear, notStarted)!, "Vuelve a instalar mac-code-guard")
   inside(text(.export("/x"), tookTooLong)!, "No respondió a tiempo")
   inside(text(.clear, unknownEnd)!, "No se sabe si se hizo")
@@ -4412,9 +4456,16 @@ func testReport() {
   finishCheck()
   same(wait { monitor.report.title == "Todo limpio" }, true, "sin el archivo")
 
+  /// Aparece ya con su hora, como lo deja wait_days.py. En dos pasos, la app puede leerlo entre los dos, con otra hora.
+  func choose(_ days: Int, at date: Date) {
+    let new = chosen.path + ".new"
+    try! Data("\(days)\n".utf8).write(to: URL(fileURLWithPath: new))
+    try! FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: new)
+    same(rename(new, chosen.path), 0)
+  }
+
   // Se eligió con el reloj adelantado, y después se corrigió: alcanza con una revisión posterior a que la app lo vio.
-  try! Data("30\n".utf8).write(to: chosen)
-  try! FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(86400)], ofItemAtPath: chosen.path)
+  choose(30, at: Date().addingTimeInterval(86400))
   monitor.refresh()
   same(wait { monitor.report.rows[2].name == "Espera de 30 días" }, true)
   same([monitor.report.title, words()[2]], [notYet, "No se sabe"], "del futuro")
@@ -4423,8 +4474,7 @@ func testReport() {
 
   // Igual si la app ya lo había visto cuando se corrigió el reloj, que es lo normal: el número se elige en su ventana.
   time.addTimeInterval(86400)
-  try! Data("14\n".utf8).write(to: chosen)
-  try! FileManager.default.setAttributes([.modificationDate: time], ofItemAtPath: chosen.path)
+  choose(14, at: time)
   monitor.refresh()
   same(wait { monitor.report.rows[2].name == "Espera de 14 días" }, true)
   time.addTimeInterval(-86400)

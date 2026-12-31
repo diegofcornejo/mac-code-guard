@@ -74,6 +74,7 @@ struct Place: Equatable {
 
 enum Order: Equatable {
   case check
+  case finishInstall  // revisa todo y, si no queda nada por confirmar, guarda la línea base
   case checkUpdate
   case review(key: String, digest: String, state: EventState)  // con lo que estaba en pantalla
   case clear, export(String)
@@ -103,6 +104,7 @@ enum Order: Equatable {
   var failure: String {
     switch self {
     case .check: return "No se pudo pedir la revisión"
+    case .finishInstall: return "No se terminó la instalación"
     case .checkUpdate: return "No se pudo buscar si hay una versión nueva"
     case .review: return "No se marcó como revisada"
     case .clear: return "No se borró el registro"
@@ -147,6 +149,7 @@ extension Place {
     let events = library("events.py") + [data], npmGuard = [python, "-I", "-B", code + "/npm-guard/npm-guard.py", "npm"]
     switch order {
     case .check: return guardian + ["--request", "check"]
+    case .finishInstall: return guardian + ["--finish-install"]
     case .checkUpdate: return ["/bin/zsh", "-f", code + "/check-update.zsh", "--force"]
     case .list: return guardian + ["--list", "--json"]
     case .review(let key, let digest, let state): return events + ["review", key, digest, state.rawValue]
@@ -304,6 +307,13 @@ func problem(_ order: Order, _ outcome: Outcome) -> String? {
       + " Abre una Terminal y escribe «mac-code-guard --update-wait \(was)»."
   case (_, tookTooLong): return "No respondió a tiempo. Vuelve a intentarlo."
   case (_, unknownEnd): return "No se sabe si se hizo. Vuelve a intentarlo."
+  // Lo que imprime es para la Terminal: aquí va lo mismo, con lo que hay en la ventana.
+  case (.finishInstall, 3):
+    return "Hay una alerta que sigue abierta. Marcarla como revisada no siempre alcanza: búscala en «Registro» y haz lo que "
+      + "dice."
+  case (.finishInstall, 4): return "Apareció un aviso que falta confirmar. Míralo en «Registro»."
+  case (.finishInstall, _):
+    return "Algo no se pudo revisar o guardar. En «Registro» dice qué fue y qué hacer. Después, vuelve a intentarlo."
   case (.review, 1): return "Lo que viste cambió o ya no está. Míralo otra vez en el registro."
   case (.analyzeRepo, 1), (.analyzeRepo, 2): return nil  // hay informe: la conclusión va en él
   case (.projects, 1) where outcome.error.isEmpty: return "npm-guard va a preguntar en todos tus proyectos."

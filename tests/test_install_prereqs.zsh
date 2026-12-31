@@ -363,6 +363,13 @@ test_repo_untouched_after_full_install() {
     exits 0
     person "$CLONE/install/start.zsh"
     exits 0
+    # La vigilancia de aquí es simulada y no guarda la línea base. Actualizar conserva la que ya estaba.
+    if [[ $times == LAUNCHER=replaced ]]; then
+      says 'falta terminar la instalación'
+      : > "$DATA/baseline.txt"
+    else
+      lacks 'falta terminar la instalación'
+    fi
     person "$CLONE/install/verify.zsh"
     exits 0
     lacks Mal:

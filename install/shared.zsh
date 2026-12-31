@@ -62,6 +62,10 @@ NO_PERMISSION_OFF="la vigilancia contesta. El permiso de Acceso total al disco n
 NO_PERMISSION_ON="la vigilancia contesta, pero no tiene el permiso de Acceso total al disco, que hace falta para vigilar tu navegador. En Recomendaciones, en la ventana que abre el ícono, está el paso a paso para darlo."
 UNKNOWN_PERMISSION="la vigilancia contesta, pero no pudo saber si tiene el permiso de Acceso total al disco, que solo hace falta para vigilar tu navegador. En Recomendaciones, en la ventana que abre el ícono, está el paso a paso para darlo. Si ya estaba dado, $FAILURE"
 
+# Sin la línea base, el ícono está naranja y nadie nota lo que cambie.
+NOT_FINISHED='falta terminar la instalación. Haz clic en el candado de la barra de menú y elige «Ver qué falta…»: ahí confirmas los avisos, si hay, y pulsas «Terminar la instalación». En la Terminal es: mac-code-guard --finish-install'
+is_finished() { [[ -e $DATA/baseline.txt ]]; }
+
 RESULT=0
 good() { print -r -- "Bien: $1"; }
 bad() {

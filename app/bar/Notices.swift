@@ -108,6 +108,7 @@ func menuLines(
   var lines = [MenuLine.text(summary.message), .text("Última revisión completa: \(summary.lastCheck)")]
   // Qué hacer se lee en «Registro», debajo de la tabla.
   if let advice, !summary.message.contains(advice.title) { lines.append(.item(advice.title + "…", .open(.log))) }
+  if summary.state == .setup { lines.append(.item("Ver qué falta…", .open(.overview))) }
   if !canNotify { lines.append(.text("macOS no está mostrando los avisos. Mira Ajustes › Notificaciones")) }
   lines.append(.separator)
 

@@ -117,6 +117,9 @@ final class Monitor: ObservableObject {
   @Published private(set) var sandbox = SandboxState.none
   /// Los últimos informes de «Repositorios», de `repositories.json`.
   @Published private(set) var repos: [RepoReport] = []
+  /// Mientras se termina la instalación, y hasta que el estado lo diga: si no, el botón ofrecería lo que ya se hizo.
+  @Published private(set) var isFinishing = false
+  private var hasFinished = false
   /// Mientras se arma la imagen del sandbox, y si no se pudo.
   @Published private(set) var sandboxPreparing = false
   @Published private(set) var sandboxProblem: String?
@@ -165,6 +168,7 @@ final class Monitor: ObservableObject {
   private let searching = DispatchQueue(label: "buscar", qos: .utility)
   private let administrator = DispatchQueue(label: "administrador")  // un cuadro de contraseña a la vez
   private let repository = DispatchQueue(label: "repositorio", qos: .userInitiated)  // análisis y preparar imagen
+  private let finishing = DispatchQueue(label: "terminar", qos: .userInitiated)  // tarda: no detiene los demás pedidos
   private var last = Reading()
   private var isReading = false
   private var readAgain = false
@@ -250,6 +254,7 @@ final class Monitor: ObservableObject {
     set(\.wait, last.wait)
     set(\.summary, summarize(
       last.status, open: last.open, version: last.build.version, wait: last.wait, now: now, browserWatch: browserWatch))
+    if hasFinished && summary.state != .setup { (isFinishing, hasFinished) = (false, false) }
     set(\.check, check.next(lastCheck: last.status?.fullTs, now: now))
     set(\.advice, findAdvice(last.status, check: check, unreadable: last.unreadable, now: now))
     set(\.fda, last.status?.fda)
@@ -595,6 +600,20 @@ final class Monitor: ObservableObject {
     perform(.check) { [self] reason in
       if reason != nil { check = before }  // no se pidió nada: vale lo que se sabía
       then(reason)
+    }
+  }
+
+  /// Termina la instalación. Lo decide el programa, que revisa todo otra vez: aquí no se da nada por confirmado. Espera a la
+  /// vigilancia hasta dos minutos.
+  func finishInstall(then: @escaping (String?) -> Void) {
+    guard !isFinishing else { return }
+    isFinishing = true
+    finishing.async { [self] in
+      let outcome = run(place.words(for: .finishInstall), environment: place.environment, limit: 180)
+      finish { [self] in
+        if outcome.code == 0 { hasFinished = true } else { isFinishing = false }
+        then(problem(.finishInstall, outcome))
+      }
     }
   }
 

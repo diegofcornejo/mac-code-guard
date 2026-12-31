@@ -276,6 +276,7 @@ struct Urgent: Equatable {
   var kind: Kind
   var title: String  // en negrita
   var text: String
+  var canFinish = false  // si solo falta pulsar «Terminar la instalación»
 }
 
 /// Lo mismo que ALERT_STEPS, en common.zsh y en advice.py. Está escrito aquí y no sale del evento, porque cualquier
@@ -327,10 +328,29 @@ private func findUrgent(
   if isTest && !isQuiet {
     return Urgent(kind: .alert, title: "Es una alerta de prueba.", text: "No tienes que hacer nada.")
   }
-  guard summary.state == .setup else { return nil }
+  return summary.state == .setup ? findSetupStep(status, open) : nil
+}
+
+/// Qué falta para terminar la instalación. Es lo que miraría `--finish-install` (`verdict`, en events.py), que decide de
+/// verdad: un cambio no la detiene, y marcar como revisado algo que no se pudo mirar no alcanza.
+private func findSetupStep(_ status: GuardStatus?, _ open: OpenList) -> Urgent {
+  let count = open.waiting.count { $0.event.level == .aviso && $0.code != "blocked" }
+  if count > 0 {
+    return Urgent(
+      kind: .setup, title: "Falta que confirmes \(Level.aviso.counted(count)).",
+      text: "Pulsa «Ver» y lee qué es. Si lo reconoces, márcalo como revisado; si no, haz lo que dice ahí. "
+        + "Después termina aquí la instalación.")
+  }
+  if status?.incomplete != false || open.damaged || open.entries.values.contains(where: { $0.code == "blocked" }) {
+    return Urgent(
+      kind: .setup, title: "Hay algo que no se pudo revisar.",
+      text: "En «Registro» dice qué faltó y qué hacer. Cuando esté arreglado, pulsa «Revisar ahora» para seguir con la "
+        + "instalación.")
+  }
   return Urgent(
-    kind: .setup, title: "Falta terminar la instalación.",
-    text: "Vuelve a la guía de instalación y sigue desde donde quedó.")
+    kind: .setup, title: "Solo falta un paso.",
+    text: "No queda nada por confirmar. Al terminar, mac-code-guard guarda cómo está tu Mac hoy, para avisarte de lo que "
+      + "cambie.", canFinish: true)
 }
 
 /// Si todas las alertas que esperan son de prueba. Con la lista dañada, o si se perdió algo de ella, puede haber otra

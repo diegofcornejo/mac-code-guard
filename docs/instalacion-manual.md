@@ -162,13 +162,18 @@ Para apagarlo, desmarca la misma casilla: no pide la contraseña y deja de leer 
 
 ### 6. Haz la revisión inicial
 
-Abre una Terminal nueva y corre:
+Haz clic en el ícono de la barra de menú, un candado naranja, y elige «Ver qué falta…». «Estado» te dice qué falta: si hay
+avisos, míralos con «Ver» y marca como revisados los que reconozcas. Cuando no quede ninguno, pulsa «Terminar la instalación».
+El candado deja de estar naranja y dice «Todo limpio». Sigue con el paso 7.
+
+También se puede en la Terminal. Abre una nueva y corre:
 
 ```zsh
 mac-code-guard --finish-install
 ```
 
-Puede tardar dos minutos. Dice una de estas cosas:
+Los dos hacen lo mismo y pueden tardar dos minutos. En la Terminal dice una de estas cosas, y lo que hay que hacer vale también si
+usaste el botón:
 
 - **«Listo: se guardó la línea base y la vigilancia está activa.»** Sigue con el paso 7.
 - **«Falta confirmar avisos: …»** Es normal. Haz clic en el ícono de la barra de menú, un candado, y elige «Abrir
@@ -215,7 +220,8 @@ cd "$HOME/mac-code-guard"
 zsh install/verify.zsh
 ```
 
-Tiene que terminar con «Todo está instalado y funcionando.» Si dice «Algo no está bien», cada línea «Mal:» explica qué hacer.
+Tiene que terminar con «Todo está instalado y funcionando.» Si dice «Algo no está bien», cada línea «Mal:» explica qué hacer. Si
+una dice «falta terminar la instalación», te saltaste el paso 6.
 Antes de correr un comando que borre algo, mira qué es. Si dice «hay Python compilado», alguien lo puso ahí para que corra en
 lugar del código: averigua qué programa lo hizo. En los dos casos, si no lo logras, trátalo como una alerta. Y si una «Nota:»
 dice «hay alertas abiertas», eso va primero: míralas con `mac-code-guard --pending`. Si dice «ya marcadas como revisadas»,

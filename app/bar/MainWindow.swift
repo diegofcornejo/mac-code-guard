@@ -68,7 +68,7 @@ struct MainView: View {
   @ViewBuilder private var section: some View {
     switch choice.section {
     case .overview:
-      OverviewView(monitor: monitor, updates: updates, check: log.check, open: open, showDomains: {
+      OverviewView(monitor: monitor, updates: updates, check: log.check, finish: log.finishInstall, open: open, showDomains: {
         (choice.part, choice.section) = (.domains, .watch)
       }, showLists: {
         choice.section = .watch

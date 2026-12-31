@@ -6,6 +6,7 @@ struct OverviewView: View {
   @ObservedObject var monitor: Monitor
   @ObservedObject var updates: UpdateActions
   let check: () -> Void
+  let finish: () -> Void
   let open: (Destination) -> Void
   let showDomains: () -> Void
   let showLists: () -> Void
@@ -16,7 +17,7 @@ struct OverviewView: View {
       // Fuera de lo que se desplaza: qué hacer primero siempre se ve.
       VStack(alignment: .leading, spacing: 16) {
         heading(report)
-        if let urgent = report.urgent { UrgentBox(urgent: urgent) }
+        if let urgent = report.urgent { UrgentBox(urgent: urgent, isFinishing: monitor.isFinishing, finish: finish) }
       }
     } rows: {
       if let version = monitor.newVersion { update(version) }
@@ -106,8 +107,10 @@ struct OverviewView: View {
 }
 
 /// Lo primero que hay que hacer. No dice nada de si la vigilancia funciona: eso está en el título y en las filas.
-private struct UrgentBox: View {
+struct UrgentBox: View {
   let urgent: Urgent
+  let isFinishing: Bool
+  let finish: () -> Void
 
   var body: some View {
     let tone = urgent.kind == .alert ? Tone.red : .orange
@@ -118,6 +121,12 @@ private struct UrgentBox: View {
         .frame(maxWidth: .infinity, alignment: .leading)
       if urgent.kind == .permission {
         PageButton(title: "Abrir Ajustes…", spoken: "Abrir Ajustes de Acceso total al disco", page: .privacy)
+      }
+      if urgent.canFinish {
+        if isFinishing { ProgressView().controlSize(.small) }
+        Button(isFinishing ? "Terminando…" : "Terminar la instalación", action: finish)
+          .disabled(isFinishing)
+          .buttonStyle(.borderedProminent)
       }
     }
     .padding(.horizontal, 14).padding(.vertical, 11)

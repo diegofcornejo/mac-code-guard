@@ -15,6 +15,19 @@ test_verify_all_well() {
   same "$(asked)" ''
 }
 
+# Sin la línea base no se nota lo que cambie: decir que todo está bien escondería el paso que falta.
+test_verify_says_the_installation_is_not_finished() {
+  working
+  rm "$DATA/baseline.txt"
+  verify
+  exits 1
+  says 'Mal: falta terminar la instalación.' '«Ver qué falta…»' 'mac-code-guard --finish-install' 'Algo no está bien'
+  # Al actualizar desde la app eso no es una falla de la actualización.
+  person "$CLONE/install/verify.zsh" --bar-will-restart
+  exits 0
+  says 'Nota: falta terminar la instalación.' '«Ver qué falta…»'
+}
+
 # Sin Acceso total al disco la instalación sigue bien: la vigilancia contesta y el permiso solo hace falta para tu navegador.
 test_verify_without_the_permission_and_browser_watch_off() {
   working

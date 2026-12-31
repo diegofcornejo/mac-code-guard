@@ -243,6 +243,12 @@ else
   good 'la Terminal carga npm-guard y la orden mac-code-guard.'
 fi
 finds hosts_unblocked check_hosts_block || good 'esta Mac bloquea los dominios de la lista.'
+if is_finished; then
+elif (( BAR_WILL_RESTART )); then
+  note "$NOT_FINISHED"  # actualizar no lo termina, y tampoco falló por eso
+else
+  bad "$NOT_FINISHED"
+fi
 note 'las Terminales que ya estaban abiertas siguen con lo anterior. Ciérralas y abre una nueva.'
 
 if alerts=$(state waiting) && [[ -n $alerts ]]; then
