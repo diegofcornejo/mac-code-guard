@@ -1,12 +1,13 @@
 # La app del ícono: lo que decide sin pantalla (tests/bar/main.swift), su ventana (tests/bar/window.swift) y cómo se
 # compila.
 #
-# Se compila de verdad una sola vez para todo el archivo, en una carpeta de caché de la prueba. La app no se abre nunca:
+# Se compila de verdad una sola vez para todo el archivo, en una carpeta de caché de la prueba, o en la que tests/all.zsh da
+# en MACGUARD_BUILT a las partes en que lo reparte. Por eso ninguna prueba cambia lo que hay ahí. La app no se abre nunca:
 # saldría un ícono en la barra de menú de quien corre las pruebas. Lo que se ve se comprueba a mano.
 
 source "$REPO/tests/build.zsh"
 
-BUILT=$TMPDIR/bar
+BUILT=${MACGUARD_BUILT:-$TMPDIR}/bar
 CLONE=$BUILT/clone
 HOUSE="$BUILT/Casa d'Ñandú"
 STAGE=$HOUSE/Library/Caches/mac-code-guard-build/stage
@@ -44,11 +45,17 @@ window_code() {
     sed -i '' 's|^let testRoot = ""|let testRoot = "/prueba"|' "$1/Commands.swift"
 }
 
+# compile_once: la parte que llega primero compila. Las demás esperan su turno y ya lo encuentran, también si falló.
+compile_once() {
+  [[ ! -e $BUILT ]] || return 0
+  compile_for_real > "$BUILT.log" 2>&1 && : > "$BUILT/ready"
+}
+
 # compiled: las pruebas y la app ya existen.
 compiled() {
-  [[ -e $BUILT ]] || (alone compile_for_real) > "$TMPDIR/bar-log" 2>&1 || true
+  [[ -e $BUILT/ready ]] || (alone compile_once) || true
   if [[ ! -x $PROGRAM || ! -x $WINDOW || ! -x $APP/Contents/MacOS/MacCodeGuardBar ]]; then
-    cat "$TMPDIR/bar-log"
+    cat "$BUILT.log"
     return 1
   fi
 }
@@ -87,6 +94,43 @@ test_a_window_test_compiles_both() {
   in_swift() { MACGUARD_COMPILE_TURN= TMPDIR=$T BUILT=$T/nothing compiled > /dev/null || true; }
   in_window
   same "$(<$T/compiles)" "$BUILT/bar-tests $BUILT/window-tests"
+}
+
+# tests/all.zsh reparte este archivo. Compilar en cada parte tardaba más que las pruebas, y con la Mac ocupada pasaba del límite.
+test_the_parts_share_what_is_compiled() {
+  make_home
+  export MACGUARD_COMPILE_TURN=$T/turn MACGUARD_BUILT
+  : > "$T/turn"
+  # part NOMBRE CÓDIGO: una parte, con su propia carpeta temporal, que compila con CÓDIGO.
+  part() {
+    local compiler=$2
+    mkdir -p "$T/$1"
+    TMPDIR=$T/$1
+    source "$REPO/tests/test_bar.zsh"
+    compile_for_real() {
+      print compila >> "$MACGUARD_BUILT/times"
+      mkdir -p "$APP/Contents/MacOS"
+      sleep 0.5
+      eval "$compiler"
+    }
+    compiled
+  }
+  # parts CÓDIGO: dos a la vez. Deja en CODES cómo salió cada una.
+  parts() {
+    MACGUARD_BUILT=$(mktemp -d "$T/built.XXXXXX")
+    local name
+    local -a running
+    CODES=()
+    for name in a b; do (part $name "$1") > "$T/$name.out" 2>&1 & running+=($!); done
+    for name in $running; do wait $name && CODES+=(0) || CODES+=($?); done
+    same "$(<"$MACGUARD_BUILT/times")" compila
+  }
+  parts 'for file in "$PROGRAM" "$WINDOW" "$APP/Contents/MacOS/MacCodeGuardBar"; do cp /usr/bin/true "$file"; done'
+  same "$CODES" '0 0'
+  # Si no compila, las dos dicen por qué.
+  parts 'print "error: no compila"; return 1'
+  same "$CODES" '1 1'
+  same "$(grep -hx 'error: no compila' "$T/"{a,b}.out)" $'error: no compila\nerror: no compila'
 }
 
 test_log() { in_swift log hostile filters search cleared reading; }
@@ -257,7 +301,7 @@ test_app_is_signed_and_hardened() {
 # También que compile sin advertencias.
 test_build_says_what_it_does() {
   compiled
-  same "$(<"$TMPDIR/bar-log")" $'Compilando MacCodeGuardBar.app…\nListo: el resultado está en '"$STAGE"
+  same "$(<"$BUILT.log")" $'Compilando MacCodeGuardBar.app…\nListo: el resultado está en '"$STAGE"
 }
 
 test_plists() {

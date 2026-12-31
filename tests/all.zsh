@@ -58,8 +58,9 @@ for (( _i = 1; _i <= \$#_names; _i++ )); do (( _i % $shards == $shard )) || unfu
   done
 done
 
-# El turno para compilar: ver tests/build.zsh.
-export MACGUARD_COMPILE_TURN=$out/compiling
+# El turno para compilar, de tests/build.zsh, y la carpeta con lo compilado, que comparten las partes de test_bar.zsh.
+export MACGUARD_COMPILE_TURN=$out/compiling MACGUARD_BUILT=$out/built
+mkdir "$MACGUARD_BUILT" || exit 1
 : > "$MACGUARD_COMPILE_TURN"
 print -rl -- $parts | xargs -P 8 -I '{}' /bin/zsh -f -c '
   zsh "$1/tests/run.zsh" "$3" > "$2/$3.txt" 2>&1
@@ -83,6 +84,6 @@ for name in ${(ok)expected}; do
   print -r -- "$name: $ran[$name] de $expected[$name] pruebas"
   [[ $ran[$name] == $expected[$name] ]] || failed=1
 done
-rm -rf "$copy"
+rm -rf "$copy" "$MACGUARD_BUILT"
 (( failed )) || rm -rf "$out"
 exit $failed

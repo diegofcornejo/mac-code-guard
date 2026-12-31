@@ -82,11 +82,14 @@ test_parts_find_the_whole_file() {
     print -r -- "    def test_$number(self): pass" | tee -a "$tests/test_base.py" >> "$tests/test_user.py"
     print -r -- "test_$number() { grep -q '^test_$number()' \"\$REPO/tests/test_self.zsh\" }" >> "$tests/test_self.zsh"
   done
+  # Lo que comparten las partes se borra al final: lo compilado pesa cientos de MB.
+  print -r -- "test_folder() { [[ -d \$MACGUARD_BUILT ]] && print -r -- \"\$MACGUARD_BUILT\" > ${(qq)T}/shared }" > "$tests/test_shared.zsh"
   /usr/bin/env -i PATH=/usr/bin:/bin HOME="$T/home" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -C "$T/repo" init -q
   rc=0
   zsh -f "$tests/all.zsh" > "$T/out" 2>&1 || rc=$?
   [[ $rc == 0 && $(grep ' pruebas$' "$T/out") == \
-    $'base.py: 31 de 31 pruebas\nself.zsh: 31 de 31 pruebas\nuser.py: 31 de 31 pruebas' ]] && return
+    $'base.py: 31 de 31 pruebas\nself.zsh: 31 de 31 pruebas\nshared.zsh: 1 de 1 pruebas\nuser.py: 31 de 31 pruebas' &&
+    ! -e $(<"$T/shared") ]] && return
   cat "$T/out"
   return 1
 }
