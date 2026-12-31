@@ -156,15 +156,16 @@ def _main(argv: Sequence[str], services: Services) -> int:
     source = presentation.source_from_report(report, conclusion)
     model = presentation.build(source, options.severity)
     view = "summary" if options.view == "json" else options.view
-    text = presentation.render(model, view, _width(), False if as_json else _colors(options.no_color),
-                               not options.no_icons and options.view != "json")
+    width = _width()
     save = as_json or os.environ.get("MACGUARD_SAVE_REPORT") == "1"
     if save:
-        payload = _report_json(report, model, conclusion, text, package_code)
+        saved = presentation.render(model, view, width, stored_v1=True)
+        payload = _report_json(report, model, conclusion, saved, package_code)
         _save_history(payload)
     if as_json:
         sys.stdout.write(json.dumps(payload, ensure_ascii=False) + "\n")
     else:
+        text = presentation.render(model, view, width, _colors(options.no_color), not options.no_icons)
         sys.stdout.write(text + "\n")
     return CONCLUSION_CODES[conclusion]
 
@@ -433,9 +434,15 @@ class _Progress:
             step = tuple(PHASE_INFO).index(name) + 1
             bar = "━" * step + "─" * (total - step)
             prefix = f"{bar}  {step} de {total} · "
-            columns = _width() - 1
+            try:
+                columns = min(120, os.get_terminal_size(sys.stderr.fileno()).columns) - 1
+            except (AttributeError, OSError, ValueError):
+                columns = 79
             if len(prefix + desc) > columns:
                 desc = name.capitalize()
+            if len(prefix + desc) > columns:
+                self._write(f"{step}/{total} {desc}")
+                return
             if columns >= len(prefix + desc) + 9:
                 prefix = "Sandbox  " + prefix
             line = presentation._paint(prefix, "36;1", self.colors) + desc

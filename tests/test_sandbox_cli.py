@@ -92,6 +92,18 @@ class CliMatrix(unittest.TestCase):
         self.assertEqual(out, "")
         self.assertEqual(err, "")
 
+    def test_interrupted_closes_active_progress(self):
+        progress = analyze._Progress()
+
+        def interrupt(request, services):
+            services.progress.phase("lectura")
+            raise KeyboardInterrupt
+
+        with patch("analyze.analyze", interrupt), patch.object(progress, "_unicode", return_value=True):
+            code, out, err = run_main(["github.com/a/b"], services()._replace(progress=progress))
+        self.assertEqual((code, out), (130, ""))
+        self.assertTrue(err.endswith("\n"))
+
     def test_malformed_commit_is_review_not_clean(self):
         # El transporte entregó un commit sin forma hexadecimal y nada de `missing`: el informe
         # dice «Revisa antes», y el código de salida tiene que coincidir con lo que se muestra.
@@ -264,6 +276,15 @@ def _expand(text):
 
 
 class JsonOutput(unittest.TestCase):
+    def test_saved_text_does_not_inherit_terminal_style(self):
+        with patch.dict(os.environ, {"MACGUARD_SAVE_REPORT": "1"}), patch("analyze._colors", return_value=True), \
+                patch("analyze._save_history") as save:
+            _, out, _ = run_main(["github.com/a/b"], services())
+        self.assertIn("\033[", out)
+        text = save.call_args.args[0]["text"]
+        self.assertNotIn("\033", text)
+        self.assertIn("COBERTURA\n  [NO APLICA]", text)
+
     def test_json_report_and_history(self):
         import json
         import tempfile
@@ -283,6 +304,7 @@ class JsonOutput(unittest.TestCase):
                     self.assertEqual(report["coverage"]["osv"]["completed"], 0)
                     self.assertEqual(report["coverage"]["domain_scan"]["status"], "omitted")
                     self.assertNotIn("\u001b", report["text"])
+                    self.assertIn("COBERTURA\n  [NO APLICA]", report["text"])
                     self.assertIn("NO SE ENCONTRÓ NADA SOSPECHOSO", report["text"])
                     self.assertEqual(report["filter"], {"min_severity": None, "shown_unique_ids": 0})
                     self.assertEqual(report["missing"], [])

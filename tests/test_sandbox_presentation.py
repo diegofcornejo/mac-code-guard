@@ -110,6 +110,15 @@ class Case(unittest.TestCase):
         self.assertIn("PAQUETES CON AVISOS · OSV", presentation.render_verbose(self.model, width=80))
         self.assertIn("tar · 30 avisos únicos", full)
 
+    def test_verbose_preserves_long_package(self):
+        label = "@ejemplo/paquete-de-nombre-largo@7.1.2"
+        model = presentation.build({"matches": [{"id": "GHSA-aaaa-bbbb-cccc", "severity": "high",
+            "package": "@ejemplo/paquete-de-nombre-largo", "version": "7.1.2", "ecosystem": "npm"}]})
+        for width in (48, 100):
+            table = presentation.render_verbose(model, width).split("PAQUETES CON AVISOS · OSV\n")[1].split("\n\n")[0]
+            self.assertIn(label, table)
+            self.assertTrue(all(len(row) <= width for row in table.splitlines()))
+
 
 class Relations(unittest.TestCase):
     def test_duplicate_id_paths_and_missing_fields(self):
@@ -240,6 +249,14 @@ class ProgressText(unittest.TestCase):
         with patch.object(analyze.sys, "stderr", stream):
             progress.phase("comprobación")
         self.assertEqual(stream.getvalue(), "mac-code-guard: comprobacion... Verificando requisitos del entorno aislado\n")
+
+    def test_progress_uses_stderr_width(self):
+        with patch.object(self.Stream, "fileno", return_value=2), \
+                patch.object(analyze.os, "get_terminal_size", return_value=analyze.os.terminal_size((23, 24))) as size:
+            out = self.run_progress(analyze.Options("github.com/a/b"), [("phase", "descarga")])
+        size.assert_called_with(2)
+        self.assertNotIn("\r", out)
+        self.assertTrue(out.endswith("\n"))
 
     def test_omitted_error_and_quiet(self):
         out = self.run_progress(analyze.Options("github.com/a/b"), [
