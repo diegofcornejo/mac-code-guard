@@ -19,7 +19,9 @@ install_guard() {
   cp "$REPO/src/npm-guard/"{allow_list,in_force,workspaces,project,lockfiles,asked,answers,names,specs,options,yaml_text}.py \
     "$REPO/src/npm-guard/"{script_words,seals,trusted}.py "$GUARD/npm-guard"
   cp "$REPO/src/lib/"{config_readers,store,download,advice,tasks,wait_days,own_list}.py "$GUARD/lib"
-  script python 'own=; [ "${3##*/}" = npm-guard.py ] || own="${3##*/} "
+  [[ ! -f $REPO/src/lib/npm_guard_state.py ]] || cp "$REPO/src/lib/npm_guard_state.py" "$GUARD/lib"
+  script python '[ "${3##*/}" != npm_guard_state.py ] || exec /usr/bin/python3 "$@"
+own=; [ "${3##*/}" = npm-guard.py ] || own="${3##*/} "
 shift 3; said=$* good=0
 case $said in
   *" --go-on-32 --"*) said="${said%% --go-on-32 --*} --${said#* --go-on-32 --}" good=32 ;;
@@ -81,6 +83,36 @@ checked() { REPLY=; [[ ! -e $T/log ]] || REPLY=$(<"$T/log"); print -r -- "$REPLY
 ran() { [[ ! -e $T/log.real ]] || print -r -- "$(<"$T/log.real")"; }
 is() { [[ $1 == "$2" ]] || { print -r -- "Es «$1» y no «$2». OUT: $OUT ERR: $ERR"; return 1; }; }
 clean() { is "$CODE" 0 && is "$ERR" ''; }
+
+test_persistent_switch() {
+  install_guard
+  person 'mcg npm-guard disable extra'
+  is "$CODE" 2
+  person 'mac-code-guard npm-guard disable'
+  is "$CODE" 0
+  [[ $OUT$ERR == *'Yarn 1'* ]]
+  person 'npm() { print -r -- "$#|$2|$3|${npm_config_prefer_online-no}"; return 42; }; LOAD; npm i "" "a b"'
+  is "$CODE|$OUT|$(checked)" '42|3||a b|no|'
+  person 'mcg npm-guard status'
+  [[ $OUT == *'npm-guard: apagado'* ]]
+  person 'mcg npm-guard enable >/dev/null; npm i demo'
+  is "$(checked)" 'npm --project --named -- demo'
+  person 'mac-code-guard npm-guard estado' NPM_GUARD=off
+  [[ $OUT == *'npm-guard: encendido'*'APAGADA'* ]]
+}
+
+test_disabled_yarn() {
+  install_guard
+  person 'mcg npm-guard disable >/dev/null; yarn add demo; corepack yarn add demo' ANSWER=96
+  is "$CODE|$(checked)|$OUT" $'0||<add><demo>\n<yarn><add><demo>'
+}
+
+test_switch_during_install() {
+  install_guard
+  held 'yarn() { mcg npm-guard disable >/dev/null; }; LOAD; yarn add a; yarn add b'
+  is "$CODE" 0
+  [[ $(checked) == *'yarn_scripts.py after'* && $(checked) != *'add b'* ]]
+}
 
 # --- Qué paquetes nombra cada línea ---
 

@@ -267,6 +267,7 @@ test_stage_that_is_not_what_was_built() {
     'rm src/restart-bar.zsh' restart-bar.zsh \
     'rm src/lib/wait_days.py' wait_days.py \
     'rm src/lib/browser_watch.py' browser_watch.py \
+    'rm src/lib/npm_guard_state.py' npm_guard_state.py \
     'rm src/lib/own_list.py' own_list.py \
     'rm src/lib/config_readers.py' config_readers.py \
     'rm src/lib/lists_store.py' lists_store.py \

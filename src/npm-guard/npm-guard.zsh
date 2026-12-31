@@ -47,6 +47,10 @@ fi"
 # de la persona tiene que correr con las opciones de la persona. Por eso solo usan lo que significa lo mismo con cualquier
 # opción.
 function _npm_guard_main {
+  if _npm_guard_disabled; then
+    _npm_guard_call "$@"
+    return $?
+  fi
   local _npm_guard_code=0 _npm_guard_seen= _npm_guard_step=before _npm_guard_run=_npm_guard_steps
   typeset +x _npm_guard_seen  # con all_export le llegaría a yarn, y a lo que corre con él. `local +x` no alcanza
   local _npm_guard_who=$1  # con corepack, _npm_guard_check pone ahí el gestor que corre
@@ -795,12 +799,16 @@ function _npm_guard_ready {
   local program=$_npm_guard_folder/$1 saved=$_npm_guard_folder/../etc/python python file
   local -a lines
   shift
-  for file in ${program:h}/npm-guard.py ${program:h}/{allow_list,in_force,workspaces,project,lockfiles,asked,answers,names,specs,options,yaml_text}.py \
-    ${program:h}/{script_words,seals,trusted}.py \
-    ${program:h}/{yarn{,_run,_order,_plan,_own,_brings,_after,_scripts,_installed,_published,_project},filter}.py \
-    ${program:h}/../lib/{config_readers,store,download,advice,tasks,wait_days,own_list}.py; do
-    [[ -f $file && -r $file ]] || return 127
-  done
+  if [[ ${program:t} == npm_guard_state.py ]]; then
+    [[ -f $program && -r $program ]] || return 127
+  else
+    for file in ${program:h}/npm-guard.py ${program:h}/{allow_list,in_force,workspaces,project,lockfiles,asked,answers,names,specs,options,yaml_text}.py \
+      ${program:h}/{script_words,seals,trusted}.py \
+      ${program:h}/{yarn{,_run,_order,_plan,_own,_brings,_after,_scripts,_installed,_published,_project},filter}.py \
+      ${program:h}/../lib/{config_readers,store,download,advice,tasks,wait_days,own_list}.py; do
+      [[ -f $file && -r $file ]] || return 127
+    done
+  fi
   # El Python que encontró la instalación. El archivo solo dice dónde está.
   [[ ! -f $saved || ! -r $saved ]] || lines=("${(@f)$(<$saved)}")
   python=${lines[1]-}
@@ -1033,6 +1041,15 @@ function _npm_guard_setup {
   (( ! $#changed )) || changed=("  en esta carpeta, ${^changed[@]}")
 }
 
+# Una vez por orden, nunca en mitad de una instalación. Si hay dudas, se revisa.
+function _npm_guard_disabled {
+  emulate -L zsh
+  [[ -f "$HOME/Library/Application Support/MacCodeGuard/npm-guard-state" ]] || return 1
+  local value
+  value=$(_npm_guard_start ../lib/npm_guard_state.py state) || return 1
+  [[ $value == off ]]
+}
+
 function _npm_guard_state {
   emulate -L zsh
   local REPLY key value wait
@@ -1069,12 +1086,17 @@ function _npm_guard_state {
     print -rl -- "$REPLY: edad mínima: $wait (scripts solo de su lista de confianza)" $changed
   fi
   # A yarn no se le pregunta la versión: correría el que trae el proyecto. La dicen los archivos
+  if _npm_guard_disabled; then
+    print -r -- 'npm-guard: apagado. Yarn 1 no tiene filtro ni control de scripts. Para encenderlo: mcg npm-guard enable'
+    return 0
+  fi
   if (( ${+commands[yarn]} || ${+functions[__npm_guard_their_yarn]} )); then
     _npm_guard_setup yarn
     print -rl -- "yarn${${wait#yarn}/#no se/: no se}" $changed
   else
     print -r -- 'yarn: no está instalado'
   fi
+  print -r -- 'npm-guard: encendido (preferencia guardada)'
   if [[ ${NPM_GUARD-} == off ]]; then
     print -r -- 'revisión antes de instalar: APAGADA (NPM_GUARD=off)'
   elif _npm_guard_python npm --report; then  # sin paquetes no revisa nada
@@ -1099,7 +1121,7 @@ function _npm_guard_order {
     print -ru2 -- "uso: mcg npm-guard $order [npm|pnpm|bun|yarn]"
     return 2
   fi
-  if [[ $order == (proyectos|projects) && $# -gt 0 ]]; then
+  if [[ $order == (proyectos|projects|enable|disable|estado|status) && $# -gt 0 ]]; then
     print -ru2 -- "uso: mcg npm-guard $order"
     return 2
   fi
@@ -1114,6 +1136,16 @@ function _npm_guard_order {
     fi
   fi
   case $order in
+    enable|disable)
+      _npm_guard_start ../lib/npm_guard_state.py "$order" || {
+        print -ru2 -- 'npm-guard: no se pudo cambiar la preferencia.'
+        return 1
+      }
+      if [[ $order == disable ]]; then
+        print -r -- 'npm-guard: apagado. Sin revisión automática, Yarn 1 no espera y puede ejecutar los scripts de todos los paquetes.'
+      else
+        print -r -- 'npm-guard: encendido.'
+      fi ;;
     revisar|check)
       _npm_guard_python npm --report -- "$@"
       code=$?
@@ -1164,7 +1196,9 @@ Es un subcomando de mac-code-guard: mcg hace lo mismo y es más corto.
   mcg npm-guard olvidar [carpeta]    quita ese proyecto de la lista, o el de esta carpeta
   mcg npm-guard permitir <paquete>…  deja que npm y yarn 1 ejecuten sus scripts de instalación
   mcg npm-guard quitar <paquete>…    lo saca de esa lista
-  mcg npm-guard estado               protecciones activas y paquetes permitidos
+  mcg npm-guard enable               enciende npm-guard
+  mcg npm-guard disable              apaga npm-guard hasta reactivarlo, incluido el filtro de Yarn 1
+  mcg npm-guard estado (o status)    protecciones activas y paquetes permitidos
   yarn add x --no-time-gate          con yarn, instala aunque la versión sea muy nueva
   NPM_GUARD=off npm install x        salta la revisión una vez (o: command npm install x)' ;;
   esac
