@@ -208,6 +208,7 @@ session() {
     esac'
   script open "echo \"open \$*\" >> '$T/asked'"
   script defaults "echo \"defaults \$*\" >> '$T/asked'"
+  stub id 'staff everyone'  # que no dependa de quién corre las pruebas
   watch_says 1
   print -rl -- 'pause() { zselect -t 5; }' 'ANSWER_LIMIT=1.5 STOP_LIMIT=1' > "$T/overrides.zsh"
 }

@@ -82,6 +82,125 @@ test_uninstall_twice() {
   says 'Falta el último paso' 'sudo -k /bin/zsh -f'
 }
 
+# --- El último paso, sin copiar la orden ---
+
+# ready [CÓDIGO]: mac-code-guard andando, y la persona es administradora. sudo anota lo que recibe, corre CÓDIGO y no pide nada.
+ready() {
+  working
+  stub id 'staff admin everyone'
+  rm -f "$T/sudo"
+  script sudo "for word; do printf '[%s]' \"\$word\"; done >> '$T/sudo'
+${1-}"
+}
+sudo_got() {
+  local got=
+  [[ ! -e $T/sudo ]] || got=$(<"$T/sudo")
+  same "$got" "$1"
+}
+
+QUESTION='¿Hacerlo ahora? macOS te pedirá la contraseña o la huella. [s/N]'
+GONE='Listo: mac-code-guard ya no está en esta Mac.'
+
+test_last_step_can_run_here() {
+  ready 'shift; exec "$@"'
+  answering $'s\n' "$REPO/install/uninstall.zsh" --keep-protections
+  exits 0
+  says "$QUESTION" 'Listo: ya no están' "$GONE"
+  lacks 'Pega esto'
+  sudo_got "[-k][/bin/zsh][-f][$INSTALLED/install/uninstall-root.zsh]"
+  [[ ! -e $INSTALLED ]]
+  same "$(cd "$LAUNCH" && print -r -- *(DN))" zz.otra.plist
+}
+
+# Lo mismo con la copia instalada, que se borra mientras corre.
+test_the_installed_copy_removes_itself() {
+  ready 'shift; exec "$@"'
+  answering $'s\n' "$INSTALLED/install/uninstall.zsh" --keep-protections
+  exits 0
+  says "$GONE"
+  [[ ! -e $INSTALLED ]]
+}
+
+test_last_step_is_shown_if_not_wanted() {
+  local answer
+  for answer in $'n\n' $'\n' $'\x04'; do
+    ready
+    answering "$answer" "$REPO/install/uninstall.zsh" --keep-protections
+    exits 0
+    says "$QUESTION" 'Pega esto' "sudo -k /bin/zsh -f '$INSTALLED/install/uninstall-root.zsh'"
+    lacks "$GONE"
+    sudo_got ''
+  done
+}
+
+test_last_step_is_shown_if_sudo_fails() {
+  ready 'echo "sudo: 3 incorrect password attempts" >&2; exit 1'
+  answering $'s\n' "$REPO/install/uninstall.zsh" --keep-protections
+  exits 0
+  says '3 incorrect password attempts' 'No se terminó el último paso. Arriba dice por qué.' 'Pega esto' \
+    "sudo -k /bin/zsh -f '$INSTALLED/install/uninstall-root.zsh'"
+  lacks "$GONE"
+}
+
+# El 3 de uninstall-root.zsh: no queda nada, y otra persona tiene su sesión abierta.
+test_last_step_with_another_session_is_done() {
+  ready 'exit 3'
+  answering $'s\n' "$REPO/install/uninstall.zsh" --keep-protections
+  exits 0
+  says "$GONE"
+  lacks 'Pega esto' 'No se terminó'
+}
+
+# Lo de la persona ya se quitó: sin la orden, no sabría qué falta. También si aprieta Ctrl+C cuando sudo pide la contraseña.
+test_ctrl_c_still_shows_the_last_step() {
+  ready
+  answering $'\x03' "$REPO/install/uninstall.zsh" --keep-protections
+  exits 130
+  says "$QUESTION" 'Pega esto' "sudo -k /bin/zsh -f '$INSTALLED/install/uninstall-root.zsh'"
+  sudo_got ''
+  ready 'printf "Password: "; sleep 30'
+  answering $'s\n\x03' "$REPO/install/uninstall.zsh" --keep-protections
+  exits 130
+  says 'Pega esto' "sudo -k /bin/zsh -f '$INSTALLED/install/uninstall-root.zsh'"
+  lacks "$GONE"
+  # Cuando ese paso ya empezó, ninguna tecla lo corta: si terminó, no falta nada.
+  ready 'trap "" INT; printf "Password: "; sleep 1; exit 0'
+  answering $'s\n\x03' "$REPO/install/uninstall.zsh" --keep-protections
+  exits 0
+  says "$GONE"
+  lacks 'Pega esto'
+}
+
+# not_offered TEXTO…: la persona contestó lo demás, y nadie le preguntó por el último paso.
+not_offered() {
+  says "$@" 'sudo -k /bin/zsh -f'
+  lacks '¿Hacerlo ahora?'
+  sudo_got ''
+}
+
+test_last_step_is_not_offered() {
+  ready
+  person "$REPO/install/uninstall.zsh" --keep-protections  # sin Terminal, como un agente
+  exits 0
+  not_offered 'Pega esto'
+  ready
+  stub id 'staff everyone'
+  answering '' "$REPO/install/uninstall.zsh" --keep-protections
+  exits 0
+  not_offered 'Pega esto'
+  ready
+  print '# mío' >> "$T/home/.npmrc"
+  chmod 400 "$T/home/.npmrc"
+  answering '' "$REPO/install/uninstall.zsh" --remove-protections
+  exits 1
+  not_offered 'Mal: no se pudo deshacer todo'
+  ready
+  rm "$INSTALLED/install/uninstall-root.zsh"
+  answering '' "$REPO/install/uninstall.zsh" --keep-protections
+  exits 0
+  not_offered "'$REPO/install/uninstall-root.zsh'"
+}
+
 # --- uninstall.zsh ---
 
 test_protections_of_npm_stay_unless_asked() {

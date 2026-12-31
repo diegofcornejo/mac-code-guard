@@ -1,5 +1,5 @@
 #!/bin/zsh -f
-# Desinstala lo que mac-code-guard tiene en la carpeta de la persona, y muestra la orden para terminar:
+# Desinstala lo que mac-code-guard tiene en la carpeta de la persona, y ofrece terminar o muestra la orden para hacerlo:
 #
 #   zsh install/uninstall.zsh                        pregunta si se quitan las protecciones de npm, pnpm, bun y yarn
 #   zsh install/uninstall.zsh --keep-protections     las deja: siguen funcionando sin mac-code-guard
@@ -9,15 +9,17 @@
 # vigilancia y el ícono, quita la línea de ~/.zshrc y borra los datos, menos las copias de los archivos de la persona.
 # Si hay que quitar las protecciones y una no se deja, los datos se quedan: ahí dice cómo estaba antes. Correrlo otra vez
 # termina el trabajo.
-# Lo que es de root lo quita uninstall-root.zsh: esto nunca pide la contraseña.
+# Lo que es de root lo quita uninstall-root.zsh. En una Terminal, si todo lo demás salió bien y la persona es administradora,
+# pregunta si lo corre ahí mismo, con sudo, que es quien pide la contraseña: nunca pasa por aquí. Si no, muestra la orden.
 #
 # Si hay una alerta abierta, lo dice antes que nada: el registro cuenta qué pasó, y aquí se borra.
 #
 # Sale con:
-#   0  listo. Falta la orden que muestra al final, que es del administrador
+#   0  listo. Si el último paso no se hizo aquí, falta la orden que muestra al final, que es del administrador
 #   1  algo no se pudo quitar. Dice qué
 #   2  la orden está mal escrita, o hay que preguntar y no hay una Terminal. No cambió nada
 #   3  hay una alerta abierta y nadie confirmó en una Terminal. No cambió nada
+#   130  alguien apretó Ctrl+C. Si ya había quitado algo, muestra la orden que falta
 
 source "${0:A:h}/shared.zsh" || exit 1
 
@@ -119,20 +121,49 @@ complete() {
   done
 }
 
-# last_step: la orden del administrador. La copia instalada es la que nadie más pudo cambiar; si está dañada, la de aquí.
+# show_last_step CARPETA: la orden del administrador, para pegarla.
+show_last_step() {
+  print -r -- "
+Falta el último paso, que pide la contraseña de un administrador de la Mac. Pega esto en la Terminal:
+
+  sudo -k /bin/zsh -f ${(qq):-$1/install/uninstall-root.zsh}
+"
+}
+
+# can_finish CARPETA: el último paso se puede ofrecer aquí. Solo con la copia instalada: la del clon la pudo cambiar otro
+# programa, y correría como root sin que la persona viera la orden.
+can_finish() {
+  [[ -t 0 && $RESULT == 0 && $1 == "$ROOT_DIR" && " $(id -Gn 2>/dev/null) " == *' admin '* ]]
+}
+
+# last_step: lo del administrador. La copia instalada es la que nadie más pudo cambiar; si está dañada, la de aquí.
+# Desde la pregunta, Ctrl+C no puede dejar a la persona sin saber qué falta.
 last_step() {
-  local folder=$ROOT_DIR
+  local folder=$ROOT_DIR code=0 stopped=
   local -a ours=("$ROOT_DIR"(N) "$ROOT_DIR.new"(N) "$PLISTS/$ID."${^AGENTS}.plist(N))
   if (( ! $#ours )) && ! grep -qF '# mac-code-guard' "$SYS/etc/hosts" 2>/dev/null; then
     print -r -- 'No queda nada más que quitar en esta Mac.'
     return
   fi
   complete "$folder" || folder=${INSTALL:h}
-  print -r -- "
-Falta el último paso, que pide la contraseña de un administrador de la Mac. Pega esto en la Terminal:
+  can_finish "$folder" || { show_last_step "$folder"; return }
 
-  sudo -k /bin/zsh -f ${(qq):-$folder/install/uninstall-root.zsh}
-"
+  trap 'print; show_last_step "$folder"; exit 130' INT
+  print -rn -- "
+Falta el último paso: quitar el bloqueo de /etc/hosts, los agentes de arranque y la carpeta instalada.
+¿Hacerlo ahora? macOS te pedirá la contraseña o la huella. [s/N] "
+  IFS= read -r REPLY || { print; REPLY= }
+  is_yes "$REPLY" || { show_last_step "$folder"; return }
+
+  trap 'stopped=1' INT  # si uninstall-root.zsh ya empezó, termina igual: lo dice su código
+  sudo -k /bin/zsh -f "$folder/install/uninstall-root.zsh" || code=$?
+  if (( code == 0 || code == 3 )); then  # con 3 no queda nada en el disco: solo falta que alguien cierre su sesión
+    print -r -- 'Listo: mac-code-guard ya no está en esta Mac.'
+    return
+  fi
+  print -r -- $'\nNo se terminó el último paso. Arriba dice por qué.'
+  show_last_step "$folder"
+  [[ -z $stopped ]] || exit 130
 }
 
 PROTECTIONS=
