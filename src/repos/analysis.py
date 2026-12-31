@@ -192,11 +192,9 @@ def analyze(request: Request, services: Services) -> Report:
             raise _Abort()
 
         _report(services.progress, "descarga")
-        if not _open(gateway, "fetch"):
-            if run.cancelled():
-                missing.append("No se pudo descargar el repositorio. Copia la dirección de la página principal.")
-            else:
-                missing.append("No se pudo abrir la salida a internet del sandbox para descargar el repositorio.")
+        problem = _open(gateway, "fetch", "fetch")
+        if problem:
+            missing.append(problem)
             raise _Abort()
         try:
             revision = checkout.fetch(run, address, engine.transport(machine), services.consent)
@@ -243,8 +241,9 @@ def analyze(request: Request, services: Services) -> Report:
         try:
             run.deadline = time.monotonic() + PACKAGES_SECONDS
             _report(services.progress, "paquetes")
-            if not _open(gateway, "packages"):
-                missing.append("No se pudo abrir la salida a internet del sandbox para revisar los paquetes.")
+            problem = _open(gateway, "packages", "packages")
+            if problem:
+                missing.append(problem)
                 raise _Abort()
             try:
                 inventory = session.inventory(run)
@@ -288,8 +287,9 @@ def analyze(request: Request, services: Services) -> Report:
                     _report(services.progress, "instalación")
                     batch = None
                     install_found, install_missing = len(found), len(missing)
-                    if not _open(gateway, "install"):
-                        missing.append("No se pudo abrir la salida a internet del sandbox para instalar las dependencias.")
+                    problem = _open(gateway, "install", "install")
+                    if problem:
+                        missing.append(problem)
                     else:
                         try:
                             batch = session.observe(plan, run)
@@ -321,14 +321,14 @@ def analyze(request: Request, services: Services) -> Report:
                             missing.append("No se pudo comparar lo instalado con el inventario del repositorio.")
                         elif delta.entries:
                             changed_batch = None
-                            if _open(gateway, "packages"):
+                            problem = _open(gateway, "packages", "delta")
+                            if problem:
+                                missing.append(problem)
+                            else:
                                 try:
                                     changed_batch = session.collect(delta, run)
                                 finally:
                                     gateway.close()
-                            if changed_batch is None:
-                                missing.append("No se pudo abrir la salida a internet del sandbox para revisar lo que se instaló.")
-                            else:
                                 changed = advisories.assess(delta, changed_batch, clock.today())
                                 changed_notes, changed_unchecked = domain_checks.check(
                                     changed.domains, today, session.get, session.folder(),
@@ -374,11 +374,32 @@ def analyze(request: Request, services: Services) -> Report:
                   tuple(dict.fromkeys(unchecked)), installed, coverage, tuple(dict.fromkeys(candidates)))
 
 
-def _open(gateway, phase: str) -> bool:
+_OPEN_FAILED = {
+    "fetch": "No se pudo descargar el repositorio",
+    "packages": "No se pudieron revisar los paquetes",
+    "install": "No se pudieron instalar las dependencias",
+    "delta": "No se pudo revisar lo que se instaló",
+}
+_OPEN_WHY = {
+    "cancelled": "se canceló el análisis",
+    "deadline": "se agotó el tiempo del paso",
+    "budget": "se agotó el límite de datos del paso",
+    "revoked": "el tráfico del sandbox ya se había cerrado",
+}
+
+
+def _open_failure(what: str, reason: str) -> str:
+    return f"{_OPEN_FAILED[what]}: {_OPEN_WHY.get(reason, 'el análisis no terminó')}."
+
+
+def _open(gateway, phase: str, what: str) -> str:
     try:
-        return gateway.open(phase) is True
+        if gateway.open(phase) is True:
+            return ""
+        reason = gateway.refusal
     except Exception:
-        return False
+        reason = ""
+    return _open_failure(what, reason)
 
 
 def _report(progress: Progress, name: str) -> None:

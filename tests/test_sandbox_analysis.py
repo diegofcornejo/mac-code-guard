@@ -351,5 +351,65 @@ class Deadlines(unittest.TestCase):
         self.assertFalse(any("No se pudo abrir la salida a internet" in m for m in report.missing))
 
 
+class OpenFailureText(unittest.TestCase):
+    def test_messages_by_step_and_reason(self):
+        cases = (
+            ("fetch", "cancelled", "No se pudo descargar el repositorio: se canceló el análisis."),
+            ("fetch", "deadline", "No se pudo descargar el repositorio: se agotó el tiempo del paso."),
+            ("packages", "budget", "No se pudieron revisar los paquetes: se agotó el límite de datos del paso."),
+            ("install", "revoked", "No se pudieron instalar las dependencias: el tráfico del sandbox ya se había cerrado."),
+            ("delta", "busy", "No se pudo revisar lo que se instaló: el análisis no terminó."),
+        )
+        for what, reason, expected in cases:
+            with self.subTest(what=what, reason=reason):
+                self.assertEqual(analysis._open_failure(what, reason), expected)
+
+    def test_install_budget_exhausted_message(self):
+        entry = JS.entries[0]
+        complete = advisories.Batch((advisories.Reply(entry, (), True),),
+                                    (advisories.Publication(entry, date(2020, 1, 1)),),
+                                    (Code(entry, (), True),), True)
+
+        class NoBudget(fake.FakeSession):
+            def collect(self, inventory, run):
+                run.budgets["install_bytes"] = 0
+                return complete
+
+        session = NoBudget(inventory=JS, adv_batch=complete, observe_batch=clean_install())
+        _, _, svc = fake.services(session=session)
+        report = analyze(Request(ADDRESS, True), svc)
+        self.assertFalse(report.installed)
+        self.assertNotIn("observe", session.names())
+        self.assertIn("No se pudieron instalar las dependencias: se agotó el límite de datos del paso.",
+                      report.missing)
+
+    def test_revoked_gateway_message(self):
+        held = []
+        real = proxy.serve
+
+        def capture(run, peer, network):
+            gateway = real(run, peer, network)
+            held.append(gateway)
+            return gateway
+
+        entry = JS.entries[0]
+        complete = advisories.Batch((advisories.Reply(entry, (), True),),
+                                    (advisories.Publication(entry, date(2020, 1, 1)),),
+                                    (Code(entry, (), True),), True)
+
+        class Revoking(fake.FakeSession):
+            def collect(self, inventory, run):
+                held[0].revoke()
+                return complete
+
+        session = Revoking(inventory=JS, adv_batch=complete, observe_batch=clean_install())
+        _, _, svc = fake.services(session=session)
+        with patch("proxy.serve", side_effect=capture):
+            report = analyze(Request(ADDRESS, True), svc)
+        self.assertFalse(report.installed)
+        self.assertIn("No se pudieron instalar las dependencias: el tráfico del sandbox ya se había cerrado.",
+                      report.missing)
+
+
 if __name__ == "__main__":
     unittest.main()
