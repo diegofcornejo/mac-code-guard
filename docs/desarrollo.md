@@ -27,7 +27,7 @@ No hay dependencias que instalar: todo usa zsh, el Python 3.9 de Apple, Swift y 
 
 ## Las pruebas
 
-Todas, antes de publicar o de proponer un cambio. Tardan entre 3 y 6 minutos:
+Todas, antes de publicar o de proponer un cambio. Tardan unos 13 minutos:
 
 ```zsh
 caffeinate -i zsh tests/all.zsh

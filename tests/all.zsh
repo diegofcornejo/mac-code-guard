@@ -1,5 +1,5 @@
 #!/bin/zsh -f
-# Corre todas las pruebas en paralelo (entre 3 y 6 minutos): zsh tests/all.zsh
+# Corre todas las pruebas en paralelo (unos 13 minutos): zsh tests/all.zsh
 # Sale con 1 si algo falla o si no se corrieron todas.
 #
 # Trabaja sobre una copia temporal del repositorio. Los archivos con más de 30 pruebas se reparten
