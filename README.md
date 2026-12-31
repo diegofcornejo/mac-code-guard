@@ -34,7 +34,7 @@ conocido, llamado «Contagious Interview».
 
 ![Una alerta de mac-code-guard, con el ícono en rojo](docs/images/alerta.png)
 
-![La pregunta antes de clonar en acción: se activa en Ajustes › Sandbox, el análisis recomienda no clonar y se apaga desde la Terminal](docs/images/clone-guard.gif)
+![Ejemplo de la CLI 1.8.0: se activa la pregunta en Ajustes › Sandbox, se revisan dos avisos críticos, los hooks y la cobertura, se cancela la clonación y se desactiva la pregunta desde la Terminal](docs/images/clone-guard.gif)
 
 ### Antes de clonar
 
@@ -169,7 +169,7 @@ developers: someone poses as a recruiter and asks you to clone a repository or i
 
 ![A mac-code-guard alert, with the red icon](docs/images/alerta.png)
 
-![The pre-clone prompt in action: enabled in Settings › Sandbox, the analysis recommends not cloning, and it is turned off from the Terminal](docs/images/clone-guard.gif)
+![CLI 1.8.0 demo: enable the prompt in Settings › Sandbox, review two critical advisories, Git hooks and coverage, cancel cloning, then turn off the prompt in Terminal](docs/images/clone-guard.gif)
 
 ### Before cloning
 
