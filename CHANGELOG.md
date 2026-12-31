@@ -1,5 +1,18 @@
 # Registro de cambios
 
+## 1.9.0 — 2026-12-31
+
+### Qué cambia para ti
+
+Ahora puedes apagar npm-guard cuando quieras desde «Ajustes › General», o desde la Terminal con mcg npm-guard disable, y volver a encenderlo con mcg npm-guard enable. Viene encendido de fábrica. Mientras está apagado, la Terminal deja de revisar paquetes y proyectos antes de instalar, y yarn 1 deja de esperar versiones y de filtrar: puede ejecutar los scripts de todos los paquetes. No cambian los ajustes propios de npm, pnpm, bun ni yarn, ni la vigilancia de tu Mac. En «Estado», la fila de npm-guard dice «Apagado».
+
+### Detalles técnicos
+
+- `src/lib/npm_guard_state.py` guarda la preferencia por usuario en `npm-guard-state`, dentro de la carpeta de datos. Solo `off` con su salto de línea, en un archivo normal, la apaga; si falta, está dañado, es un enlace o no se puede leer, se mantiene la revisión. Se instala con los demás programas de `src/lib`.
+- `npm-guard.zsh` consulta la preferencia una vez al empezar cada orden. Apagado, delega en `_npm_guard_call`: sin revisar, sin variables añadidas, sin filtro de yarn 1 y sin `yarn_scripts.py`. Una instalación en curso conserva la decisión con la que empezó. `enable`, `disable`, `estado` y `status` se agregan a `_npm_guard_order`, y `estado` distingue la preferencia de `NPM_GUARD=off`.
+- La ventana suma las órdenes `npmGuardState` y `setNpmGuard`, un interruptor con confirmación en «Ajustes › General» que avisa del filtro y de los scripts de yarn 1, la lectura al arrancar, al abrir la ventana y cada 3 segundos mientras está abierta, y la fila «Apagado» en «Estado» sin ocultar los avisos de configuración.
+- Documentación y pruebas actualizadas, con hogares simulados.
+
 ## 1.8.0 — 2026-12-30
 
 ### Qué cambia para ti
