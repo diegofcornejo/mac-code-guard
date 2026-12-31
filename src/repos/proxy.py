@@ -67,6 +67,7 @@ class Gateway:
         self._events = []
         self._lock = threading.RLock()
         self._generation = 0
+        self._refusal = ""
         self.incomplete = False
         self._revoked = False
         for key, maximum in (("read_bytes", GB), ("install_bytes", 2 * GB)):
@@ -81,22 +82,50 @@ class Gateway:
         with self._lock:
             return tuple(self._events)
 
+    @property
+    def refusal(self):
+        with self._lock:
+            return self._refusal
+
     def poll(self) -> bool:
         with self._lock:
             if self._revoked:
                 return False
-            if self._run.cancelled() or not time.monotonic() < self._run.deadline:
+            if self._run.cancelled():
                 self.incomplete = True
                 self.revoke()
+                return False
+            if not time.monotonic() < self._run.deadline:
+                self.incomplete = True
+                self.close()
                 return False
             return True
 
     def open(self, phase: Phase) -> bool:
         with self._lock:
-            if not self.poll() or self._phase is not None or phase not in ("fetch", "read", "packages", "install"):
+            self._refusal = ""
+            if self._run.cancelled():
+                self.incomplete = True
+                self.revoke()
+                self._refusal = "cancelled"
+                return False
+            if self._revoked:
+                self._refusal = "revoked"
+                return False
+            if not time.monotonic() < self._run.deadline:
+                self.incomplete = True
+                self.close()
+                self._refusal = "deadline"
+                return False
+            if self._phase is not None:
+                self._refusal = "busy"
+                return False
+            if phase not in ("fetch", "read", "packages", "install"):
+                self._refusal = "invalid"
                 return False
             self._key = "install_bytes" if phase == "install" else "read_bytes"
             if not self._run.budgets[self._key]:
+                self._refusal = "budget"
                 return False
             self._phase = phase
             self._generation += 1

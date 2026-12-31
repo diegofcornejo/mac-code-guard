@@ -281,3 +281,43 @@ class Proxy(unittest.TestCase):
         self.assertEqual(self.gateway.events[-1], ("fetch", "repo.example", "closed", 0, 0))
         self.assertFalse(self.net.connections)
         self.assertFalse(self.net.stopped)
+
+    def test_expired_phase_allows_next(self):
+        tunnel = self.request()
+        self.run_info.deadline = time.monotonic()
+        self.assertFalse(self.gateway.poll())
+        self.assertTrue(self.gateway.incomplete)
+        self.assertFalse(self.net.stopped)
+        self.assertEqual(self.net.closed, [1])
+        self.run_info.deadline = time.monotonic() + 300
+        self.assertTrue(self.gateway.open("install"))
+        self.assertIsNotNone(self.request(PUBLIC + ":80"))
+
+    def test_cancelled_open_reports_cancelled(self):
+        self.cancelled = True
+        self.assertFalse(self.gateway.open("install"))
+        self.assertEqual(self.gateway.refusal, "cancelled")
+        self.assertTrue(self.gateway.incomplete)
+        self.assertTrue(self.net.stopped)
+
+    def test_refusal_reasons(self):
+        run_info = Run("simulado", time.monotonic() + 300, {}, lambda: False)
+        net = Simulated()
+        gateway = serve(run_info, Peer(run_info), net)
+        self.assertFalse(gateway.open("otro"))
+        self.assertEqual(gateway.refusal, "invalid")
+        run_info.budgets["read_bytes"] = 0
+        self.assertFalse(gateway.open("fetch"))
+        self.assertEqual(gateway.refusal, "budget")
+        run_info.budgets["read_bytes"] = GB
+        run_info.deadline = time.monotonic()
+        self.assertFalse(gateway.open("fetch"))
+        self.assertEqual(gateway.refusal, "deadline")
+        run_info.deadline = time.monotonic() + 300
+        self.assertTrue(gateway.open("fetch"))
+        self.assertFalse(gateway.open("install"))
+        self.assertEqual(gateway.refusal, "busy")
+        gateway.close()
+        gateway.revoke()
+        self.assertFalse(gateway.open("fetch"))
+        self.assertEqual(gateway.refusal, "revoked")
