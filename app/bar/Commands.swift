@@ -32,6 +32,9 @@ struct Place: Equatable {
     self.environment = environment
   }
 
+  /// Lo que abre la Terminal para desinstalar. Solo root lo puede cambiar.
+  var uninstaller: String { code + "/install/uninstall.command" }
+
   /// Se mira cada vez: la app sigue abierta cuando una actualización de las Command Line Tools se lleva el de antes.
   var python: String { Place.python(in: code) }
 

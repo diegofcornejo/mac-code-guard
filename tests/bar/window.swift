@@ -149,8 +149,10 @@ final class Stage {
 
   // --- La ventana ---
 
-  func open(_ section: Section, _ event: String? = nil) {
-    window = main.prepare(section, event: event)
+  func open(_ section: Section, _ event: String? = nil) { open(Destination(section: section, event: event)) }
+
+  func open(_ destination: Destination) {
+    window = main.prepare(destination)
     window.setFrameAutosaveName("")  // no deja su tamaño en las preferencias de quien corre las pruebas
     check(!window.isVisible, "salió en la pantalla")
   }
@@ -973,18 +975,23 @@ final class WaitStage {
     contentRect: NSRect(x: 0, y: 0, width: 700, height: 900), styleMask: [], backing: .buffered, defer: true)
   private(set) var boxes: [[String]] = []  // el título, el texto y los botones de cada cuadro
   private(set) var copied: [String] = []
+  private(set) var opened: [String] = []  // lo que se abrió con la Terminal
+  private(set) var uninstall: UninstallActions!
   private var follow: (Bool) -> Void = { _ in }
+  private var finish: (Bool) -> Void = { _ in }
 
   init(_ place: Place, script: @escaping (String) -> ScriptAnswer) {
     monitor = Monitor(place: place, script: script)
-    let actions = WaitActions(monitor, copy: { [unowned self] in copied.append($0) }) {
-      [unowned self] title, text, buttons, then in
+    let copy: (String) -> Void = { [unowned self] in copied.append($0) }
+    let ask: WaitActions.Ask = { [unowned self] title, text, buttons, then in
       boxes.append([title, text] + buttons)
       follow = then
     }
+    uninstall = UninstallActions(
+      monitor, copy: copy, open: { [unowned self] in (opened, finish) = (opened + [$0], $1) }, ask: ask)
     window.contentView = NSHostingView(rootView: SettingsView(
-      monitor: monitor, choice: WindowChoice(), notifier: Notifier(), icon: IconSwitch(isOn: true), wait: actions,
-      updates: UpdateActions(monitor), showIcon: { _ in }, open: { _ in }))
+      monitor: monitor, choice: WindowChoice(), notifier: Notifier(), icon: IconSwitch(isOn: true),
+      wait: WaitActions(monitor, copy: copy, ask: ask), updates: UpdateActions(monitor), uninstall: uninstall, showIcon: { _ in }, open: { _ in }))
     monitor.start()
   }
 
@@ -1009,6 +1016,9 @@ final class WaitStage {
 
   /// Contesta el último cuadro.
   func answer(_ follows: Bool) { follow(follows) }
+
+  /// macOS dice si pudo abrir la Terminal.
+  func terminalOpens(_ opens: Bool) { finish(opens) }
 
   func shows(_ title: String, _ step: String, isEnabled: Bool = true, line: UInt = #line) {
     func isRight() -> Bool { menu?.title == title && menu?.isEnabled == isEnabled }
@@ -1049,6 +1059,88 @@ func testNpmGuardSwitch() {
   press()
   stage.answer(true)
   check(wait { monitor.npmGuardProblem != nil && checked() == true }, "no se pudo guardar")
+}
+
+/// El botón que un lector de pantalla encuentra con ese nombre.
+func button(_ name: String, in window: NSWindow) -> AnyObject? {
+  elements(window.contentView).first {
+    ask($0, "accessibilityLabel") as? String == name && ask($0, "accessibilityRole") as? String == "AXButton"
+  }
+}
+
+func testUninstall() {
+  turnOnReader()
+  let mac = Stage(), place = Place(testRoot: folder)
+  let stage = WaitStage(place) { _ in fatalError("La app no pide la contraseña") }
+  let question = [
+    "Desinstalar mac-code-guard",
+    "Se abrirá la Terminal, donde eliges si dejas las protecciones de npm, pnpm, bun y yarn. Se borran el registro y tu lista de dominios y archivos.",
+    "Abrir la Terminal", "Cancelar",
+  ]
+  let refusal = [
+    "No se puede desinstalar",
+    "Hay una alerta sin resolver, y desinstalar borra el registro de lo que pasó. Atiéndela antes.",
+  ]
+  func press(line: UInt = #line) {
+    check(
+      wait { button("Desinstalar…", in: stage.window)?.isAccessibilityEnabled?() == true },
+      "no se puede pulsar: \(stage.said)", line: line)
+    _ = button("Desinstalar…", in: stage.window)?.accessibilityPerformPress?()
+  }
+  func boxes(_ expected: [[String]], _ step: String, line: UInt = #line) {
+    check(stage.boxes == expected, "\(step): \(stage.boxes)", line: line)
+  }
+
+  // Una pregunta aunque se pulse dos veces, y cancelar no abre nada.
+  press()
+  stage.uninstall.start()  // el segundo clic, antes de que el botón se apague
+  boxes([question], "dos clics")
+  stage.answer(false)
+  check(stage.opened.isEmpty, "canceló y abrió \(stage.opened)")
+
+  // Al aceptar se abre una sola vez, el archivo instalado.
+  press()
+  stage.answer(true)
+  stage.uninstall.start()
+  boxes([question, question], "mientras se abre")
+  check(stage.opened == [place.code + "/install/uninstall.command"], "\(stage.opened)")
+  stage.terminalOpens(true)
+  boxes([question, question], "se abrió")
+
+  // Si no se pudo, queda el comando para copiarlo.
+  press()
+  stage.answer(true)
+  stage.terminalOpens(false)
+  let command = "zsh \"\(place.code)/install/uninstall.zsh\""
+  check(
+    stage.boxes.last == ["No se pudo abrir la Terminal", "Ábrela tú y pega esto:\n\n\(command)", "Copiar", "Cerrar"],
+    "\(stage.boxes.last ?? [])")
+  stage.answer(true)
+  check(stage.copied == [command], "\(stage.copied)")
+
+  // La alerta aparece con la pregunta a la vista.
+  press()
+  mac.keepOpen(1, reviewed: false, ["level": "alerta"])
+  stage.monitor.refresh()
+  check(wait { stage.monitor.hasUnresolvedAlert }, "no se vio la alerta")
+  let before = stage.boxes
+  stage.answer(true)
+  boxes(before + [refusal], "con una alerta nueva")
+  press()
+  boxes(before + [refusal, refusal], "con la alerta de antes")
+  check(stage.opened.count == 2, "abrió la Terminal con una alerta: \(stage.opened)")
+
+  // «Desinstalar…» del menú, en la ventana más chica: se llega hasta el botón, también desde la otra parte de «Ajustes».
+  func isSeen() -> Bool {
+    guard let frame = button("Desinstalar…", in: mac.window)?.accessibilityFrame?(), !frame.isEmpty else { return false }
+    return mac.window.contentLayoutRect.contains(mac.window.convertFromScreen(frame))
+  }
+  mac.open(.settings)
+  mac.window.setContentSize(NSSize(width: 900, height: 560))
+  check(!wait(1, until: isSeen), "ya se veía: esta ventana no prueba nada")
+  mac.open(Destination(section: .settings, showsUninstall: true))
+  check(wait(until: isSeen), "no se llega al botón")
+  mac.close()
 }
 
 func testWaitIsChosen() {
@@ -1289,7 +1381,7 @@ let groups = [
   "whole": testLogComesBackWhole,
   "recommend": testRecommendations, "browsers": testBrowsers, "watchcard": testBrowserWatchCard,
   "watchrow": testBrowserWatchRow, "tight": testTightWindow,
-  "npmswitch": testNpmGuardSwitch,
+  "npmswitch": testNpmGuardSwitch, "uninstall": testUninstall,
   "reads": testReadsOnlyInTheLog,
   "stops": testStopLeavesCleanEvent, "listswarning": testListsWarning,
 ]

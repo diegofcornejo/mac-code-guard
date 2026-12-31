@@ -17,6 +17,7 @@ struct MainView: View {
   let lists: ListsActions
   let wait: WaitActions
   let updates: UpdateActions
+  let uninstall: UninstallActions
   let repositories: RepoActions
   let showIcon: (Bool) -> Void
   let open: (Destination) -> Void
@@ -83,7 +84,7 @@ struct MainView: View {
     case .recommendations: RecommendationsView(monitor: monitor, reminder: reminder)
     case .settings:
       SettingsView(monitor: monitor, choice: choice, notifier: notifier, icon: icon, wait: wait, updates: updates,
-                   showIcon: showIcon, open: open)
+                   uninstall: uninstall, showIcon: showIcon, open: open)
     case .information: InformationView()
     }
   }
@@ -118,6 +119,9 @@ final class MainWindow: NSObject, NSWindowDelegate {
   private lazy var updates = UpdateActions(monitor) { [unowned self] title, text, buttons, then in
     ask(title, text, button: buttons.first, other: buttons.last ?? "Cancelar", in: front(choice.section), then: then)
   }
+  private lazy var uninstall = UninstallActions(monitor) { [unowned self] title, text, buttons, then in
+    ask(title, text, button: buttons.first, other: buttons.last ?? "Cancelar", in: front(.settings), then: then)
+  }
   private lazy var repositories = RepoActions(monitor)
   private lazy var window = makeWindow()
   private var isOpen = false
@@ -144,25 +148,23 @@ final class MainWindow: NSObject, NSWindowDelegate {
     ]
   }
 
-  func show(_ section: Section, event: String? = nil) {
-    let window = prepare(section, event: event)
-    loadSandboxIfNeeded(section)
+  func show(_ destination: Destination) {
+    let window = prepare(destination)
+    loadSandboxIfNeeded(destination.section)
     if window.isMiniaturized { window.deminiaturize(nil) }
     window.makeKeyAndOrderFront(nil)
     NSApp.activate(ignoringOtherApps: true)
   }
-
-  func show(_ destination: Destination) { show(destination.section, event: destination.event) }
 
   private func loadSandboxIfNeeded(_ section: Section) {
     if section == .overview || section == .repositories || section == .settings { monitor.loadSandbox() }
   }
 
   /// Como la muestra `show`, sin ponerla en la pantalla.
-  func prepare(_ section: Section, event: String? = nil) -> NSWindow {
+  func prepare(_ destination: Destination) -> NSWindow {
     let wasOpen = isOpen
     isOpen = true
-    choice.open(Destination(section: section, event: event), wasOpen: wasOpen)
+    choice.open(destination, wasOpen: wasOpen)
     if !wasOpen {
       monitor.showsNpmGuard = true
       monitor.loadList()  // «Estado» dice cuántos dominios hay
@@ -172,7 +174,7 @@ final class MainWindow: NSObject, NSWindowDelegate {
 
   /// La trae adelante sin cambiar de sección. Cerrada, se abre en esa.
   private func front(_ section: Section) -> NSWindow {
-    show(isOpen ? .overview : section)
+    show(Destination(section: isOpen ? .overview : section))
     return window
   }
 
@@ -225,7 +227,7 @@ final class MainWindow: NSObject, NSWindowDelegate {
     window.delegate = self
     let host = NSHostingView(rootView: MainView(
       monitor: monitor, choice: choice, notifier: notifier, icon: icon, reminder: reminder, log: log, watch: watch,
-      projects: projects, lists: lists, wait: wait, updates: updates, repositories: repositories,
+      projects: projects, lists: lists, wait: wait, updates: updates, uninstall: uninstall, repositories: repositories,
       showIcon: { [unowned self] in showIcon($0, window) }, open: { [unowned self] in show($0) }))
     host.sizingOptions = []  // el tamaño lo eligen la persona y el mínimo
     window.contentView = host

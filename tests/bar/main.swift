@@ -2027,6 +2027,15 @@ func testClicks() {
   same(destination(of: .showUpdate("1.3.0")), Destination(section: .log, event: new))
   same([.check, .checkUpdate, .hideIcon, .review(waiting)].map { destination(of: $0) }, [nil, nil, nil, nil],
     "no abren la ventana")
+
+  // «Desinstalar…» solo lleva a donde está el botón, aunque la persona haya dejado «Ajustes» en la otra parte.
+  same(destination(of: .uninstall), Destination(section: .settings, showsUninstall: true))
+  let settings = WindowChoice()
+  settings.settingsPart = .sandbox
+  settings.open(Destination(section: .settings), wasOpen: true)
+  same([settings.settingsPart == .sandbox, settings.showsUninstall], [true, false], "abrir «Ajustes» no cambia de parte")
+  settings.open(destination(of: .uninstall)!, wasOpen: true)
+  same([settings.section == .settings, settings.settingsPart == .general, settings.showsUninstall], [true, true, true])
   // Una notificación, la ventana de una alerta y «Ver».
   same(destination(ofEvent: "e1"), Destination(section: .log, event: "e1"))
   same(destination(ofEvent: nil), Destination(section: .log), "de varios, o de una que no se pudo leer")
@@ -3305,7 +3314,7 @@ func testMenu() {
     .text("Todo limpio"), .text("Última revisión completa: hace un momento"), .separator,
     .item("Abrir mac-code-guard…", .open(.overview)), .item("Revisar ahora", .check),
     .item("Buscar actualizaciones ahora", .checkUpdate), .separator,
-    .item("Ocultar ícono", .hideIcon),
+    .item("Ocultar ícono", .hideIcon), .item("Desinstalar…", .uninstall),
   ])
 
   same(lines(openList(), Update(), status("ok", ["unchecked": [7]]))[0], .text(unseen))

@@ -87,8 +87,7 @@ final class UpdateActions: ObservableObject {
   /// Pregunta, prepara, pide la contraseña, termina de configurar y reinicia la app.
   func install(_ version: String) {
     guard !isInstalling else { return }
-    if monitor.summary.state == .alert || monitor.hiddenAlert != nil
-      || monitor.open.waiting.contains(where: { $0.event.level == .alerta }) {
+    if monitor.hasUnresolvedAlert {
       ask("No se puede actualizar", "Hay una alerta sin resolver. Atiéndela antes de instalar una versión nueva.", []) { _ in }
       return
     }
@@ -157,10 +156,23 @@ struct SettingsView: View {
   @ObservedObject var icon: IconSwitch
   @ObservedObject var wait: WaitActions
   @ObservedObject var updates: UpdateActions
+  @ObservedObject var uninstall: UninstallActions
   let showIcon: (Bool) -> Void
   let open: (Destination) -> Void
 
   var body: some View {
+    ScrollViewReader { page in
+      parts.onChange(of: choice.showsUninstall, initial: true) {
+        guard choice.showsUninstall else { return }
+        choice.showsUninstall = false
+        DispatchQueue.main.async { page.scrollTo(Self.uninstallRow, anchor: .bottom) }  // la fila puede no estar todavía
+      }
+    }
+  }
+
+  private static let uninstallRow = "uninstall"
+
+  private var parts: some View {
     SectionPage {
       VStack(alignment: .leading, spacing: 14) {
         SectionTitle(
@@ -212,8 +224,13 @@ struct SettingsView: View {
     }
     SwiftUI.Section("Versión") { version }
     SwiftUI.Section("Desinstalar") {
-      Text("Abre tu agente en la carpeta del repositorio y dile: «Desinstala mac-code-guard».")
-        .textSelection(.enabled)
+      HStack(spacing: 12) {
+        RowText(
+          name: "Quitar mac-code-guard de esta Mac",
+          detail: "Puedes dejar las protecciones de npm, pnpm, bun y yarn.")
+        Button("Desinstalar…", action: uninstall.start).disabled(uninstall.isBusy)
+      }
+      .id(Self.uninstallRow)
     }
   }
 

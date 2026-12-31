@@ -116,6 +116,7 @@ enum SettingsPart: CaseIterable {
 struct Destination: Equatable {
   var section: Section
   var event: String?  // el que se elige en «Registro». nil: el más importante
+  var showsUninstall = false  // en «Ajustes», baja hasta «Desinstalar»
 }
 
 /// nil si esa línea del menú no abre la ventana.
@@ -124,6 +125,7 @@ func destination(of action: MenuAction) -> Destination? {
   case .open(let section): return Destination(section: section)
   case .showEvent(let event): return destination(ofEvent: event)
   case .showUpdate(let version): return destination(ofEvent: updateId(version))
+  case .uninstall: return Destination(section: .settings, showsUninstall: true)
   case .check, .checkUpdate, .hideIcon, .review: return nil
   }
 }
@@ -150,6 +152,7 @@ final class WindowChoice: ObservableObject {
   }
   @Published var part = WatchPart.areas
   @Published var settingsPart = SettingsPart.general
+  @Published var showsUninstall = false  // todavía hay que bajar «Ajustes» hasta «Desinstalar»
   @Published var showsTraces = false  // el detalle de «Rastros de malware»
   let log = LogChoice()
 
@@ -161,6 +164,7 @@ final class WindowChoice: ObservableObject {
     if destination.section == .log && (destination.event != nil || section != .log) || !wasOpen {
       (log.event, log.filter, log.query, log.scroll) = (destination.event, .all, "", true)
     }
+    if destination.showsUninstall { (settingsPart, showsUninstall) = (.general, true) }
     if destination.section != .overview { section = destination.section }
   }
 }

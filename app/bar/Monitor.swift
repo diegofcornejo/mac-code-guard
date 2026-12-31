@@ -272,6 +272,11 @@ final class Monitor: ObservableObject {
 
   var newVersion: String? { update.newer(than: summary.version) }
 
+  /// Hay una alerta que atender antes de actualizar o de desinstalar.
+  var hasUnresolvedAlert: Bool {
+    summary.state == .alert || hiddenAlert != nil || open.waiting.contains { $0.event.level == .alerta }
+  }
+
   // --- Pedidos ---
 
   /// Corre un programa y después dice por qué no se pudo, o nil.
