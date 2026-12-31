@@ -1,5 +1,18 @@
 # Registro de cambios
 
+## 1.11.0 — 2026-12-31
+
+### Qué cambia para ti
+
+Si al instalar el candado se queda naranja, ahora te dice qué falta. Haz clic en él y elige «Ver qué falta…»: verás cuántos avisos tienes que confirmar y, cuando no quede ninguno, un botón para terminar la instalación. Antes solo decía que volvieras a la guía, y había que terminar en la Terminal.
+Si tu candado no está naranja, no tienes que hacer nada: tu instalación ya está completa.
+
+### Detalles técnicos
+
+- «Estado» separa lo que falta: avisos por confirmar, algo que no se pudo revisar, o solo pulsar «Terminar la instalación». El botón sale también en «Registro», donde se marca el último aviso, y corre `mac-code-guard --finish-install`, que revisa todo otra vez y decide. La app no da nada por confirmado.
+- `events.py baseline-saved` recalcula el estado: el ícono dice «Todo limpio» en cuanto se guarda la línea base, sin esperar a la siguiente revisión.
+- `install/start.zsh` dice que falta terminar. `install/verify.zsh` ya no termina con «Todo está instalado y funcionando» sin la línea base: sale con 1, y con `--bar-will-restart` solo lo anota, porque actualizar no falló por eso.
+
 ## 1.10.0 — 2026-12-31
 
 ### Qué cambia para ti
