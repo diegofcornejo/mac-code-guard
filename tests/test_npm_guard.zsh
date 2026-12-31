@@ -1578,6 +1578,14 @@ eval 'npm i lodash'; eval 'pnpm add lodash'; eval '\\npx b'"
   is "$(checked)" $'npm --project --named -- lodash\npnpm --project --named -- lodash\nnpx --exec -- b'
 }
 
+test_command_survives_aliases_on_load() {
+  install_command
+  print -r -- 'alias local=false; alias -g name=false' > "$T/aliases"
+  person "setopt aliases; source $T/aliases; LOAD; mac-code-guard '*' 'a b' || mcg '*' 'a b'"
+  is "$ERR" ''
+  is "$OUT" "|$T/home||2|*|a b"$'\n'"|$T/home||2|*|a b"
+}
+
 # Menos las que corren una función de la persona, que necesita las opciones de la persona.
 test_every_function_uses_the_options_of_zsh() {
   install_guard
