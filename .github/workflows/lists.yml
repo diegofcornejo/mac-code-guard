@@ -14,12 +14,12 @@ permissions:
 
 jobs:
   lists:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # la última que tiene Python 3.9, que es el de Apple
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0  # la fecha de las listas sin cambios sale de su último commit
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.9"
       - name: Escribir las tres listas públicas

@@ -208,6 +208,11 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("workflow_dispatch", self.text)
         self.assertRegex(self.text, r"(?m)^\s*-\s*cron:")
 
+    def test_the_runner_has_the_python_of_the_mac(self):
+        """Python 3.9 es el de Apple. GitHub no lo tiene desde Ubuntu 26.04, y `ubuntu-latest` cambia sin avisar aquí."""
+        self.assertIn('python-version: "3.9"', self.text)
+        self.assertRegex(self.text, r"(?m)^    runs-on: ubuntu-24\.04(?:\s|$)")
+
     def test_it_runs_both_programs_and_shows_the_new_domains_of_osv(self):
         for part in ("python3 -I -B tools/update-domains.py", "python3 -I -B tools/lists-manifest.py",
                      "python3 -I -B tools/update-domains.py --osv", "tools/osv-left-out.txt"):
