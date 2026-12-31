@@ -87,7 +87,10 @@ sys.path.insert(0, os.path.dirname(__file__))
 from real_filter import main
 sys.exit(main(sys.argv[1:]))
 """
-ASKS = """#!/bin/sh
+# Un sh que espera a un programa no hace caso a Ctrl-C si ese programa terminó por su cuenta en ese momento. Con un `sleep` corto
+# pasa 3 de cada 100 veces, y los gestores de verdad no son así.
+HEARS = "trap 'trap - INT; kill -INT $$' INT\n"
+ASKS = "#!/bin/sh\n" + HEARS + """\
 asks() { echo "yarn recibe $(/usr/bin/curl -s -o /dev/null -w '%{http_code}' --noproxy '' "$YARN_REGISTRY/-/x")" >> ~/notas; }
 asks
 [ ! -e ~/falla ] || exit 3
@@ -305,7 +308,7 @@ class KeysTest(unittest.TestCase):
             ("bin/yarn", '#!/bin/sh\nexec /bin/sh ~/paso.sh yarn\n'),
             ("bin/node", '#!/bin/sh\necho "$0"\n'), ("p/package.json", json.dumps({"scripts": {
                 one: f"/bin/sh ~/paso.sh {one}" for one in ("preinstall", "install", "postinstall")}})),
-            ("paso.sh", 'echo "$1" >> ~/notas\n[ "$(cat ~/espera)" = "$1" ] || exit 0\n'
+            ("paso.sh", HEARS + 'echo "$1" >> ~/notas\n[ "$(cat ~/espera)" = "$1" ] || exit 0\n'
                         'while [ ! -e ~/sigue ]; do sleep 0.05; done\necho "terminó $1" >> ~/notas\n'),
         ):
             self.write(name, text).chmod(0o755)
