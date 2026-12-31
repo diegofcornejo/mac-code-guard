@@ -287,8 +287,8 @@ contaste en el repositorio, y que [CHANGELOG.md](../CHANGELOG.md) diga que la ve
 
    Si zsh no encuentra ese archivo, corre `zsh install/uninstall.zsh` desde la carpeta del clon.
 
-2. Contesta en la Terminal. Te pregunta si dejas las protecciones de npm, pnpm, bun y yarn. Lo recomendado es dejarlas:
-   siguen sirviendo sin mac-code-guard. Si algo no se pudo quitar, dice qué y cómo arreglarlo. Corre el comando del punto 1
+2. Contesta en la Terminal. A «¿Quitar también esas protecciones?» contesta `n`, o aprieta Intro, para dejar las de npm, pnpm,
+   bun y yarn. Es lo recomendado: siguen sirviendo sin mac-code-guard. Con `s` se quitan. Si algo no se pudo quitar, dice qué y cómo arreglarlo. Corre el comando del punto 1
    otra vez antes de seguir.
 
 3. Contesta `s` a «¿Hacerlo ahora?». macOS te pide la contraseña, o la huella si la tienes activada para `sudo`. Quita el
@@ -296,6 +296,7 @@ contaste en el repositorio, y que [CHANGELOG.md](../CHANGELOG.md) diga que la ve
    «Listo: mac-code-guard ya no está en esta Mac.»
 
    Si contestas que no, o si algo falla, muestra un comando que empieza con `sudo -k`: es este mismo paso, para cuando quieras.
+   Si empezaste con el botón, pégalo en otra ventana de la Terminal, que se abre con ⌘N.
    Si tu usuario no es administrador, no te pregunta y muestra ese comando: haz este paso con un agente y
    [su guía](instalacion-con-agente.md#desinstalar). Si dice «no lo dejó mac-code-guard.», no corras todavía el comando que
    trae: mira primero qué es. Si no lo sabes, trátalo como una alerta.

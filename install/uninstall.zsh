@@ -19,7 +19,7 @@
 #   1  algo no se pudo quitar. Dice qué
 #   2  la orden está mal escrita, o hay que preguntar y no hay una Terminal. No cambió nada
 #   3  hay una alerta abierta y nadie confirmó en una Terminal. No cambió nada
-#   130  alguien apretó Ctrl+C. Si ya había quitado algo, muestra la orden que falta
+#   130  alguien apretó Ctrl+C. Si ya había empezado a quitar, dice cómo seguir
 
 source "${0:A:h}/shared.zsh" || exit 1
 
@@ -130,10 +130,10 @@ Falta el último paso, que pide la contraseña de un administrador de la Mac. Pe
 "
 }
 
-# can_finish CARPETA: el último paso se puede ofrecer aquí. Solo con la copia instalada: la del clon la pudo cambiar otro
-# programa, y correría como root sin que la persona viera la orden.
+# can_finish CARPETA: el último paso se puede ofrecer aquí. Solo con la copia instalada, y completa: la del clon la pudo
+# cambiar otro programa, y correría como root sin que la persona viera la orden.
 can_finish() {
-  [[ -t 0 && $RESULT == 0 && $1 == "$ROOT_DIR" && " $(id -Gn 2>/dev/null) " == *' admin '* ]]
+  [[ -t 0 && $RESULT == 0 && $1 == "$ROOT_DIR" && " $(id -Gn 2>/dev/null) " == *' admin '* ]] && complete "$1"
 }
 
 # last_step: lo del administrador. La copia instalada es la que nadie más pudo cambiar; si está dañada, la de aquí.
@@ -182,6 +182,15 @@ o --remove-protections."
 choose_protections
 show_own_list
 
+# Desde aquí cambia algo, y la vigilancia no vuelve sola hasta la próxima sesión. Lo que corre en ese momento puede tener la
+# salida en /dev/null: se dice en la de siempre.
+exec {screen}>&1
+trap 'print -ru $screen -- "
+Quedó a medias, y la vigilancia puede estar apagada. Para terminar de desinstalar, corre esto en la Terminal:
+
+  zsh ${(qq):-$INSTALL/uninstall.zsh}
+"
+exit 130' INT
 stop_agents || quit 1 "No se pudo detener esto: $REPLY. Cierra tu sesión, vuelve a entrar y corre esto otra vez. No se borró nada."
 good 'se detuvieron la vigilancia, el ícono y la búsqueda de versiones.'
 

@@ -199,6 +199,32 @@ test_last_step_is_not_offered() {
   answering '' "$REPO/install/uninstall.zsh" --keep-protections
   exits 0
   not_offered "'$REPO/install/uninstall-root.zsh'"
+  # Dañada, y es ella misma la que corre, como desde el botón.
+  ready
+  rm "$INSTALLED/install/install-root.zsh"
+  answering $'n\n' "$INSTALLED/install/uninstall.zsh" --keep-protections
+  exits 0
+  not_offered 'Pega esto'
+}
+
+# Sin la vigilancia y sin una palabra, la persona creería que no cambió nada.
+test_ctrl_c_halfway_says_how_to_go_on() {
+  local program
+  for program in launchctl defaults; do  # al detener los agentes, y con los datos ya borrados
+    ready
+    [[ ! -e $T/bin/$program ]] || mv "$T/bin/$program" "$T/bin/$program.real"
+    script $program "case \$1 in bootout | delete) printf 'espera: ' > /dev/tty; sleep 30 ;; esac
+exec '$T/bin/$program.real' \"\$@\""
+    answering $'\x03' "$REPO/install/uninstall.zsh" --keep-protections
+    exits 130
+    says 'Quedó a medias, y la vigilancia puede estar apagada.' "zsh '$REPO/install/uninstall.zsh'"
+    lacks '¿Hacerlo ahora?' 'Pega esto'
+    mv "$T/bin/$program.real" "$T/bin/$program"
+    person "$REPO/install/uninstall.zsh" --keep-protections
+    exits 0
+    says 'Pega esto'
+    [[ ! -e $DATA/events.jsonl ]]
+  done
 }
 
 # Lo que abre la app. La Terminal lo corre directamente, sea cual sea el shell de la persona: por eso va con su propio zsh.
@@ -212,9 +238,31 @@ test_the_terminal_can_open_the_uninstaller() {
   exits 2
   says --keep-protections --remove-protections
   same "$(home_and_mac)" "$before"
-  answering $'n\n' -c '"$0"' "$file"
+  answering $'n\n\n' -c '"$0"' "$file"
   exits 0
   says '¿Quitar también esas protecciones?' "sudo -k /bin/zsh -f '$INSTALLED/install/uninstall-root.zsh'"
+}
+
+# La Terminal termina la sesión de un .command con él, y según sus ajustes también cierra la ventana: hay que alcanzar a
+# leer, y un comando que quedó pendiente se pega en otra.
+test_the_window_waits_until_it_is_read() {
+  # opened RESPUESTAS: la persona pulsa el botón, y contesta en la Terminal.
+  opened() { answering "$1" -c '"$0"' "$INSTALLED/install/uninstall.command"; }
+  ready 'shift; exec "$@"'
+  opened $'n\ns\n\n'  # y se borra mientras corre
+  exits 0
+  says "$GONE" 'Aprieta Intro para terminar:'
+  lacks '⌘N'
+  [[ ! -e $INSTALLED ]]
+  ready
+  opened $'n\nn\n\n'
+  exits 0
+  says 'Pega esto' '⌘N' "zsh '$INSTALLED/install/uninstall.zsh'" 'Aprieta Intro para terminar:'
+  # Ctrl+C es para el desinstalador: la ventana sigue, con lo que falta.
+  ready
+  opened $'n\n\x03\n'
+  exits 130
+  says 'Pega esto' '⌘N' "zsh '$INSTALLED/install/uninstall.zsh'" 'Aprieta Intro para terminar:'
 }
 
 # --- uninstall.zsh ---

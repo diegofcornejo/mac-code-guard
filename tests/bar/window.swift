@@ -1138,8 +1138,21 @@ func testUninstall() {
   mac.open(.settings)
   mac.window.setContentSize(NSSize(width: 900, height: 560))
   check(!wait(1, until: isSeen), "ya se veía: esta ventana no prueba nada")
-  mac.open(Destination(section: .settings, showsUninstall: true))
+  let toUninstall = Destination(section: .settings, showsUninstall: true)
+  mac.open(toUninstall)
   check(wait(until: isSeen), "no se llega al botón")
+  let parts = walk(mac.window.contentView!).compactMap { $0 as? NSSegmentedControl }.first!
+  parts.selectedSegment = 1
+  _ = parts.sendAction(parts.action, to: parts.target)
+  check(wait { button("Desinstalar…", in: mac.window) == nil }, "no pasó a «Sandbox»")
+  mac.open(toUninstall)
+  check(wait(until: isSeen), "no se llega al botón desde «Sandbox»")
+
+  // Con la ventana cerrada, que es lo más común.
+  mac.pick(.overview)
+  mac.close()
+  mac.open(toUninstall)
+  check(wait(until: isSeen), "no se llega al botón con la ventana cerrada")
   mac.close()
 }
 
