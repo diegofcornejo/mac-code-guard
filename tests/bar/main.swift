@@ -2751,29 +2751,33 @@ func testSectionMarks() {
     return Section.allCases.map { mark(of: $0, open, browsers, pending: pending) }
   }
   let pill = SectionMark(text: "!", level: .aviso, spoken: "hay algo por revisar")
-  same(marks(openList(), [.good, .review(1)]), [nil, nil, nil, nil, pill, nil])
-  same(marks(openList(), [.review(9), .review(3)]), [nil, nil, nil, nil, pill, nil], "sin número")
-  same(marks(openList(), [.good, .accepted, .unknown, .uncovered]), [nil, nil, nil, nil, nil, nil])
-  same(marks(openList(), []), [nil, nil, nil, nil, nil, nil])
+  func expected(_ recommendation: SectionMark?, log: SectionMark? = nil) -> [SectionMark?] {
+    // Estado, Registro, Vigilar, Repositorios, Recomendaciones, Ajustes e Información.
+    [nil, log, nil, nil, recommendation, nil, nil]
+  }
+  same(marks(openList(), [.good, .review(1)]), expected(pill))
+  same(marks(openList(), [.review(9), .review(3)]), expected(pill), "sin número")
+  same(marks(openList(), [.good, .accepted, .unknown, .uncovered]), expected(nil))
+  same(marks(openList(), []), expected(nil))
   // Las recomendaciones pendientes: el número, en amarillo, también con algo de un navegador sin revisar. Sin ninguna
   // pendiente, queda el «!» de siempre.
   let one = SectionMark(text: "1", level: .aviso, spoken: "1 recomendación pendiente")
   let two = SectionMark(text: "2", level: .aviso, spoken: "2 recomendaciones pendientes")
-  same(marks(openList(), [], pending: 1), [nil, nil, nil, nil, one, nil])
-  same(marks(openList(), [.good, .review(1)], pending: 1), [nil, nil, nil, nil, one, nil], "el número manda")
-  same(marks(openList(), [.good], pending: 2), [nil, nil, nil, nil, two, nil])
-  same(marks(openList(), [.review(4), .review(2)], pending: 2), [nil, nil, nil, nil, two, nil])
+  same(marks(openList(), [], pending: 1), expected(one))
+  same(marks(openList(), [.good, .review(1)], pending: 1), expected(one), "el número manda")
+  same(marks(openList(), [.good], pending: 2), expected(two))
+  same(marks(openList(), [.review(4), .review(2)], pending: 2), expected(two))
   // Algo sin revisar que no se sabe de qué navegador es, aunque ninguna fila lo diga.
   let lost = mode(1, "", ["detail": "Otra cosa."]), badge = SectionMark(text: "1", level: .aviso, spoken: "1 sin revisar")
-  same(marks(openList(lost), [.unknown]), [nil, badge, nil, nil, pill, nil])
-  same(marks(openList(lost), []), [nil, badge, nil, nil, pill, nil])
-  same(marks(openList((lost.0, lost.1.merging(isReviewed) { $1 })), [.unknown]), [nil, nil, nil, nil, nil, nil])
+  same(marks(openList(lost), [.unknown]), expected(pill, log: badge))
+  same(marks(openList(lost), []), expected(pill, log: badge))
+  same(marks(openList((lost.0, lost.1.merging(isReviewed) { $1 })), [.unknown]), expected(nil))
   for changes in [["section": 2], ["code": "blocked"]] as [[String: Any]] {
-    same(marks(openList((lost.0, lost.1.merging(changes) { $1 })), [.unknown]), [nil, badge, nil, nil, nil, nil], "\(changes)")
+    same(marks(openList((lost.0, lost.1.merging(changes) { $1 })), [.unknown]), expected(nil, log: badge), "\(changes)")
   }
   // «Registro», como siempre: cuántos hay, con el color del más grave.
   same(marks(openList(mode(1), loose(2), mode(3, "Chrome", isReviewed)), []),
-    [nil, SectionMark(text: "2", level: .alerta, spoken: "2 sin revisar"), nil, nil, nil, nil])
+    expected(nil, log: SectionMark(text: "2", level: .alerta, spoken: "2 sin revisar")))
 }
 
 /// El número amarillo de «Recomendaciones»: LuLu y «Vigilar tu navegador». Solo es un número: no decide el ícono.
