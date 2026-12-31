@@ -19,14 +19,8 @@ function _clone_guard_define {
   emulate -L zsh
   setopt no_aliases
   local file=${(qq)_clone_guard_folder}/clone-guard.zsh
-  functions[$1]="if [[ -z \"\${_clone_guard_folder-}\" ]] || (( ! \${+functions[_clone_guard_run]} )); then
-  [[ ! -r $file ]] || source $file
-fi
-if (( \${+functions[_clone_guard_run]} )); then
-  _clone_guard_run $1 \"\$@\"
-else
-  command $1 \"\$@\"
-fi"
+  local load="if [[ -z \"\${_clone_guard_folder-}\" ]] || (( ! \${+functions[_clone_guard_run]} )); then [[ ! -r $file ]] || source $file; fi;"
+  functions[$1]="$load if (( \${+functions[_clone_guard_run]} )); then _clone_guard_run $1 \"\$@\"; else command $1 \"\$@\"; fi"
 }
 
 function _clone_guard_give_back {

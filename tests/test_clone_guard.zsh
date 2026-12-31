@@ -42,6 +42,14 @@ data_and_reports() {
   print -r -- '{"v":1,"reports":[{"v":1,"id":"r1","checked":"2026-12-28T10:00:00-03:00","address":"https://github.com/a/b.git","branch":"main","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","conclusion":"review","findings":[],"phases":{},"missing":[],"unchecked":[],"installed":false,"coverage":[0,0],"candidates":[],"text":""}]}' > "$T/home/Library/Application Support/MacCodeGuard/repositories.json"
 }
 
+test_shell_loads_clone_guard_with_csh_quotes() {
+  make_home
+  HOME="$T/home" /bin/zsh -fc '
+    setopt csh_junkie_quotes
+    source "$1" && (( ${+functions[mac-code-guard]} && ${+functions[_clone_guard_run]} )) &&
+      [[ ${functions[git]} == *_clone_guard_run* && -o csh_junkie_quotes ]]' _ "$REPO/src/shell.zsh"
+}
+
 test_clone_guard_off_and_pass() {
   make_home
   mkdir -p "$T/home/Library/Application Support/MacCodeGuard" "$T/bin"
