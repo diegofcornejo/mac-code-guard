@@ -288,8 +288,8 @@ contaste en el repositorio, y que [CHANGELOG.md](../CHANGELOG.md) diga que la ve
    Si zsh no encuentra ese archivo, corre `zsh install/uninstall.zsh` desde la carpeta del clon.
 
 2. Contesta en la Terminal. A «¿Quitar también esas protecciones?» contesta `n`, o aprieta Intro, para dejar las de npm, pnpm,
-   bun y yarn. Es lo recomendado: siguen sirviendo sin mac-code-guard. Con `s` se quitan. Si algo no se pudo quitar, dice qué y cómo arreglarlo. Corre el comando del punto 1
-   otra vez antes de seguir.
+   bun y yarn. Es lo recomendado: siguen sirviendo sin mac-code-guard. Con `s` se quitan. Si algo no se pudo quitar, dice qué
+   y cómo arreglarlo. Corre el comando del punto 1 otra vez antes de seguir.
 
 3. Contesta `s` a «¿Hacerlo ahora?». macOS te pide la contraseña, o la huella si la tienes activada para `sudo`. Quita el
    bloqueo de `/etc/hosts`, los agentes de arranque y la carpeta instalada, con tu lista de dominios y archivos. Termina con
