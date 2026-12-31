@@ -176,8 +176,17 @@ test_app_opens_only_known_addresses() {
     > "$T/app/a.swift"
   same "$(addresses "$T/app")" $'https://ejemplo.com\nhttps://ejemplo.com/x\nmailto:a@ejemplo.com'
 
-  same "$(openers "$REPO/app")" './bar/SettingsView.swift:func show(_ url: URL) { NSWorkspace.shared.open(url) }
-./bar/RepositoriesView.swift:              Link("Ver el reporte en OSV", destination: url)'
+  same "$(openers "$REPO/app" | LC_ALL=C sort)" './bar/RepositoriesView.swift:              Link("Ver el reporte en OSV", destination: url)
+./bar/SettingsView.swift:func show(_ url: URL) { NSWorkspace.shared.open(url) }
+./bar/Uninstall.swift:  NSWorkspace.shared.open([file], withApplicationAt: terminal, configuration: .init()) { _, error in'
+  # Con la Terminal, solo el desinstalador, que está en la carpeta de root.
+  same "$(grep -hoE 'let terminal = URL\([^)]*\)' "$REPO"/app/bar/*.swift)" \
+    'let terminal = URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app")'
+  same "$(grep -hE 'openInTerminal' "$REPO"/app/*/*.swift | grep -v '///' | sed 's/^ *//' | LC_ALL=C sort)" \
+    'func openInTerminal(_ path: String, then: @escaping (Bool) -> Void) {
+open: @escaping (String, @escaping (Bool) -> Void) -> Void = openInTerminal, ask: @escaping WaitActions.Ask'
+  same "$(grep -oE '[^.[:alnum:]_]open\([^)]*\)' "$REPO/app/bar/Uninstall.swift")" ' open(monitor.place.uninstaller)'
+  same "$(grep -hE 'var uninstaller' "$REPO"/app/bar/*.swift)" '  var uninstaller: String { code + "/install/uninstall.command" }'
   same "$(grep -oE '[^.[:alnum:]]show\([^)]*\)' "$REPO/app/bar/SettingsView.swift" | LC_ALL=C sort)" \
     $' show(Page.changelog.url)\n show(_ url: URL)\n show(link)\n show(page.url)'
   # Las de las extensiones de cada navegador solo se copian.

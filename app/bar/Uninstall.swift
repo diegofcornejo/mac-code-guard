@@ -56,10 +56,8 @@ final class UninstallActions: ObservableObject {
 /// La app de prueba no abre nada, y no lo da por un fallo: el comando que mostraría quita lo que está instalado de verdad.
 func openInTerminal(_ path: String, then: @escaping (Bool) -> Void) {
   guard testRoot.isEmpty else { return then(true) }
-  let terminal = URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app")
-  NSWorkspace.shared.open(
-    [URL(fileURLWithPath: path)], withApplicationAt: terminal, configuration: NSWorkspace.OpenConfiguration()
-  ) { _, error in
+  let terminal = URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app"), file = URL(fileURLWithPath: path)
+  NSWorkspace.shared.open([file], withApplicationAt: terminal, configuration: .init()) { _, error in
     DispatchQueue.main.async { then(error == nil) }
   }
 }
