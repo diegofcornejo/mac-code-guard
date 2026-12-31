@@ -201,6 +201,22 @@ test_last_step_is_not_offered() {
   not_offered "'$REPO/install/uninstall-root.zsh'"
 }
 
+# Lo que abre la app. La Terminal lo corre directamente, sea cual sea el shell de la persona: por eso va con su propio zsh.
+test_the_terminal_can_open_the_uninstaller() {
+  working
+  local file=$INSTALLED/install/uninstall.command before
+  same "$(/usr/bin/stat -f %Lp "$file")" 755
+  same "$(head -1 "$file")" '#!/bin/zsh -f'
+  before=$(home_and_mac)
+  person -c '"$0"' "$file"  # sin Terminal ni opción, uninstall.zsh no cambia nada
+  exits 2
+  says --keep-protections --remove-protections
+  same "$(home_and_mac)" "$before"
+  answering $'n\n' -c '"$0"' "$file"
+  exits 0
+  says '¿Quitar también esas protecciones?' "sudo -k /bin/zsh -f '$INSTALLED/install/uninstall-root.zsh'"
+}
+
 # --- uninstall.zsh ---
 
 test_protections_of_npm_stay_unless_asked() {
