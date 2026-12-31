@@ -1,6 +1,7 @@
 """El modelo y el texto del informe de repositorio, con datos de un caso de referencia."""
 import io
 import json
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -53,12 +54,26 @@ class Case(unittest.TestCase):
         self.assertEqual(coverage["installation"]["reason"], "network_unavailable")
         self.assertEqual(coverage["network_capture"]["status"], "partial")
 
+    def test_tables(self):
+        for width in (48, 100):
+            text = presentation.render_summary(self.model, width)
+            colored = presentation.render_summary(self.model, width, colors=True)
+            for part in ("Comprobación", "Estado", "Paquete", "GHSA-ghv9-86vm-4v8m",
+                         "│ .husky/commit-msg", ".husky/pre-push", "2026-12-27", "husky || true"):
+                self.assertIn(part, text)
+            self.assertIn("\033[31;1mCrítica", colored)
+            self.assertIn("\033[32m[OK]", colored)
+            self.assertEqual(re.sub(r"\033\[[0-9;]*m", "", colored), text)
+            self.assertNotIn("\033", text)
+            if width == 100:
+                self.assertIn("┌", text)
+
     def test_summary_text(self):
         text = presentation.render_summary(self.model, width=80)
         for part in ("mac-code-guard  ·  ejemplo/prueba-tecnica", "main @ 8f0adb6ec117",
                      "ANÁLISIS PARCIAL", "REVISAR ANTES DE CLONAR", "VULNERABILIDADES · OSV",
                      "64 avisos únicos en 15 paquetes · 65 coincidencias en 16 versiones",
-                     "Crítica 2  Alta 27  Media 28  Baja 7", "[CRÍTICA] cross-spawn@7.0.6",
+                     "Crítica 2", "Alta 27", "Media 28", "Baja 7", "│ cross-spawn@7.0.6",
                      "GHSA-ghv9-86vm-4v8m", "INDICADORES PARA REVISIÓN · 8 avisos en 3 categorías",
                      "Dominios en listas de riesgo · 3 hosts en 5 paquetes", "Hooks de Git · 3 archivos y un script relacionado",
                      "Versiones recientes · 4 publicaciones con menos de 7 días", "COBERTURA",
@@ -136,6 +151,9 @@ class Relations(unittest.TestCase):
         self.assertEqual(vuln["unique_ids"], 1)
         self.assertEqual(len(vuln["packages"]), 2)
         self.assertEqual(vuln["severity_counts"]["high"], 1)
+        text = presentation.render_summary(presentation.build(source))
+        self.assertIn("1 aviso único en 2 paquetes", text)
+        self.assertNotIn("avisos más", text)
 
     def test_unknown_severity_and_id_are_kept(self):
         source = {

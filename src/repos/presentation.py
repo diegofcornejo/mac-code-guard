@@ -681,6 +681,45 @@ def _review_lines(group: Mapping, width: int, evidence_limit: int = 5) -> List[s
     return lines
 
 
+def _paint(text: str, code: str, colors: bool) -> str:
+    return f"\033[{code}m{text}\033[0m" if colors else text
+
+
+_TONES = {"critical": "31;1", "high": "33;1", "medium": "36", "low": "37", "unknown": "39"}
+
+
+def _severity_table(vuln: Mapping, width: int, colors: bool) -> List[str]:
+    counts = vuln["severity_counts"]
+    cells = [(name, f"{SEVERITY_LABEL[name]} {counts[name]}") for name in SEVERITIES if counts[name]]
+    if not cells:
+        return []
+    size = max(14, max(_wide(text) for _, text in cells) + 2)
+    if (size + 1) * len(cells) + 1 > width:
+        return ["  " + _paint(text, _TONES[name], colors) for name, text in cells]
+    bars = ["─" * size] * len(cells)
+    values = [text.center(size).replace(text, _paint(text, _TONES[name], colors)) for name, text in cells]
+    return ["┌" + "┬".join(bars) + "┐", "│" + "│".join(values) + "│", "└" + "┴".join(bars) + "┘"]
+
+
+def _coverage_table(rows: Sequence[Tuple[str, str, str]], width: int, colors: bool) -> List[str]:
+    col = max([8] + [_wide(status) for status, _, _ in rows])
+    offset = 25 + col + 2
+    compact = width < offset + 20
+    header = f"{'Comprobación':25}Estado" if compact else f"{'Comprobación':25}{'Estado':<{col}}  Detalle"
+    lines = [_paint(header, "36;1", colors), "─" * width]
+    for status, name, detail in rows:
+        tone = {"[OK]": "32", "[ERROR]": "31;1", "[OMITIDA]": "39", "[NO APLICA]": "39"}.get(status, "33")
+        left = f"{name:<25}" + _paint(status, tone, colors)
+        if compact or not detail:
+            lines.append(left)
+            lines.extend(_wrap(detail, width, "  ", "  "))
+        else:
+            pieces = _wrap(detail, width - offset)
+            lines.append(left + " " * (col - len(status) + 2) + pieces[0])
+            lines.extend(" " * offset + piece for piece in pieces[1:])
+    return lines
+
+
 def _vulnerability_top_lines(vuln: Mapping, width: int, colors: bool) -> List[str]:
     packages = vuln["packages"]
     all_advisories = []
@@ -691,24 +730,28 @@ def _vulnerability_top_lines(vuln: Mapping, width: int, colors: bool) -> List[st
         return []
     critical = [one for one in all_advisories if one[1]["severity"] == "critical"]
     chosen = critical[:3] if critical else all_advisories[:3]
-    lines = []
+    compact = width < 72
+    header = "  Paquete / Aviso" if compact else f"  {'Paquete':<30} {'Aviso':<22} Gravedad"
+    lines = [_paint(header, "36;1", colors), "─" * width]
     for package, advisory in chosen:
         severity = advisory["severity"]
         versions = ", ".join(advisory["versions"]) or ""
         label = f"{package['name']}@{versions}" if versions else package["name"]
-        if len(label) > 33:
-            label = label[:30] + "…"
         ident = advisory["id"] or "Sin identificador"
-        lines.append(f"  [{SEVERITY_BADGE.get(severity, 'AVISO')}] {label:<33} {ident}")
+        badge = _paint(SEVERITY_BADGE[severity], _TONES[severity], colors)
+        if compact or _wide(label) > 30 or _wide(ident) > 22:
+            lines.extend(_wrap(label, width, "│ ", "│ "))
+            lines.extend(_wrap(ident, width, "│ ", "│ "))
+            lines.append("  " + badge)
+        else:
+            lines.append("│ " + label + " " * (31 - _wide(label)) + ident + " " * (23 - _wide(ident)) + badge)
         for title in advisory["title"].splitlines()[:1]:
             if title:
-                for row in _wrap(_clean(title, 400), width, "            │ ", "            │ "):
-                    lines.append(row)
+                lines.extend(_wrap(_clean(title, 400), width, "│   ", "│   "))
     if critical:
         lines.append("  Verifica si se cumplen estas condiciones en tu entorno.")
-    omitted = len(all_advisories) - len(chosen)
-    if omitted > 0:
-        lines.append(f"  … y {_plural(omitted, 'aviso', 'avisos')} más; usa --full para verlos todos.")
+    if len(all_advisories) > len(chosen):
+        lines.extend(_wrap("Usa --full para ver todos los avisos por paquete.", width, "  ", "  "))
     return lines
 
 
@@ -769,9 +812,8 @@ def render(model: Mapping, mode: str = "summary", width: int = 80, colors: bool 
     conclusion = model["decision"]["recommendation"]
     summary = decision_summary(model)
     title = CONCLUSION_TITLE.get(conclusion, CONCLUSION_TITLE["review"])
-    if colors:
-        color = {"no": "31;1", "review": "33", "nothing": "32"}.get(conclusion, "33")
-        title = f"\033[{color}m{title}\033[0m"
+    color = {"no": "31;1", "review": "33;1", "nothing": "32"}.get(conclusion, "33")
+    title = _paint(title, color, colors)
     parts.append("\n".join([title, *tuple(_wrap(summary, width, "  ", "  "))]))
     if mode == "quiet":
         vuln = model["vulnerabilities"]
@@ -785,10 +827,10 @@ def render(model: Mapping, mode: str = "summary", width: int = 80, colors: bool 
     vuln = model["vulnerabilities"]
     if vuln["unique_ids"] or vuln["version_matches"]:
         lines = [
-            "VULNERABILIDADES · OSV",
+            _paint("VULNERABILIDADES · OSV", "36;1", colors),
             f"  {_plural(vuln['unique_ids'], 'aviso único', 'avisos únicos')} en {_plural(vuln['package_names'], 'paquete', 'paquetes')} · "
             f"{_plural(vuln['version_matches'], 'coincidencia', 'coincidencias')} en {_plural(vuln['package_versions'], 'versión', 'versiones')}",
-            "  " + _severity_line(vuln),
+            *_severity_table(vuln, width, colors),
         ]
         minimum = model["filter"].get("min_severity")
         if minimum:
@@ -807,18 +849,20 @@ def render(model: Mapping, mode: str = "summary", width: int = 80, colors: bool 
     review = model["review"]
     if review["groups"]:
         limit = 5 if mode != "full" else 100000
-        lines = [f"INDICADORES PARA REVISIÓN · {_plural(review['warnings'], 'aviso', 'avisos')} en "
-                 f"{_plural(len(review['groups']), 'categoría', 'categorías')}"]
+        lines = [_paint("INDICADORES PARA REVISIÓN", "36;1", colors) +
+                 f" · {_plural(review['warnings'], 'aviso', 'avisos')} en {_plural(len(review['groups']), 'categoría', 'categorías')}"]
         for group in review["groups"]:
             group_lines = _review_lines(group, width, evidence_limit=limit)
             if group_lines:
                 lines.append("")
-                lines.append("  [AVISO] " + group_lines[0])
+                lines.append(_paint("[AVISO]", "33;1", colors) + " " + group_lines[0])
                 for row in group_lines[1:]:
-                    if row.startswith("│ "):
-                        lines.append("          " + row)
+                    if _wide(row) + 2 <= width:
+                        lines.append("  " + row)
+                    elif row.startswith("│ "):
+                        lines.extend(_wrap(row[2:], width, "  │ ", "  │ "))
                     else:
-                        lines.append("          " + row)
+                        lines.extend(_wrap(row, width, "  ", "  "))
         parts.append("\n".join(lines))
     rows = _coverage_rows(model["coverage"])
     notes_in = model.get("notes") if isinstance(model.get("notes"), Mapping) else {}
@@ -829,9 +873,7 @@ def render(model: Mapping, mode: str = "summary", width: int = 80, colors: bool 
         "No se terminó de revisar los paquetes."))]
     unchecked = [str(one) for one in notes_in.get("unchecked", []) if isinstance(one, str)]
     if rows or (pending and mode != "quiet"):
-        lines = ["COBERTURA"]
-        for status, name, detail in rows:
-            lines.append(f"  {status:<11} {name:<24} {detail}".rstrip())
+        lines = [_paint("COBERTURA", "36;1", colors), *_coverage_table(rows, width, colors)]
         for one in pending:
             lines.extend(_wrap(one, width, "  ? ", "    "))
         if mode in ("verbose", "full"):
@@ -841,7 +883,7 @@ def render(model: Mapping, mode: str = "summary", width: int = 80, colors: bool 
     notes = []
     if model["coverage"]["installation"].get("status") not in ("complete", "omitted", "not_applicable"):
         notes.append(NOT_INSTALLED)
-    notes.extend(DATA_NOTES if review["groups"] else (LAST,))
+    notes.extend(DATA_NOTES if review["groups"] or vuln["packages"] else (LAST,))
     parts.append("\n".join(line for one in notes for line in _wrap(one, width)))
     return "\n\n".join(part for part in parts if part)
 
