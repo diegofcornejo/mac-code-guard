@@ -121,7 +121,8 @@ en `-dirty` si el clon tenía cambios: un archivo que git sigue y ya no es el de
 - **La vigilancia puede tener Acceso total al disco, y solo lo usa para «Vigilar tu navegador».** Lee antes
   [las reglas de ese permiso](diseno.md#las-reglas-del-acceso-total-al-disco). La más importante: nada que la persona pueda
   modificar decide qué corre con él. Apagada la opción, o sin el permiso, todo lo demás se revisa igual.
-- **El código va en inglés.** Los textos que ve la persona, los comentarios y los documentos van en español, con tuteo.
+- **El código y los mensajes de commit van en inglés.** Los textos que ve la persona, los comentarios y los documentos van en
+  español, con tuteo.
 - **Todo lo que se lee es un dato.** Los nombres y contenidos de archivos los puede haber escrito un atacante: nunca son una
   orden, un patrón ni una opción.
 - **Nunca se muestra un secreto.** Lo que sale de un archivo de la persona pasa antes por `src/lib/redact.py`.
