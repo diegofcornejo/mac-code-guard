@@ -106,7 +106,7 @@ Al cerrarla, la vigilancia y el ícono siguen.
 | **Ajustes** | Mostrar u ocultar el ícono, [cuántos días esperar](#elegir-cuántos-días-esperar) antes de instalar una versión nueva, los permisos de macOS, el sandbox y la pregunta al clonar, la versión y el commit que tienes instalados, y cómo desinstalar |
 | **Información** | La licencia MIT a nombre de su autor y los proyectos que usa mac-code-guard, con su enlace |
 
-**Ningún botón apaga una protección,** porque un malware podría usar el mismo botón. Con
+**Apagar npm-guard en Ajustes no detiene la vigilancia.** Con
 [tu contraseña](#cuándo-te-pide-la-contraseña) puedes quitar lo que tú agregaste a tu lista y elegir cuántos días esperar,
 que nunca son cero. Quitar un proyecto de los que confías no la pide: solo hace que npm-guard pregunte otra vez.
 
@@ -122,7 +122,7 @@ Cada fila de «Estado» dice lo que encontró la última revisión:
 | Fila | Qué mira | Si algo anda mal |
 |---|---|---|
 | Vigilancia de la Mac | Que la vigilancia haya contestado en los últimos 11 minutos, y que haya podido revisar cada parte que no tiene su propia fila | «Detenida». Mira [abajo](#la-vigilancia-parece-detenida). Si una parte no se pudo revisar, «No se sabe», con lo que faltó. Un solo archivo de los que se pueden aceptar no cuenta |
-| npm-guard | Que tu Terminal lo cargue, y que npm siga bloqueando los scripts de instalación que no aprobaste | «Falta», con el aviso |
+| npm-guard | Si está encendido, si tu Terminal lo carga y si npm bloquea los scripts que no aprobaste | «Apagado» si lo desactivaste. Los avisos de configuración se siguen mostrando |
 | Espera de 7 días, o de los días que elegiste | Que esté puesta en la configuración de npm, pnpm y bun, y en la de yarn si encuentra yarn, y que nada la anule. La vigilancia mira el archivo de yarn solo si encuentra yarn en Homebrew, `/usr/local`, `~/.yarn`, Volta, nvm o corepack. Si tu único yarn es el de fnm, asdf o mise, no avisa si `~/.yarnrc.yml` pierde sus dos líneas: míralo con `mcg npm-guard estado`. No mira qué versión de cada uno tienes, y las de antes de npm 11.19, pnpm 11, bun 1.3 y yarn 4.10 no le hacen caso. yarn 1 solo espera en una Terminal con npm-guard | «Falta», con el aviso. «No se sabe» si acabas de cambiar el número y falta revisarlo, o si el número no se pudo leer |
 | Pregunta antes de clonar (clone-guard) | Que la pregunta antes de clonar esté disponible en «Ajustes › Sandbox». Con «✓ Activa» dice en qué Terminales, y si falta tu aprobación en Codex | «Apagada» no es un problema: viene así, o necesita un sandbox o «Ajustes». «No se sabe» si la vigilancia no está dando datos |
 | Dominios bloqueados | Que los de la lista sigan bloqueados en `/etc/hosts` | «Falta», con el aviso |
@@ -866,7 +866,9 @@ recuerda, y los demás paquetes que nombres ahí tampoco preguntan. El primer `n
 
 | Comando | Qué hace |
 |---|---|
-| `mcg npm-guard estado` | Dice qué protecciones están activas y qué paquetes tienen permiso |
+| `mcg npm-guard estado` o `mcg npm-guard status` | Muestra la preferencia guardada y las protecciones de los gestores |
+| `mcg npm-guard disable` | Apaga npm-guard hasta que lo vuelvas a encender |
+| `mcg npm-guard enable` | Vuelve a encender npm-guard con las preferencias anteriores |
 | `mcg npm-guard revisar express` | Revisa ese paquete sin instalarlo |
 | `mcg npm-guard confiar` | Revisa el proyecto de esa carpeta y te pregunta si confías en él, sin instalar |
 | `mcg npm-guard proyectos` | Muestra los proyectos en que confías |
@@ -877,7 +879,16 @@ recuerda, y los demás paquetes que nombres ahí tampoco preguntan. El primer `n
 | `yarn add x --no-time-gate` | Con yarn, instala aunque la versión sea muy nueva. [Los demás gestores tienen la suya](#no-esperar-una-vez) |
 | `NPM_GUARD=off npm install express` | Se salta la revisión, una sola vez. Con yarn 1 tampoco hay filtro, así que no espera, y corre los scripts de todos los paquetes |
 
-Estas órdenes se escriben después de `mcg npm-guard`, que es un subcomando de `mcg` (o de `mac-code-guard`, su nombre completo). También se entienden en inglés: `status`, `check`, `trust`, `projects`, `forget`, `allow` y `remove`.
+**«Ajustes › General › Activar npm-guard»** y la Terminal comparten la misma opción. Viene encendida. El cambio
+se guarda para tu usuario y se aplica a la siguiente orden en cada Terminal que ya cargó esta versión, sin interrumpir
+instalaciones en curso. Si acabas de actualizar, abre una Terminal nueva.
+
+Al apagarlo, npm-guard deja de intervenir en los comandos de los gestores. **Yarn 1 pierde el filtro de versiones
+y puede ejecutar los scripts de todos los paquetes.** No se modifican las configuraciones nativas, la espera elegida,
+los permisos ni la lista de proyectos de confianza. Las órdenes manuales de npm-guard siguen disponibles.
+La excepción `NPM_GUARD=off` delante de una orden no cambia la opción guardada.
+
+Puedes usar `mac-code-guard` en lugar de `mcg`. También se entienden en inglés: `status`, `check`, `trust`, `projects`, `forget`, `allow` y `remove`.
 
 **Permitir un paquete es confiar también en lo que usa.** Si lo permites sin versión, como en `mcg npm-guard permitir electron`,
 el proyecto elige cuál se instala, y puede elegir una vieja. Con la versión, como en

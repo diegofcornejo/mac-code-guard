@@ -88,7 +88,7 @@ private let otherParts: [(name: String, sections: Set<Int>)] = [
 /// la opción de «Vigilar tu navegador», que no sale de los hallazgos.
 func protections(
   _ status: GuardStatus?, open: OpenList, check: CheckState, list: WatchList?, wait: Wait, now: Date,
-  sandbox: SandboxState? = nil, lists: ListsCheck? = nil, browserWatch: Bool = false
+  sandbox: SandboxState? = nil, lists: ListsCheck? = nil, browserWatch: Bool = false, npmGuard: Bool? = true
 ) -> [ProtectionRow] {
   let hasSignal = status != nil && isRecent(status!.ts, now: now) && !isSilent(status!, check)
   return ProtectionRow.Kind.allCases.map { kind in
@@ -105,6 +105,14 @@ func protections(
       return ProtectionRow(kind: kind, state: state, name: kind.name(wait), detail: detail, label: label)
     }
     let (state, detail) = look(at: kind, status, open, check, list, wait, now)
+    if kind == .npmGuard && npmGuard != true {
+      let off = npmGuard == false
+      let note = off ? "Se enciende en Ajustes. Yarn 1 no espera ni filtra scripts." : "No se pudo leer la preferencia."
+      let result: Protection = state == .missing ? .missing : (off ? state : .unknown)
+      return ProtectionRow(kind: kind, state: result, name: kind.name(wait),
+                           detail: state == .good ? note : "\(note) \(detail)",
+                           label: off ? "Apagado" : kind.label(result))
+    }
     return ProtectionRow(kind: kind, state: state, name: kind.name(wait), detail: detail, label: kind.label(state))
   }
 }
@@ -279,7 +287,8 @@ private let alertSteps = """
 
 func overview(
   _ summary: Summary, status: GuardStatus?, open: OpenList, advice: Advice?, check: CheckState, list: WatchList?,
-  wait: Wait, now: Date, sandbox: SandboxState? = nil, lists: ListsCheck? = nil, browserWatch: Bool = false
+  wait: Wait, now: Date, sandbox: SandboxState? = nil, lists: ListsCheck? = nil, browserWatch: Bool = false,
+  npmGuard: Bool? = true
 ) -> Overview {
   // Sin una respuesta, «Todo limpio» o «No es una emergencia» contradirían las filas. Una alerta de verdad sigue primero.
   let isReal = summary.state == .alert && !isOnlyATest(open)
@@ -294,7 +303,7 @@ func overview(
     waiting: open.waiting,
     rows: protections(
       status, open: open, check: check, list: list, wait: wait, now: now, sandbox: sandbox, lists: lists,
-      browserWatch: browserWatch))
+      browserWatch: browserWatch, npmGuard: npmGuard))
 }
 
 private func findUrgent(

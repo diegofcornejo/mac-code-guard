@@ -20,6 +20,9 @@ Cómo cambiar mac-code-guard, probarlo sin instalarlo y publicar una versión. L
 | `.github/workflows/` | El Action diario de las listas, `lists.yml`: actualiza las tres públicas, escribe el manifiesto y abre o actualiza el issue de los dominios de OSV |
 | `tests/` | Las pruebas |
 
+`src/lib/npm_guard_state.py` comparte la preferencia de npm-guard entre Ajustes y zsh. Solo `off` con su salto de línea
+en `npm-guard-state` apaga la intervención automática. Una orden en curso conserva la decisión con la que empezó.
+
 No hay dependencias que instalar: todo usa zsh, el Python 3.9 de Apple, Swift y programas de macOS.
 
 ## Las pruebas

@@ -25,6 +25,10 @@ conocido, llamado «Contagious Interview».
 - Antes de un `git clone` de un dueño desconocido, te pregunta si lo analizas en la máquina desechable, lo clonas una vez, confías en ese dueño o cancelas.
 - Cuando hay una versión nueva, «Estado» y «Ajustes › Versión» muestran un botón «Instalar…» que actualiza la app y pide tu contraseña de macOS.
 
+**npm-guard viene encendido.** Puedes cambiarlo en «Ajustes › General» o con `mcg npm-guard disable`,
+`mcg npm-guard enable` y `mcg npm-guard status`. Al apagarlo, dejan de revisarse las instalaciones y Yarn 1
+puede ejecutar scripts de cualquier paquete sin esperar. No se cambian los ajustes propios de los gestores.
+
 **Lo que no hace:**
 
 - No es un antivirus: busca las señales conocidas y los cambios que conviene mirar. Un malware nuevo puede pasar.
@@ -159,6 +163,10 @@ developers: someone poses as a recruiter and asks you to clone a repository or i
 - Analyzes a repository address before cloning it, in a disposable machine, and tells you whether to clone it.
 - Before a `git clone` from an unknown owner, asks whether to analyze it in the disposable machine, clone it once, trust that owner, or cancel.
 - When a new version is available, "Status" and "Settings › Version" show an "Install…" button that updates the app and asks for your macOS password.
+
+**npm-guard is on by default.** Use Settings › General or `mcg npm-guard disable`, `mcg npm-guard enable`
+and `mcg npm-guard status`. Turning it off stops automatic checks and lets Yarn 1 run any package's install
+scripts without waiting. Package managers' own settings stay unchanged.
 
 **What it doesn't do:**
 

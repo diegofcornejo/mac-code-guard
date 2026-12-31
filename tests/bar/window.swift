@@ -1017,6 +1017,39 @@ final class WaitStage {
   }
 }
 
+func testNpmGuardSwitch() {
+  turnOnReader()
+  let place = Place(testRoot: folder)
+  let stage = WaitStage(place) { _ in fatalError("No necesita administrador") }
+  let monitor = stage.monitor, file = place.data + "/npm-guard-state"
+  monitor.showsNpmGuard = true
+  func toggle() -> NSObject? {
+    elements(stage.window.contentView).first {
+      ask($0, "accessibilityLabel") as? String == "Activar npm-guard" &&
+        ask($0, "accessibilityRole") as? String == "AXCheckBox"
+    }
+  }
+  func checked() -> Bool? { (toggle().flatMap { ask($0, "accessibilityValue") } as? NSNumber)?.boolValue }
+  func press() { _ = (toggle() as AnyObject?)?.accessibilityPerformPress?() }
+  check(wait { checked() == true }, "encendido de fábrica")
+  press()
+  check(wait { stage.boxes.last?[1].contains("Yarn 1") == true }, "explica el riesgo")
+  stage.answer(false)
+  check(!wait(0.3) { FileManager.default.fileExists(atPath: file) }, "cancelar no guarda")
+  let result = run(place.words(for: .setNpmGuard(false)), environment: place.environment)
+  check(result.code == 0, "cambio externo")
+  monitor.refresh()
+  check(wait { checked() == false && monitor.report.rows.contains { $0.kind == .npmGuard && $0.label == "Apagado" } },
+        "la Terminal cambia Ajustes y Estado")
+  press()
+  check(wait { checked() == true }, "reactivar sin preguntar")
+  try! FileManager.default.removeItem(atPath: file)
+  try! FileManager.default.createDirectory(atPath: file, withIntermediateDirectories: true)
+  press()
+  stage.answer(true)
+  check(wait { monitor.npmGuardProblem != nil && checked() == true }, "no se pudo guardar")
+}
+
 func testWaitIsChosen() {
   turnOnReader()
   let place = Place(testRoot: folder), file = place.code + "/etc/wait-days", home = place.home
@@ -1255,6 +1288,7 @@ let groups = [
   "whole": testLogComesBackWhole,
   "recommend": testRecommendations, "browsers": testBrowsers, "watchcard": testBrowserWatchCard,
   "watchrow": testBrowserWatchRow, "tight": testTightWindow,
+  "npmswitch": testNpmGuardSwitch,
   "reads": testReadsOnlyInTheLog,
   "stops": testStopLeavesCleanEvent, "listswarning": testListsWarning,
 ]

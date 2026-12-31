@@ -163,7 +163,10 @@ final class MainWindow: NSObject, NSWindowDelegate {
     let wasOpen = isOpen
     isOpen = true
     choice.open(Destination(section: section, event: event), wasOpen: wasOpen)
-    if !wasOpen { monitor.loadList() }  // «Estado» dice cuántos dominios hay
+    if !wasOpen {
+      monitor.showsNpmGuard = true
+      monitor.loadList()  // «Estado» dice cuántos dominios hay
+    }
     return window
   }
 
@@ -205,7 +208,9 @@ final class MainWindow: NSObject, NSWindowDelegate {
     if log.event != event { log.event = event }
   }
 
-  func windowWillClose(_ notification: Notification) { (isOpen, monitor.showsLog) = (false, false) }
+  func windowWillClose(_ notification: Notification) {
+    (isOpen, monitor.showsLog, monitor.showsNpmGuard) = (false, false, false)
+  }
 
   private func makeWindow() -> NSWindow {
     let window = NSWindow(

@@ -824,7 +824,11 @@ func findEvent(_ id: String, in events: [GuardEvent]) -> GuardEvent? {
 
 /// Lo que contesta `browser_watch.py state`: «on» u «off». nil si dijo otra cosa: no se sabe. Como en
 /// browser_watch.py, solo «on» está encendida, y sin el archivo está apagada.
-func parseBrowserWatch(_ outcome: Outcome) -> Bool? {
+func parseBrowserWatch(_ outcome: Outcome) -> Bool? { parseSwitch(outcome) }
+
+func parseNpmGuardState(_ outcome: Outcome) -> Bool? { parseSwitch(outcome) }
+
+private func parseSwitch(_ outcome: Outcome) -> Bool? {
   guard outcome.code == 0 else { return nil }
   switch outcome.output {
   case "on\n": return true

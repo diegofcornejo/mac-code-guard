@@ -100,6 +100,7 @@ test_recommendations() { in_swift texts firewall slowfirewall reminder afterfire
 test_browsers() { in_swift browserstates browserthings browsersdiffer browserdoubts browsersfile browsernotes marks pending; }
 test_browsers_and_what_is_open() { in_swift browserowners sharednames lyingbrowsers browsersreadlate; }
 test_browser_watch() { in_swift browserwatch; }
+test_npm_guard_switch() { in_window npmswitch; }
 test_reading_never_stops() { in_swift monitor; }
 test_what_it_runs() { in_swift place environment run problems script watchlist projectrows build repositories updateinstall; }
 test_wait() { in_swift wait waitchange seenwait; }

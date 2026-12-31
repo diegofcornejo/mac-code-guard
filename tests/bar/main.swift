@@ -1127,6 +1127,16 @@ func warning(_ number: Int, _ code: String, section: Int, ago: Double = 0, _ cha
 }
 
 func testProtections() {
+  func npmRow(_ enabled: Bool?, _ open: OpenList = OpenList()) -> ProtectionRow {
+    protections(status("ok"), open: open, check: .idle, list: nil, wait: Wait(), now: now,
+                npmGuard: enabled).first { $0.kind == .npmGuard }!
+  }
+  same(npmRow(false).label, "Apagado")
+  same(npmRow(nil).state, .unknown)
+  let scripts = warning(1, "npm_scripts_unguarded", section: 10, ["title": "Falta el bloqueo"])
+  let disabled = npmRow(false, openList(scripts))
+  same(disabled.state, .missing)
+  inside(disabled.detail, "Falta el bloqueo")
   /// Las listas nuevas que se buscaron hace un rato: al día.
   func listsOK() -> ListsCheck { ListsCheck(checked: now.addingTimeInterval(-7200), available: [], error: nil) }
   func rows(
@@ -4353,7 +4363,7 @@ func testReport() {
   ] as [String: [String: Any]] { try! json(value).write(to: URL(fileURLWithPath: place.data + "/" + name)) }
   let monitor = Monitor(place: place, clock: { time })
   monitor.start()
-  wait { monitor.report.title == "Todo limpio" }
+  wait { monitor.report.title == "Todo limpio" && monitor.npmGuard != nil }
   func words() -> [String] { monitor.report.rows.map(\.shown.word) }
   same(words(), ["Activa", "Activo", "Activa", "Apagada", "Bloqueados", "Apagada", "No se sabe"])
   same(monitor.report.rows[4].detail, "Tu Mac no abre los de la lista.")
@@ -5517,6 +5527,16 @@ func testBrowserWatch() {
 
   // Con browser_watch.py de verdad: leer y cambiar la opción en la carpeta de datos de la Mac simulada.
   func runOrder(_ order: Order) -> Outcome { run(place.words(for: order), environment: place.environment) }
+  let npmProgram = [place.python, "-I", "-B", place.code + "/lib/npm_guard_state.py"]
+  same(place.words(for: .npmGuardState), npmProgram + ["state"])
+  same(place.words(for: .setNpmGuard(false)), npmProgram + ["disable"])
+  same(place.words(for: .setNpmGuard(true)), npmProgram + ["enable"])
+  same(parseNpmGuardState(runOrder(.npmGuardState)), true)
+  same(runOrder(.setNpmGuard(false)).code, 0)
+  same(parseNpmGuardState(runOrder(.npmGuardState)), false)
+  same(runOrder(.setNpmGuard(true)).code, 0)
+  same(parseNpmGuardState(Outcome(code: 3, output: "off\n", error: "")), nil)
+  same(parseNpmGuardState(Outcome(code: 0, output: "otro\n", error: "")), nil)
   same(parseBrowserWatch(runOrder(.browserWatch)), false, "sin el archivo está apagada")
   same(runOrder(.setBrowserWatch(true)).code, 0)
   same(parseBrowserWatch(runOrder(.browserWatch)), true)

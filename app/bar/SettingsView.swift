@@ -1,4 +1,4 @@
-// La sección «Ajustes». Ninguno apaga una protección.
+// La sección «Ajustes».
 
 import AppKit
 import SwiftUI
@@ -22,6 +22,15 @@ final class WaitActions: ObservableObject {
   /// `copy` es copyToClipboard, menos en las pruebas.
   init(_ monitor: Monitor, copy: @escaping (String) -> Void = copyToClipboard, ask: @escaping Ask) {
     (self.monitor, self.copy, self.ask) = (monitor, copy, ask)
+  }
+
+  func chooseNpmGuard(_ on: Bool) {
+    if on { return monitor.setNpmGuard(true) }
+    ask("¿Apagar npm-guard?",
+        "No se revisarán los paquetes ni los proyectos antes de instalarlos. Yarn 1 dejará de esperar y podrá ejecutar los scripts de todos los paquetes. Los ajustes propios de los gestores no cambian.",
+        ["Apagar npm-guard", "Cancelar"]) { [self] yes in
+      if yes { monitor.setNpmGuard(false) }
+    }
   }
 
   /// Elegir no cambia nada hasta confirmar.
@@ -157,7 +166,7 @@ struct SettingsView: View {
         SectionTitle(
           title: "Ajustes",
           text: choice.settingsPart == .general
-            ? "Las protecciones no se apagan desde aquí: un malware podría usar el mismo botón."
+            ? "Configura el ícono, la revisión de paquetes y la espera antes de instalar versiones nuevas."
             : "Una máquina virtual que no ve tus carpetas ni tu red, y se borra al terminar.")
         Picker("Partes de «Ajustes»", selection: $choice.settingsPart) {
           ForEach(SettingsPart.allCases, id: \.self) { Text(verbatim: $0.name).tag($0) }
@@ -179,6 +188,22 @@ struct SettingsView: View {
           detail: "Escondido, vuelve solo si hay una alerta o si la vigilancia se detiene.")
       }
       .accessibilityLabel("Mostrar el ícono en la barra de menú")
+    }
+    SwiftUI.Section("Instalación de paquetes") {
+      if let enabled = monitor.npmGuard {
+        Toggle(isOn: Binding(get: { enabled }, set: wait.chooseNpmGuard)) {
+          RowText(name: "Activar npm-guard", detail: enabled
+            ? "Revisa paquetes y proyectos antes de instalar con npm, pnpm, bun o yarn."
+            : "Apagado. Yarn 1 no espera y puede ejecutar los scripts de todos los paquetes.")
+        }
+        .accessibilityLabel("Activar npm-guard")
+        .disabled(monitor.savingNpmGuard)
+      } else {
+        RowText(name: "npm-guard", detail: "Estado desconocido. Se volverá a consultar automáticamente.")
+      }
+      if let problem = monitor.npmGuardProblem {
+        RowText(name: "No se pudo cambiar npm-guard", detail: problem)
+      }
     }
     SwiftUI.Section("Versiones nuevas de los paquetes") { waitRow }
     SwiftUI.Section("Permisos de macOS") {

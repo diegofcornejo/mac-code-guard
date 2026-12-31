@@ -85,6 +85,7 @@ enum Order: Equatable {
   case updatePrepare(String)
   case updateFinish(String)
   case setClonePrompt(Bool)
+  case npmGuardState, setNpmGuard(Bool)
   case browserWatch, setBrowserWatch(Bool)  // si se vigila tu navegador. No pide contraseña de administrador
   case addOwner(String, String)
   case removeOwner(String, String)
@@ -119,6 +120,8 @@ enum Order: Equatable {
     case .updatePrepare: return "No se pudo preparar la actualización"
     case .updateFinish: return "La actualización quedó instalada, pero no se terminó de configurar"
     case .setClonePrompt: return "No se pudo cambiar la pregunta al clonar"
+    case .npmGuardState: return "No se pudo leer el estado de npm-guard"
+    case .setNpmGuard: return "No se pudo cambiar el estado de npm-guard"
     case .browserWatch: return "No se pudo leer si se vigilan tus navegadores"
     case .setBrowserWatch: return "No se pudo cambiar la vigilancia de tu navegador"
     case .addOwner: return "No se agregó el dueño"
@@ -173,6 +176,8 @@ extension Place {
     case .setClonePrompt(let on):
       return [python, "-I", "-B", code + "/repos/clone_guard.py", on ? "enable" : "disable"]
     case .browserWatch: return library("browser_watch.py") + ["state"]
+    case .npmGuardState: return library("npm_guard_state.py") + ["state"]
+    case .setNpmGuard(let on): return library("npm_guard_state.py") + [on ? "enable" : "disable"]
     case .setBrowserWatch(let on): return library("browser_watch.py") + [on ? "enable" : "disable"]
     case .addOwner(let server, let owner):
       return [python, "-I", "-B", code + "/repos/clone_guard.py", "trust", server, owner]
@@ -321,6 +326,8 @@ func problem(_ order: Order, _ outcome: Outcome) -> String? {
   case (.cloneRepo, _): return "No se pudo clonar el repositorio."
   case (.removeReport, _): return "No se pudo quitar el análisis."
   case (.setClonePrompt, _): return "No se pudo cambiar la pregunta al clonar."
+  case (.npmGuardState, _): return "No se pudo leer el estado de npm-guard. \(reinstall)"
+  case (.setNpmGuard, _): return "No se pudo guardar el cambio de npm-guard. Vuelve a intentarlo."
   case (.browserWatch, _): return "No se pudo leer si se vigilan tus navegadores. \(reinstall)"
   case (.setBrowserWatch, _):
     // browser_watch.py dice en una línea por qué no se pudo, y es para la persona. Lo que diga Python, no.

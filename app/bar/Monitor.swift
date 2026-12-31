@@ -131,6 +131,11 @@ final class Monitor: ObservableObject {
   /// Si se vigila tu navegador, como lo dice `browser_watch.py state`. Apagada no se lee ningún navegador.
   @Published private(set) var browserWatch = false
   @Published private(set) var browserWatchProblem: String?
+  @Published private(set) var npmGuard: Bool?
+  @Published private(set) var npmGuardProblem: String?
+  @Published private(set) var savingNpmGuard = false
+  private var readingNpmGuard = false
+  var showsNpmGuard = false { didSet { if showsNpmGuard { loadNpmGuard() } } }
   /// El permiso de Acceso total al disco de la vigilancia, tal como lo dice `status.json`. nil: no se sabe.
   @Published private(set) var fda: Bool?
   /// lists-check.json: cuándo se buscaron listas nuevas y cuáles hay.
@@ -188,9 +193,11 @@ final class Monitor: ObservableObject {
     self.timer = timer
     read()
     loadBrowserWatch()  // la opción se ve desde el arranque, sin abrir «Recomendaciones»
+    loadNpmGuard()
   }
 
   func refresh() {
+    if showsNpmGuard { loadNpmGuard() }
     show()
     read()
     if !(0..<60).contains(clock().timeIntervalSince(lastSearch)) { lookForFirewall() }
@@ -250,7 +257,7 @@ final class Monitor: ObservableObject {
     set(\.listsCheck, listsNow)
     set(\.report, overview(
       summary, status: last.status, open: last.open, advice: advice, check: check, list: list, wait: last.wait,
-      now: now, sandbox: sandbox, lists: listsNow, browserWatch: browserWatch))
+      now: now, sandbox: sandbox, lists: listsNow, browserWatch: browserWatch, npmGuard: npmGuard))
     set(\.browsers, last.browsers)
     set(\.browsersNote, last.browsersNote)
     set(\.repos, last.repos)
@@ -433,6 +440,33 @@ final class Monitor: ObservableObject {
   }
 
   // --- Vigilar tu navegador ---
+
+  /// Los pedidos se ejecutan en serie. Si se pidió guardar durante la lectura,
+  /// descarta ese resultado: después de guardar se lee otra vez.
+  private func loadNpmGuard(afterSave: Bool = false) {
+    guard !readingNpmGuard, !savingNpmGuard || afterSave else { return }
+    readingNpmGuard = true
+    ask(.npmGuardState) { [self] outcome in
+      readingNpmGuard = false
+      if savingNpmGuard && !afterSave { return }
+      let value = parseNpmGuardState(outcome)
+      if npmGuard != value {
+        npmGuard = value
+        show()
+      }
+      if afterSave { savingNpmGuard = false }
+    }
+  }
+
+  func setNpmGuard(_ on: Bool) {
+    guard !savingNpmGuard else { return }
+    savingNpmGuard = true
+    npmGuardProblem = nil
+    perform(.setNpmGuard(on)) { [self] reason in
+      npmGuardProblem = reason
+      loadNpmGuard(afterSave: true)
+    }
+  }
 
   /// Lee si se vigila tu navegador, como lo dice `browser_watch.py state`. Después dice por qué no se pudo, o nil.
   func loadBrowserWatch(then: @escaping (String?) -> Void = { _ in }) {
