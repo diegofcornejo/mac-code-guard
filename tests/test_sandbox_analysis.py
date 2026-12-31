@@ -6,6 +6,7 @@ se descarga nada, que una alerta de la lectura no se puede quitar, y que lo que 
 «No se encontró nada sospechoso».
 """
 import sys
+import time
 import unittest
 from datetime import date
 from pathlib import Path
@@ -15,6 +16,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/repos"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import advisories
+import analysis
+import proxy
 import sandbox_fake as fake
 from address import understand
 from analysis import Request, analyze
@@ -282,6 +285,70 @@ class Cancel(unittest.TestCase):
         report = analyze(Request(ADDRESS, False), svc)
         self.assertIn("No se pudo descargar el repositorio", report.missing[0])
         self.assertIn("destroy", engine.names())
+
+
+class Deadlines(unittest.TestCase):
+    def test_each_step_sets_its_deadline(self):
+        class Recording(fake.FakeSession):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                self.deadlines = {}
+
+            def read(self, run):
+                self.deadlines["read"] = run.deadline
+                return super().read(run)
+
+            def collect(self, inventory, run):
+                self.deadlines["collect"] = run.deadline
+                return super().collect(inventory, run)
+
+            def observe(self, plan, run):
+                self.deadlines["observe"] = run.deadline
+                return super().observe(plan, run)
+
+            def installed(self, run):
+                self.deadlines["installed"] = run.deadline
+                return super().installed(run)
+
+        session = Recording(inventory=JS, observe_batch=clean_install())
+        _, _, svc = fake.services(session=session)
+        before, after = time.monotonic(), 0.0
+        analyze(Request(ADDRESS, True), svc)
+        after = time.monotonic()
+        for key, seconds in (("read", analysis.READ_SECONDS),
+                             ("collect", analysis.PACKAGES_SECONDS),
+                             ("observe", analysis.INSTALL_SECONDS),
+                             ("installed", analysis.PACKAGES_SECONDS)):
+            self.assertGreaterEqual(session.deadlines[key], before + seconds - 5)
+            self.assertLessEqual(session.deadlines[key], after + seconds)
+
+    def test_install_runs_after_packages_deadline_expires(self):
+        held = []
+        real = proxy.serve
+
+        def capture(run, peer, network):
+            gateway = real(run, peer, network)
+            held.append(gateway)
+            return gateway
+
+        entry = JS.entries[0]
+        complete = advisories.Batch((advisories.Reply(entry, (), True),),
+                                    (advisories.Publication(entry, date(2020, 1, 1)),),
+                                    (Code(entry, (), True),), True)
+
+        class Expiring(fake.FakeSession):
+            def collect(self, inventory, run):
+                run.deadline = time.monotonic() - 1
+                held[0].poll()
+                return complete
+
+        session = Expiring(inventory=JS, adv_batch=complete, observe_batch=clean_install())
+        _, _, svc = fake.services(session=session)
+        with patch("proxy.serve", side_effect=capture):
+            report = analyze(Request(ADDRESS, True), svc)
+        self.assertIn("observe", session.names())
+        self.assertTrue(report.phases.get("install"))
+        self.assertFalse(any("No se pudo abrir la salida a internet" in m for m in report.missing))
 
 
 if __name__ == "__main__":

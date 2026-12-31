@@ -26,8 +26,9 @@ from image import Image
 from protocol import Batch, Report, Run
 from reader import Raw
 
-READ_SECONDS = 300.0    # §6.5: la lectura, 5 minutos
-INSTALL_SECONDS = 600.0  # §6.5: la instalación, 10 minutos
+READ_SECONDS = 300.0    # descarga y lectura, 5 minutos
+PACKAGES_SECONDS = 1200.0  # paquetes: revisión y lo añadido después de instalar, 20 minutos
+INSTALL_SECONDS = 600.0  # la instalación, 10 minutos
 GB = proxy.GB
 
 
@@ -240,6 +241,7 @@ def analyze(request: Request, services: Services) -> Report:
         inventory = Inventory((), ())
         packages_ok = False
         try:
+            run.deadline = time.monotonic() + PACKAGES_SECONDS
             _report(services.progress, "paquetes")
             if not _open(gateway, "packages"):
                 missing.append("No se pudo abrir la salida a internet del sandbox para revisar los paquetes.")
@@ -282,8 +284,8 @@ def analyze(request: Request, services: Services) -> Report:
                 plan = install_roots(inventory)
                 today = clock.today()
                 if plan.applies:
-                    _report(services.progress, "instalación")
                     run.deadline = time.monotonic() + INSTALL_SECONDS
+                    _report(services.progress, "instalación")
                     batch = None
                     install_found, install_missing = len(found), len(missing)
                     if not _open(gateway, "install"):
@@ -313,6 +315,7 @@ def analyze(request: Request, services: Services) -> Report:
                         missing.extend(seen_activity.missing)
                         candidates.extend(candidate.name for candidate in seen_activity.candidates)
                         # Comparar lo instalado con el inventario, y consultar lo añadido o cambiado.
+                        run.deadline = time.monotonic() + PACKAGES_SECONDS
                         delta = session.installed(run)
                         if delta is None:
                             missing.append("No se pudo comparar lo instalado con el inventario del repositorio.")
