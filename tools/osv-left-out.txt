@@ -257,6 +257,7 @@ deepseeki.com
 donixdev.com
 dq87771.com
 eliteyatra.vip
+isakov.fyi
 jaskle.cn
 m100.cloud
 malvintech.sbs
@@ -290,6 +291,7 @@ apr.dev
 arctic.lat
 arsenal-payload.com
 baidu-int.com
+blackpearlevents.com.ng
 botruntime.ru
 bwmxmd.co.ke
 bwmxmd.online
