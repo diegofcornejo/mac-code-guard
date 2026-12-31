@@ -110,10 +110,10 @@ def _known() -> FrozenSet[str]:
     return known
 
 
-def collect(inventory: Inventory, tools: Sources, run: Run) -> Batch:
+def collect(inventory: Inventory, tools: Sources, run: Run, code: bool = True) -> Batch:
     """Invitado. Si una operación falla, no se pierden las respuestas anteriores."""
     entries = tuple(dict.fromkeys(inventory.entries))
-    replies, dates, code = [], [], []
+    replies, dates, code_rows = [], [], []
     complete = True
     try:
         _check(run)
@@ -147,13 +147,14 @@ def collect(inventory: Inventory, tools: Sources, run: Run) -> Batch:
                     dates.append(publication)
         except Exception:
             complete = False
-        try:
-            _check(run)
-            code.append(inspect_code(entry, tools.archive(entry, run), names, run))
-            _check(run)
-        except Exception:
-            complete = False
-    return Batch(tuple(replies), tuple(dates), tuple(code), complete)
+        if code:
+            try:
+                _check(run)
+                code_rows.append(inspect_code(entry, tools.archive(entry, run), names, run))
+                _check(run)
+            except Exception:
+                complete = False
+    return Batch(tuple(replies), tuple(dates), tuple(code_rows), complete)
 
 
 def _rows(rows, kind, expected, twice, missing):
@@ -272,7 +273,7 @@ def _domains(rows: Iterable[Code]) -> Tuple[set, List[Seen], List[Seen]]:
     return inspected, domains, first + scripts
 
 
-def assess(inventory: Inventory, replies: Batch, today: date) -> Assessment:
+def assess(inventory: Inventory, replies: Batch, today: date, code: bool = True) -> Assessment:
     """Mac. Una respuesta por identidad completa, no por posición ni por cantidad."""
     entries = tuple(dict.fromkeys(inventory.entries))
     # Una carpeta del propio proyecto no tiene registro. De git y de una dirección ya avisa el lector
@@ -307,8 +308,10 @@ def assess(inventory: Inventory, replies: Batch, today: date) -> Assessment:
                                  package_label(entry.name, entry.version), str(day)))
     undone(DATE, direct, dated - twice)
 
-    twice = set()
-    inspected, domains, candidates = _domains(_rows(replies.code, Code, set(entries), twice, missing))
-    undone(CODE, entries, inspected - twice)
+    domains, candidates = (), ()
+    if code:
+        twice = set()
+        inspected, domains, candidates = _domains(_rows(replies.code, Code, set(entries), twice, missing))
+        undone(CODE, entries, inspected - twice)
     return Assessment(tuple(found), (len(checked), len(entries)), malicious, tuple(dict.fromkeys(missing)),
                       tuple(domains), tuple(candidates))

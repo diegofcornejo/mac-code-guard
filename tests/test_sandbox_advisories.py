@@ -481,3 +481,35 @@ class Dates(unittest.TestCase):
         seen = dc.Seen("a.ficticio-conexion-123.com", "dato", 1, True, False)
         notes, _ = dc.check([seen], TODAY, self.get, None, connections=True)
         self.assertEqual([n.code for n in notes], ["domain_new"])
+
+
+class Counting(Fake):
+    def __init__(self):
+        self.archives = 0
+
+    def archive(self, entry, run):
+        self.archives += 1
+        return super().archive(entry, run)
+
+
+class OptionalCode(unittest.TestCase):
+    def evaluate(self, code):
+        tools = Counting()
+        inventory = Inventory((ONE,), ())
+        run = protocol.Run("simulado", time.monotonic() + 10, {}, lambda: False)
+        batch = collect(inventory, tools, run, code)
+        return tools, batch, assess(inventory, batch, TODAY, code)
+
+    def test_code_off_skips_archives(self):
+        tools, batch, result = self.evaluate(False)
+        self.assertEqual(tools.archives, 0)
+        self.assertFalse(batch.code)
+        self.assertFalse(any("buscar dominios" in m for m in result.missing))
+        self.assertFalse(any(f.code == "package_unread" for f in result.found))
+        self.assertEqual(findings.conclude(result.found, result.missing), "nothing")
+
+    def test_code_on_still_scans(self):
+        tools, batch, result = self.evaluate(True)
+        self.assertEqual(tools.archives, 1)
+        self.assertTrue(batch.code)
+        self.assertFalse(any(f.code == "package_code_omitted" for f in result.found))
