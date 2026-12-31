@@ -1,5 +1,21 @@
 # Registro de cambios
 
+## 1.10.0 — 2026-12-31
+
+### Qué cambia para ti
+
+Ya puedes desinstalar mac-code-guard sin copiar comandos. El botón «Desinstalar…» está al final de «Ajustes › General», y el menú del ícono te lleva hasta él. Se abre la Terminal, eliges si dejas las protecciones de npm, pnpm, bun y yarn, y ahí mismo se termina. macOS te pide la contraseña, o la huella si la tienes activada para la Terminal. Si hay una alerta sin resolver, el botón no desinstala, porque se borraría el registro de lo que pasó.
+Además, la revisión antes de clonar reconoce dos dominios nuevos de quien publicó malware en npm.
+
+### Detalles técnicos
+
+- La ventana confirma y abre `install/uninstall.command` con la Terminal de Apple; si no se abre, muestra el comando para copiarlo. La app con firma ad hoc solo puede pedir la contraseña, y `sudo` en la Terminal acepta la huella. El botón usa la misma condición que instalar una versión nueva: sin alertas sin resolver.
+- `install/uninstall.zsh` ofrece correr el paso de administrador en la misma ventana. Sin Terminal, sin ser administrador, si algo falló antes o si la copia instalada está dañada, muestra el comando como hasta ahora. Con Ctrl+C a la mitad dice que la vigilancia puede estar apagada y cómo seguir.
+- Lo instalado ya no hace caso a `MACGUARD_TEST_ROOT`: otro programa de la misma persona podía dejarla en la Terminal y cambiar qué `sudo` se usa.
+- `known.txt` suma `heleket-invoice-archive[.]net` y `trenchalyzer[.]com`, de los reportes de OSV hasta el 31 de diciembre de 2026.
+- El Action diario de las listas corre en Ubuntu 24.04, la última con Python 3.9, y ya termina.
+- `tests/all.zsh` compila la app una sola vez y la comparte entre las partes de `test_bar.zsh`.
+
 ## 1.9.0 — 2026-12-31
 
 ### Qué cambia para ti
