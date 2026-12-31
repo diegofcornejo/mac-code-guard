@@ -35,6 +35,16 @@ test_analyze_repo_accepts_install_flag() {
   says 'No hay un motor para analizar repositorios'
 }
 
+test_analyze_repo_accepts_review_package_code_flag() {
+  make_home
+  guard --analyze-repo github.com/a/b --review-package-code
+  exits 3
+  says 'No hay un motor para analizar repositorios'
+  guard --analyze-repo github.com/a/b --review-package-code --install
+  exits 3
+  says 'No hay un motor para analizar repositorios'
+}
+
 test_analyze_repo_wrong_flag_is_usage() {
   make_home
   guard --analyze-repo github.com/a/b --force

@@ -110,9 +110,27 @@ test_clone_guard_analyzes_and_clones_commit() {
   out=$(cd "$T/clones" && HOME="$T/home" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" /bin/zsh -fc \
     'source "$1"
      function mac-code-guard { print -r -- "ANALIZADO:$*"; return 1; }
-     _clone_guard_analyze "https://github.com/a/b" ""' _ "$REPO/src/clone-guard.zsh" <<< $'n\ns\n' 2>&1) || {
+     _clone_guard_analyze "https://github.com/a/b" ""' _ "$REPO/src/clone-guard.zsh" <<< $'n\n\ns\n' 2>&1) || {
       print -r -- "falló el análisis: $out"; return 1; }
   [[ $out == *"ANALIZADO:--analyze-repo https://github.com/a/b"* ]] || { print -r -- "no analizó: $out"; return 1; }
   [[ $out != *"--install"* ]] || { print -r -- "instaló sin pedirlo: $out"; return 1; }
+  [[ $out != *"--review-package-code"* ]] || { print -r -- "revisó el código sin pedirlo: $out"; return 1; }
   [[ $(<"$T/clones/b/.head") == aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ]] || { print -r -- "no quedó el commit"; return 1; }
+}
+
+test_clone_guard_asks_package_code() {
+  make_home
+  data_and_reports
+  fake_git
+  mkdir -p "$T/clones"
+  local out
+  out=$(cd "$T/clones" && HOME="$T/home" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" /bin/zsh -fc \
+    'source "$1"
+     function mac-code-guard { print -r -- "ANALIZADO:$*"; return 1; }
+     _clone_guard_analyze "https://github.com/a/b" ""' _ "$REPO/src/clone-guard.zsh" <<< $'n\ns\ns\n' 2>&1) || {
+      print -r -- "falló el análisis: $out"; return 1; }
+  [[ $out == *"¿Revisar el código de todos los paquetes? (s/N):"* ]] || { print -r -- "no preguntó: $out"; return 1; }
+  [[ $out == *"ANALIZADO:--analyze-repo https://github.com/a/b --review-package-code"* ]] || {
+    print -r -- "no pasó la opción: $out"; return 1; }
+  [[ $out != *"--install"* ]] || { print -r -- "instaló sin pedirlo: $out"; return 1; }
 }

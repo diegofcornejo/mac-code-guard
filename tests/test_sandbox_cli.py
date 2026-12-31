@@ -326,5 +326,23 @@ class InstalledFiles(unittest.TestCase):
         self.assertIn("diff -rq", verify_zsh)
 
 
+class Options(unittest.TestCase):
+    def test_flags_in_any_order(self):
+        self.assertEqual(analyze._options(["github.com/a/b"]), ("github.com/a/b", False, False))
+        self.assertEqual(analyze._options(["github.com/a/b", "--install"]), ("github.com/a/b", True, False))
+        self.assertEqual(analyze._options(["github.com/a/b", "--review-package-code"]),
+                         ("github.com/a/b", False, True))
+        self.assertEqual(analyze._options(["github.com/a/b", "--review-package-code", "--install"]),
+                         ("github.com/a/b", True, True))
+        self.assertEqual(analyze._options(["github.com/a/b", "--install", "--review-package-code"]),
+                         ("github.com/a/b", True, True))
+
+    def test_duplicate_or_unknown_flag_is_usage(self):
+        for argv in (["github.com/a/b", "--review-package-code", "--review-package-code"],
+                     ["github.com/a/b", "--install", "--install"],
+                     ["github.com/a/b", "--force"], ["--install"], []):
+            self.assertEqual(analyze._options(argv), (None, False, False))
+
+
 if __name__ == "__main__":
     unittest.main()

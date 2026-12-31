@@ -41,11 +41,13 @@ HELP='Uso: mac-code-guard [opción]
                            con 1 si no se cambió nada.
   --update-wait DÍAS       Pone en los archivos de npm, pnpm, bun y yarn la espera que elegiste en «Ajustes». DÍAS es
                            la de antes. Sale con 1 si te toca hacer algo, y dice qué.
-  --analyze-repo URL [--install]
+  --analyze-repo URL [--install] [--review-package-code]
                            Analiza un repositorio antes de clonarlo, en una máquina desechable, y muestra el
-                           informe. Con --install, además instala sus dependencias dentro de la máquina. Sale con
-                           0 si no encontró nada sospechoso, 1 si hay que revisar, 2 si no hay que clonarlo, 3 si
-                           algo no se pudo hacer y 130 si se canceló.
+                           informe. Con --install, además instala sus dependencias dentro de la máquina. Con
+                           --review-package-code, revisa también el código de todos los paquetes buscando
+                           dominios; tarda varios minutos más. Sale con 0 si no encontró nada sospechoso, 1 si
+                           hay que revisar, 2 si no hay que clonarlo, 3 si algo no se pudo hacer y 130 si se
+                           canceló.
   clone-guard enable|disable|status
                            Enciende, apaga o muestra la pregunta antes de clonar un dueño desconocido. Sale con
                            3 si no se pudo guardar.
@@ -475,8 +477,15 @@ case "$1 $#" in
     list --json ;;
   '--analyze-repo 2') analyze_repo "$2" ;;
   '--analyze-repo 3')
-    [[ $3 == --install ]] || { wrong_usage; exit }
-    analyze_repo "$2" --install ;;
+    [[ $3 == (--install|--review-package-code) ]] || { wrong_usage; exit }
+    analyze_repo "$2" "$3" ;;
+  '--analyze-repo 4')
+    if [[ $3 == --install && $4 == --review-package-code ]] ||
+       [[ $3 == --review-package-code && $4 == --install ]]; then
+      analyze_repo "$2" "$3" "$4"
+    else
+      wrong_usage; exit
+    fi ;;
   '--add-domain 2') change_list add domain "$2" ;;
   '--remove-domain 2') change_list remove domain "$2" ;;
   '--add-file 2') change_list add file "$2" ;;

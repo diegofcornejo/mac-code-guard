@@ -1,6 +1,6 @@
 """La entrada de Terminal para analizar un repositorio, sin la lanzadora ni permisos.
 
-`mac-code-guard --analyze-repo URL [--install]` analiza una dirección antes de clonarla, dentro de
+`mac-code-guard --analyze-repo URL [--install] [--review-package-code]` analiza una dirección antes de clonarla, dentro de
 una máquina desechable, y muestra el informe en la Terminal. Corre como la persona, desde la carpeta
 protegida, nunca en la lanzadora (que tiene Acceso total al disco) ni con permisos de administrador.
 
@@ -50,7 +50,8 @@ EXIT_CANCELLED = 130
 
 CONCLUSION_CODES = {"nothing": EXIT_NOTHING, "review": EXIT_REVIEW, "no": EXIT_DO_NOT_CLONE}
 
-USAGE = "Uso: mac-code-guard --analyze-repo URL [--install]. URL es la página principal de un repositorio."
+USAGE = ("Uso: mac-code-guard --analyze-repo URL [--install] [--review-package-code]. URL es la página principal "
+         "de un repositorio.")
 NO_MOTOR = ("No hay un motor para analizar repositorios. Instala Apple container: es gratis, necesita un chip "
             "de Apple y macOS 26 o posterior, y macOS te pedirá la contraseña. También sirve Colima 0.10.3 o "
             "posterior, si ya lo tienes. Si ya lo tienes, falta preparar la imagen del sandbox. Mientras tanto, "
@@ -88,7 +89,7 @@ def _main(argv: Sequence[str], services: Services) -> int:
     as_json = list(argv).count("--json") == 1
     if as_json:
         argv = [one for one in argv if one != "--json"]
-    url_text, install = _options(argv)
+    url_text, install, package_code = _options(argv)
     if url_text is None:
         _err(USAGE)
         return EXIT_ERROR
@@ -116,7 +117,7 @@ def _main(argv: Sequence[str], services: Services) -> int:
     if callable(prepare):
         if prepare(_err) is not True:
             return _refuse("No se pudo preparar la imagen del sandbox. Comprueba que el motor funcione.")
-    report = analyze(Request(address, install), services._replace(consent=consent))
+    report = analyze(Request(address, install, package_code), services._replace(consent=consent))
     if services.session.cancelled():
         return EXIT_CANCELLED
     conclusion = conclude(report.found, effective_missing(report))
@@ -206,13 +207,22 @@ def _save_history(payload: dict) -> None:
         pass
 
 
-def _options(argv: Sequence[str]) -> Tuple[Optional[str], bool]:
-    """(URL, instalar) o (None, False) si está mal escrito. Nunca se evalúa la dirección."""
-    if len(argv) == 1 and argv[0] != "--install":
-        return argv[0], False
-    if len(argv) == 2 and argv[1] == "--install" and argv[0] != "--install":
-        return argv[0], True
-    return None, False
+def _options(argv: Sequence[str]) -> Tuple[Optional[str], bool, bool]:
+    """(URL, instalar, revisar código de paquetes) o (None, False, False) si está mal escrito."""
+    if not argv:
+        return None, False, False
+    url = argv[0]
+    if url in ("--install", "--review-package-code"):
+        return None, False, False
+    install = package_code = False
+    for flag in argv[1:]:
+        if flag == "--install" and not install:
+            install = True
+        elif flag == "--review-package-code" and not package_code:
+            package_code = True
+        else:
+            return None, False, False
+    return url, install, package_code
 
 
 def _definitely_private(address: Address) -> bool:

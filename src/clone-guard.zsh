@@ -81,7 +81,7 @@ function _clone_guard_analyze {
   local hint='(S/n)' default=s
   if [[ $pref == n ]]; then hint='(s/N)'; default=n; fi
   print -ru2 -n -- "¿Instalar también las dependencias, dentro del sandbox? $hint: "
-  local said install=0
+  local said said2 install=0 review=0
   said=$(_clone_guard_read) || return 1
   said=${said//[[:space:]]/}
   if [[ -z $said ]]; then
@@ -94,8 +94,16 @@ function _clone_guard_analyze {
   else
     "$py" -I -B "$helper" set-install n >/dev/null 2>&1
   fi
+  print -ru2 -- 'Revisar el código de los paquetes descarga y lee cada paquete, también los indirectos, para buscar dominios escritos en su código. Tarda varios minutos más y no ejecuta nada. OSV y las fechas de publicación se consultan siempre.'
+  print -ru2 -- ''
+  print -ru2 -n -- '¿Revisar el código de todos los paquetes? (s/N): '
+  if said2=$(_clone_guard_read); then
+    said2=${said2//[[:space:]]/}
+    [[ ${said2:l} == (s|si|sí|y|yes) ]] && review=1
+  fi
   local -a args=(--analyze-repo "$url")
   (( install )) && args+=(--install)
+  (( review )) && args+=(--review-package-code)
   if (( ! ${+functions[mac-code-guard]} )); then
     print -ru2 -- "mac-code-guard: no está la orden para analizar. No se clonó nada."
     return 1
