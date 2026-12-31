@@ -1,5 +1,18 @@
 # Registro de cambios
 
+## 1.8.0 — 2026-12-30
+
+### Qué cambia para ti
+
+Antes de clonar, verás preguntas más breves y una barra que indica en qué etapa va el análisis. El aviso de privacidad aparece una sola vez.
+El informe de la Terminal usa colores y tablas para distinguir la gravedad de los avisos y mostrar qué se revisó. También puedes ver los archivos y comandos de los hooks de Git y las fechas de las versiones recientes.
+
+### Detalles técnicos
+
+- La CLI adapta las tablas al ancho de la Terminal y muestra los nombres completos de los paquetes en `--verbose`. El historial y `--json` conservan el formato de texto de la versión 1, sin colores.
+- El progreso usa el ancho de la salida de errores y termina la línea al cancelar, al fallar o antes de pedir consentimiento. La salida redirigida no recibe controles de cursor.
+- El comando de la Terminal conserva la preferencia `NO_COLOR` y evita repetir los avisos ya mostrados al clonar. No cambian las reglas de análisis ni las confirmaciones.
+
 ## 1.7.1 — 2026-12-30
 
 ### Qué cambia para ti
