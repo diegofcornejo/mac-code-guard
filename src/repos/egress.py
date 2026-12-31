@@ -34,8 +34,10 @@ SPECIAL6 = (
 
 
 def _public(text: str) -> str:
-    if type(text) is not str or not 1 <= len(text) <= 39 or "%" in text:
+    if type(text) is not str or not 1 <= len(text) <= 39:
         raise ValueError
+    if "%" in text:
+        raise NonPublic
     address = ip_address(text)
     value = int(address)
     bits, blocks = 32, SPECIAL4

@@ -50,18 +50,44 @@ class Proxy(unittest.TestCase):
     def request(self, name=NAME):
         return self.gateway.request(self.peer, name, name)
 
+    def isolated(self):
+        run_info = Run("simulado", time.monotonic() + 300, {}, lambda: False)
+        net = Simulated()
+        peer = Peer(run_info)
+        gateway = serve(run_info, peer, net)
+        gateway.open("fetch")
+        return net, peer, gateway
+
     def test_mixed_answers(self):
         for ip in ("127.0.0.1", "10.2.3.4", "169.254.1.1", "172.20.0.1", "192.168.0.1", "100.64.0.1",
                    "224.1.1.1", "240.0.0.1", "198.18.0.1", "192.0.2.1", "192.88.99.1", "0.0.0.0",
                    "::", "::1", "fc00::1", "fe80::1", "ff02::1", "2001:db8::1", "3fff::1", "2002:abcd::1",
-                   "::ffff:808:808", "64:ff9b::808:808", V6 + "%1", "2001::1", "not-an-ip", None):
+                   "::ffff:808:808", "64:ff9b::808:808", V6 + "%1", "fe80::1%lo0", "2001::1"):
             with self.subTest(ip=ip):
-                self.net.answers = [PUBLIC, ip]
-                self.assertIsNone(self.request())
-        for answers in ([], [PUBLIC] * 65, None):
-            self.net.answers = answers
-            self.assertIsNone(self.request())
-        self.assertFalse(self.net.connections)
+                net, peer, gateway = self.isolated()
+                net.resolve = lambda name, ip=ip: [PUBLIC, ip]
+                self.assertIsNone(gateway.request(peer, NAME, NAME))
+                self.assertEqual(gateway.events[-1].result, "nonpublic")
+                self.assertFalse(gateway.incomplete)
+                self.assertFalse(net.stopped)
+                self.assertFalse(net.connections)
+
+    def test_malformed_answers_are_contract_errors(self):
+        for answers in (["not-an-ip"], [PUBLIC] * 65, None, ["not-an-ip", None]):
+            with self.subTest(answers=answers):
+                net, peer, gateway = self.isolated()
+                net.resolve = lambda name, answers=answers: answers
+                self.assertIsNone(gateway.request(peer, NAME, NAME))
+                self.assertEqual(gateway.events[-1].result, "error")
+                self.assertTrue(gateway.incomplete)
+                self.assertTrue(net.stopped)
+                self.assertFalse(net.connections)
+
+    def test_deadline_without_phase_does_not_mark_incomplete(self):
+        self.gateway.close()
+        self.run_info.deadline = time.monotonic()
+        self.assertFalse(self.gateway.poll())
+        self.assertFalse(self.gateway.incomplete)
 
     def test_changes_after_check(self):
         self.assertIsNotNone(self.request())

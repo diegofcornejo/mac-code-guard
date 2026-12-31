@@ -96,8 +96,9 @@ class Gateway:
                 self.revoke()
                 return False
             if not time.monotonic() < self._run.deadline:
-                self.incomplete = True
-                self.close()
+                if self._phase is not None:
+                    self.incomplete = True
+                    self.close()
                 return False
             return True
 
@@ -113,8 +114,9 @@ class Gateway:
                 self._refusal = "revoked"
                 return False
             if not time.monotonic() < self._run.deadline:
-                self.incomplete = True
-                self.close()
+                if self._phase is not None:
+                    self.incomplete = True
+                    self.close()
                 self._refusal = "deadline"
                 return False
             if self._phase is not None:
