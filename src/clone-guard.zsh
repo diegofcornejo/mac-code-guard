@@ -144,7 +144,7 @@ function _clone_guard_analyze {
   local conclusion=${fields[1]-} address=${fields[2]-} branch=${fields[3]-} commit=${fields[4]-}
   local can_clone=0 word
   if [[ $conclusion == no ]]; then
-    _clone_guard_prompt 'Te recomendamos no clonarlo. Para continuar, escribe «clonar»:'
+    _clone_guard_prompt 'Recomendación: no lo clones. Para continuar, escribe «clonar»:'
     word=$(_clone_guard_read) || return 1
     [[ ${word:l} == clonar ]] && can_clone=1
   else
