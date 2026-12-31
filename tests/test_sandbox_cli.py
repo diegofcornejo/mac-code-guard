@@ -279,7 +279,7 @@ class JsonOutput(unittest.TestCase):
                     self.assertEqual(report["phases"], {"fetch": True, "read": True, "packages": True})
                     self.assertTrue(report["text"].startswith("✓"))
                     self.assertEqual([(one["level"], one["code"]) for one in report["findings"]],
-                                     [("info", "osv_coverage")])
+                                     [("info", "osv_coverage"), ("info", "package_code_omitted")])
                     self.assertIn("Paquetes en OSV", report["findings"][0]["title"])
                     self.assertNotIn("\u001b", report["text"])
                     self.assertEqual(report["coverage"], [0, 0])

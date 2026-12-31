@@ -144,8 +144,8 @@ class FakeSession:
         self.calls.append(("inventory",))
         return self._inventory
 
-    def collect(self, inventory, run):
-        self.calls.append(("collect",))
+    def collect(self, inventory, run, code=True):
+        self.calls.append(("collect", code))
         return self._adv_batch
 
     def observe(self, plan, run):

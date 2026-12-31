@@ -113,10 +113,10 @@ class Session:
             return Inventory((), ())
         return self._guest.inventory(run)
 
-    def collect(self, inventory: Inventory, run: Run) -> advisories.Batch:
+    def collect(self, inventory: Inventory, run: Run, code: bool = True) -> advisories.Batch:
         if self._guest is None:
             return advisories.Batch((), (), (), True)
-        return self._guest.collect(inventory, run)
+        return self._guest.collect(inventory, run, code)
 
     def observe(self, plan, run: Run) -> WatchBatch:
         if self._guest is None:

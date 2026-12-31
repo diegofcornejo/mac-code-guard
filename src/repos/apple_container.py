@@ -1664,12 +1664,12 @@ class AppleGuest:
         self._inventory = inventory(FOLDER, self._tools, run)
         return self._inventory
 
-    def collect(self, inventory, run):
+    def collect(self, inventory, run, code=True):
         import advisories
         entries = tuple(dict.fromkeys(inventory.entries))
         ahead = _Ahead(self._tools, entries, run)
         try:
-            return advisories.collect(inventory, ahead, run)
+            return advisories.collect(inventory, ahead, run, code)
         finally:
             ahead.close()
 

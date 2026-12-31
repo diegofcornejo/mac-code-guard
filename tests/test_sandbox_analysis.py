@@ -108,7 +108,7 @@ class Alerts(unittest.TestCase):
 
     def test_packages_exception_preserves_alert(self):
         class Exploding(fake.FakeSession):
-            def collect(self, inventory, run):
+            def collect(self, inventory, run, code=True):
                 raise RuntimeError("boom")
 
         session = Exploding(raws=(ALERT,))
@@ -169,7 +169,7 @@ class Install(unittest.TestCase):
         delta = Inventory((entry,), ())
         session = fake.FakeSession(inventory=JS, observe_batch=clean_install(), installed=delta)
 
-        def collect(inventory, run):
+        def collect(inventory, run, code=True):
             if inventory.entries and inventory.entries[0].name == "paquete-nuevo":
                 return delta_batch
             return advisories.Batch((), (), (), True)
@@ -183,7 +183,7 @@ class Install(unittest.TestCase):
             return [], []
 
         with patch("analysis.domain_checks.check", side_effect=spy_check):
-            analyze(Request(ADDRESS, True), svc)
+            analyze(Request(ADDRESS, True, True), svc)
         self.assertIn("ficticio-delta-123.com", seen)
 
 
@@ -298,7 +298,7 @@ class Deadlines(unittest.TestCase):
                 self.deadlines["read"] = run.deadline
                 return super().read(run)
 
-            def collect(self, inventory, run):
+            def collect(self, inventory, run, code=True):
                 self.deadlines["collect"] = run.deadline
                 return super().collect(inventory, run)
 
@@ -337,7 +337,7 @@ class Deadlines(unittest.TestCase):
                                     (Code(entry, (), True),), True)
 
         class Expiring(fake.FakeSession):
-            def collect(self, inventory, run):
+            def collect(self, inventory, run, code=True):
                 run.deadline = time.monotonic() - 1
                 held[0].poll()
                 return complete
@@ -371,7 +371,7 @@ class OpenFailureText(unittest.TestCase):
                                     (Code(entry, (), True),), True)
 
         class NoBudget(fake.FakeSession):
-            def collect(self, inventory, run):
+            def collect(self, inventory, run, code=True):
                 run.budgets["install_bytes"] = 0
                 return complete
 
@@ -398,7 +398,7 @@ class OpenFailureText(unittest.TestCase):
                                     (Code(entry, (), True),), True)
 
         class Revoking(fake.FakeSession):
-            def collect(self, inventory, run):
+            def collect(self, inventory, run, code=True):
                 held[0].revoke()
                 return complete
 
@@ -409,6 +409,49 @@ class OpenFailureText(unittest.TestCase):
         self.assertFalse(report.installed)
         self.assertIn("No se pudieron instalar las dependencias: el tráfico del sandbox ya se había cerrado.",
                       report.missing)
+
+
+class PackageCodeOption(unittest.TestCase):
+    def complete(self):
+        entry = JS.entries[0]
+        return advisories.Batch((advisories.Reply(entry, (), True),),
+                                (advisories.Publication(entry, date(2020, 1, 1)),),
+                                (Code(entry, (), True),), True)
+
+    def run_with(self, request):
+        class Session(fake.FakeSession):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                self.codes = []
+
+            def collect(self, inventory, run, code=True):
+                self.codes.append(code)
+                return complete
+
+        complete = self.complete()
+        session = Session(inventory=JS, adv_batch=complete, observe_batch=clean_install())
+        _, _, svc = fake.services(session=session)
+        return session, analyze(request, svc)
+
+    def test_default_is_off_and_marks_omitted_once(self):
+        session, report = self.run_with(Request(ADDRESS, False))
+        self.assertEqual(session.codes, [False])
+        omitted = [f for f in report.found if f.code == "package_code_omitted"]
+        self.assertEqual(len(omitted), 1)
+        self.assertEqual((omitted[0].level, omitted[0].title, omitted[0].detail),
+                         ("info", "No se revisó el código de los paquetes",
+                          "No se pidió revisarlo; solo se consultaron OSV y las fechas de publicación."))
+        self.assertEqual(conclude(report.found, report.missing), "nothing")
+
+    def test_on_passes_true_and_has_no_omitted(self):
+        session, report = self.run_with(Request(ADDRESS, False, True))
+        self.assertEqual(session.codes, [True])
+        self.assertFalse(any(f.code == "package_code_omitted" for f in report.found))
+
+    def test_install_still_authorized_with_code_off(self):
+        session, report = self.run_with(Request(ADDRESS, True))
+        self.assertTrue(report.installed)
+        self.assertIn("observe", session.names())
 
 
 if __name__ == "__main__":

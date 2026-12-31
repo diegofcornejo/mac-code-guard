@@ -35,6 +35,7 @@ GB = proxy.GB
 class Request(NamedTuple):
     address: Address
     install: bool = False
+    package_code: bool = False
 
 
 class Clock(Protocol):
@@ -69,7 +70,7 @@ class Session(Protocol):
         """El inventario de paquetes, sobre el mismo árbol que la lectura."""
         ...
 
-    def collect(self, inventory: Inventory, run: Run) -> advisories.Batch:
+    def collect(self, inventory: Inventory, run: Run, code: bool = True) -> advisories.Batch:
         """OSV, fechas de publicación y dominios del código de los paquetes."""
         ...
 
@@ -247,10 +248,10 @@ def analyze(request: Request, services: Services) -> Report:
                 raise _Abort()
             try:
                 inventory = session.inventory(run)
-                adv_batch = session.collect(inventory, run)
+                adv_batch = session.collect(inventory, run, request.package_code)
             finally:
                 gateway.close()
-            assessment = advisories.assess(inventory, adv_batch, clock.today())
+            assessment = advisories.assess(inventory, adv_batch, clock.today(), request.package_code)
             missing.extend(assessment.missing)
             coverage = assessment.coverage
             if not assessment.missing:
@@ -261,6 +262,10 @@ def analyze(request: Request, services: Services) -> Report:
             unchecked = _only(unchecked, package_unchecked)
             found.extend(assessment.found)
             found.extend(findings.explain(assessment.raws, package_notes))
+            if not request.package_code:
+                found.append(findings.Finding(
+                    "info", "package_code_omitted", "No se revisó el código de los paquetes",
+                    "No se pidió revisarlo; solo se consultaron OSV y las fechas de publicación.", ""))
             packages_ok = True
         except _Abort:
             pass
@@ -326,10 +331,11 @@ def analyze(request: Request, services: Services) -> Report:
                                 missing.append(problem)
                             else:
                                 try:
-                                    changed_batch = session.collect(delta, run)
+                                    changed_batch = session.collect(delta, run, request.package_code)
                                 finally:
                                     gateway.close()
-                                changed = advisories.assess(delta, changed_batch, clock.today())
+                                changed = advisories.assess(delta, changed_batch, clock.today(),
+                                                            request.package_code)
                                 changed_notes, changed_unchecked = domain_checks.check(
                                     changed.domains, today, session.get, session.folder(),
                                     candidates=changed.candidates, budget=budget)
