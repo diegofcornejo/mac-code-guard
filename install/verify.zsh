@@ -37,6 +37,11 @@ check_agent() {
     bad "$NAMES[$name] no corre lo que se instaló, sino «${(V)AGENT[program]-}». Corre install/start.zsh. Si se repite, otro programa pudo tomar su lugar: $WHO_DID_IT"
     return 1
   fi
+  # Al actualizar, el ícono nuevo se carga al terminar: mientras tanto sigue abierto el anterior y es lo esperado.
+  if [[ $name == bar && $BAR_WILL_RESTART == 1 ]]; then
+    good 'el ícono se vuelve a cargar al terminar la actualización.'
+    return
+  fi
   if [[ $name == update ]]; then
     code=${AGENT[last exit code]-}
     if [[ $AGENT[state] == running || $code == ('(never exited)'|0) ]]; then
@@ -212,7 +217,12 @@ other_zshrc() {
   REPLY="tu Terminal no lee ~/.zshrc, porque ZDOTDIR la lleva a «${(V)file}». Mira que ahí esté la línea que carga MacCodeGuard/shell.zsh: sin ella no hay npm-guard."
 }
 
-(( ! $# )) || quit 2 'Uso: zsh install/verify.zsh, sin opciones.'
+BAR_WILL_RESTART=0
+if [[ $# == 1 && $1 == --bar-will-restart ]]; then
+  BAR_WILL_RESTART=1
+elif (( $# )); then
+  quit 2 'Uso: zsh install/verify.zsh [--bar-will-restart].'
+fi
 [[ -d $CLONE/src && -d $CLONE/launchd ]] || quit 1 'Corre el verify.zsh del clon: el de la carpeta instalada no tiene con qué comparar.'
 [[ -d $ROOT_DIR ]] || quit 1 'mac-code-guard no está instalado en esta Mac.'
 [[ -x $PYTHON ]] || quit 1 'Faltan las Command Line Tools de Apple. Instálalas con «xcode-select --install».'

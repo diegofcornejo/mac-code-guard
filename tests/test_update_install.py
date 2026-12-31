@@ -164,6 +164,28 @@ class UpdateInstallCase(unittest.TestCase):
         self.assertTrue(options["start_new_session"])
         self.assertEqual(options["stderr"], update_install.subprocess.DEVNULL)
 
+    def test_finish_verifies_knowing_the_bar_will_restart(self):
+        root = self.installed()
+        calls = []
+
+        def run(words, timeout, cwd=None):
+            calls.append(words)
+            # Como verify.zsh de verdad: con el ícono viejo, falla si no se le dice que se va a reiniciar.
+            if Path(words[2]).name == "verify.zsh" and "--bar-will-restart" not in words:
+                return 1, "Mal: el ícono todavía corre la versión de antes de la última instalación."
+            return 0, ""
+
+        popen = []
+        with mock.patch.object(update_install, "ROOT", root), \
+                mock.patch.object(update_install, "INSTALL", root / "install"), \
+                mock.patch.object(update_install, "_run", run), \
+                mock.patch.object(update_install.subprocess, "Popen", lambda words, **kw: popen.append((words, kw))):
+            code, answer = self.call(update_install.finish, "1.2.0")
+        self.assertEqual((code, answer["ok"]), (0, True))
+        self.assertEqual(Path(calls[-1][2]).name, "verify.zsh")
+        self.assertIn("--bar-will-restart", calls[-1])
+        self.assertEqual(len(popen), 1, "falla en verify no debe impedir el reinicio")
+
     def test_finish_fails_if_the_restart_cannot_be_spawned(self):
         root = self.installed()
         with mock.patch.object(update_install, "ROOT", root), \

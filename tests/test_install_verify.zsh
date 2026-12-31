@@ -263,10 +263,35 @@ test_verify_says_where_to_see_what_was_reviewed_and_cannot_be_read() {
   says "$seen" 'Mal: «No se pudo leer Brave: macOS no lo permite». Míralo con: mac-code-guard --pending'
 }
 
+# Al actualizar, la comprobación corre cuando el ícono viejo todavía está abierto: se va a reiniciar justo después.
+# No tiene que marcarlo como instalación rota, pero sí seguir comprobando a los otros agentes.
+test_verify_accepts_a_bar_that_will_restart() {
+  working
+  print $(( $(date +%s) - 86409 )) > "$T/started.bar"
+  verify
+  exits 1
+  says 'el ícono todavía corre la versión de antes'
+  person "$CLONE/install/verify.zsh" --bar-will-restart
+  exits 0
+  says 'Bien: el ícono se vuelve a cargar al terminar la actualización.' 'Todo está instalado y funcionando.'
+  lacks Mal: 'todavía corre la versión de antes'
+  print $(( $(date +%s) - 86409 )) > "$T/started.launcher"
+  person "$CLONE/install/verify.zsh" --bar-will-restart
+  exits 1
+  says 'la vigilancia todavía corre la versión de antes'
+  rm "$T/started.launcher"
+  rm "$T/loaded/bar"
+  person "$CLONE/install/verify.zsh" --bar-will-restart
+  exits 1
+  says 'el ícono no está en marcha'
+}
+
 test_verify_wrong_use() {
   installed
   session
   person "$REPO/install/verify.zsh" x
+  exits 2
+  person "$REPO/install/verify.zsh" --bar-will-restart x
   exits 2
   person "$INSTALLED/install/verify.zsh"
   exits 1

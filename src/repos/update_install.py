@@ -194,7 +194,8 @@ def finish(version):
     verify = os.path.join(clone, "install", "verify.zsh")
     if not os.path.isfile(verify):
         return _fail("Al clon le falta install/verify.zsh.")
-    code, out = _run(["/bin/zsh", "-f", verify], 180, cwd=clone)
+    # El ícono viejo sigue abierto hasta el reinicio de abajo: verify no tiene que marcarlo como instalación rota.
+    code, out = _run(["/bin/zsh", "-f", verify, "--bar-will-restart"], 180, cwd=clone)
     if code != 0:
         return _fail("La instalación quedó, pero la comprobación falló:\n" + _fit(out))
     if not _restart_bar():

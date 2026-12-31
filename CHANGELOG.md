@@ -1,5 +1,16 @@
 # Registro de cambios
 
+## 1.7.1 — 2026-12-30
+
+### Qué cambia para ti
+
+Corrige la actualización desde la ventana: la comprobación corría antes de reiniciar el ícono y marcaba que seguía la versión anterior, así que la actualización fallaba y el reinicio no llegaba a hacerse. El ícono vuelve a cargarse con la versión nueva.
+
+### Detalles técnicos
+
+- `install/verify.zsh` acepta `--bar-will-restart`: durante la actualización el ícono anterior sigue abierto y se reinicia al terminar, así que esa comprobación no lo marca como roto; los otros agentes se siguen comprobando. `update_install.py finish` lo usa y después lanza `restart-bar.zsh`, que antes no se alcanzaba a ejecutar.
+- Pruebas actualizadas.
+
 ## 1.7.0 — 2026-12-30
 
 ### Qué cambia para ti

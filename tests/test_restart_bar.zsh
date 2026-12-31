@@ -157,11 +157,12 @@ test_restart_gives_up_when_bootstrap_keeps_failing() {
   same "$(ls "$T/loaded")" '' "no quedó cargado"
 }
 
-# La ventana cierra la app vieja con el script: `kickstart -k` sobre un programa que cambió lo rechaza macOS, y el
-# ícono quedaba con el proceso viejo.
-test_the_window_restarts_with_the_script() {
+# La actualización reinicia el ícono con el script: `kickstart -k` sobre un programa que cambió lo rechaza macOS, y el
+# ícono quedaba con el proceso viejo. La app vieja ya no reinicia por su cuenta: lo hace quien instala.
+test_the_installer_restarts_with_the_script() {
   same "$(grep -rn '"kickstart"' "$REPO/app" || true)" ''
-  same "$(grep -c 'spawnDetached(restartBarWords(' "$REPO/app/bar/MainWindow.swift")" 1
-  same "$(grep -c '^func spawnDetached(' "$REPO/app/bar/Commands.swift")" 1
-  same "$(grep -c '^func restartBarWords(' "$REPO/app/bar/Commands.swift")" 1
+  same "$(grep -c 'restart-bar.zsh' "$REPO/src/repos/update_install.py")" 1
+  same "$(grep -c 'start_new_session=True' "$REPO/src/repos/update_install.py")" 1
+  same "$(grep -c -- '--bar-will-restart' "$REPO/src/repos/update_install.py")" 1
+  same "$(grep -rn 'spawnDetached\|restartBarWords' "$REPO/app" || true)" ''
 }
