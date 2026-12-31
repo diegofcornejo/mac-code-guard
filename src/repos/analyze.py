@@ -140,7 +140,16 @@ def _main(argv: Sequence[str], services: Services) -> int:
     if callable(prepare):
         if prepare(_err) is not True:
             return _refuse("No se pudo preparar la imagen del sandbox. Comprueba que el motor funcione.")
-    report = analyze(Request(address, install, package_code), services._replace(consent=consent))
+    def ask(url):
+        if isinstance(progress, _Progress):
+            progress.finish()
+        return consent(url)
+
+    try:
+        report = analyze(Request(address, install, package_code), services._replace(consent=ask))
+    finally:
+        if isinstance(progress, _Progress):
+            progress.finish()
     if services.session.cancelled():
         return EXIT_CANCELLED
     conclusion = conclude(report.found, effective_missing(report))
@@ -388,6 +397,7 @@ class _Progress:
         self.quiet = False
         self.colors = False
         self.icons = True
+        self.active = False
 
     def configure(self, options: Options, colors: bool) -> None:
         self.view = options.view
@@ -401,7 +411,14 @@ class _Progress:
         tty = getattr(stream, "isatty", lambda: False)()
         return "utf" in encoding and bool(tty)
 
+    def finish(self) -> None:
+        if self.active:
+            sys.stderr.write("\n")
+            sys.stderr.flush()
+            self.active = False
+
     def _write(self, line: str) -> None:
+        self.finish()
         sys.stderr.write(line + "\n")
         sys.stderr.flush()
 
@@ -410,6 +427,22 @@ class _Progress:
             return
         unicode = self._unicode()
         icon, desc = PHASE_INFO.get(name, ("", name))
+        if unicode and self.view != "json" and name in PHASE_INFO:
+            # La barra indica la etapa, no una estimación del tiempo restante.
+            total = len(PHASE_INFO)
+            step = tuple(PHASE_INFO).index(name) + 1
+            bar = "━" * step + "─" * (total - step)
+            prefix = f"{bar}  {step} de {total} · "
+            columns = _width() - 1
+            if len(prefix + desc) > columns:
+                desc = name.capitalize()
+            if columns >= len(prefix + desc) + 9:
+                prefix = "Sandbox  " + prefix
+            line = presentation._paint(prefix, "36;1", self.colors) + desc
+            sys.stderr.write("\r" + line + " " * max(0, columns - len(prefix + desc)))
+            sys.stderr.flush()
+            self.active = True
+            return
         shown_name = name if unicode else _fold(name)
         shown_desc = desc if unicode else _fold(desc)
         ellipsis = "…" if unicode else "..."

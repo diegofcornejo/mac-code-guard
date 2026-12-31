@@ -207,23 +207,29 @@ class ProgressText(unittest.TestCase):
                 getattr(progress, action[0])(*action[1:])
         return stream.getvalue()
 
-    def test_six_stages_with_icons_and_text(self):
+    def test_terminal_progress(self):
         options = analyze.Options("github.com/a/b")
         names = ("comprobación", "descarga", "lectura", "paquetes", "instalación", "limpieza")
         out = self.run_progress(options, [("phase", name) for name in names])
-        self.assertEqual(out.splitlines(), [
-            "mac-code-guard: comprobación…  🔎 Verificando requisitos del entorno aislado",
-            "mac-code-guard: descarga…  📥 Descargando el código para analizarlo",
-            "mac-code-guard: lectura…  📄 Leyendo archivos de configuración y scripts",
-            "mac-code-guard: paquetes…  📦 Revisando dependencias y consultando OSV",
-            "mac-code-guard: instalación…  ⚙️ Preparando la instalación en el sandbox",
-            "mac-code-guard: limpieza…  🧹 Liberando recursos temporales del análisis",
-        ])
+        self.assertIn("4 de 6", out)
+        self.assertIn("━━━━──", out)
+        self.assertIn("OSV", out)
+        self.assertIn("\r", out)
+        self.assertNotIn("\n", out)
+        out = self.run_progress(options, [("phase", "lectura"), ("failed", "lectura", "falló")])
+        self.assertIn("\n  [ERROR] falló\n", out)
+        with patch.object(analyze.sys, "stderr", io.StringIO()) as stream:
+            progress = analyze._Progress()
+            progress.configure(options, True)
+            progress.phase("descarga")
+            self.assertNotIn("\r", stream.getvalue())
+            self.assertNotIn("\033", stream.getvalue())
 
     def test_ascii_and_no_icons(self):
         options = analyze.Options("github.com/a/b", no_icons=True)
         out = self.run_progress(options, [("phase", "comprobación")])
-        self.assertEqual(out, "mac-code-guard: comprobación… Verificando requisitos del entorno aislado\n")
+        self.assertIn("1 de 6", out)
+        self.assertNotIn("🔎", out)
 
         class Ascii(self.Stream):
             encoding = "ascii"
