@@ -1036,6 +1036,7 @@ func testNpmGuardSwitch() {
   check(wait { stage.boxes.last?[1].contains("Yarn 1") == true }, "explica el riesgo")
   stage.answer(false)
   check(!wait(0.3) { FileManager.default.fileExists(atPath: file) }, "cancelar no guarda")
+  check(wait { checked() == true }, "al cancelar sigue encendido")
   let result = run(place.words(for: .setNpmGuard(false)), environment: place.environment)
   check(result.code == 0, "cambio externo")
   monitor.refresh()

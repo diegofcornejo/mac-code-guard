@@ -86,6 +86,11 @@ clean() { is "$CODE" 0 && is "$ERR" ''; }
 
 test_persistent_switch() {
   install_guard
+  local data="$T/home/Library/Application Support/MacCodeGuard"
+  mkdir -p "$data"
+  print -r -- 'save-exact=true' > "$T/home/.npmrc"
+  print -r -- '{}' > "$data/projects.json"
+  print -r -- 'off' > "$data/browser-watch"
   person 'mcg npm-guard disable extra'
   is "$CODE" 2
   person 'mac-code-guard npm-guard disable'
@@ -95,8 +100,12 @@ test_persistent_switch() {
   is "$CODE|$OUT|$(checked)" '42|3||a b|no|'
   person 'mcg npm-guard status'
   [[ $OUT == *'npm-guard: apagado'* ]]
+  is "$(<"$data/npm-guard-state")" off
+  is "$(<"$T/home/.npmrc")|$(<"$data/projects.json")|$(<"$data/browser-watch")" 'save-exact=true|{}|off'
   person 'mcg npm-guard enable >/dev/null; npm i demo'
   is "$(checked)" 'npm --project --named -- demo'
+  is "$(<"$data/npm-guard-state")" on
+  is "$(<"$T/home/.npmrc")|$(<"$data/projects.json")|$(<"$data/browser-watch")" 'save-exact=true|{}|off'
   person 'mac-code-guard npm-guard estado' NPM_GUARD=off
   [[ $OUT == *'npm-guard: encendido'*'APAGADA'* ]]
 }
@@ -105,6 +114,8 @@ test_disabled_yarn() {
   install_guard
   person 'mcg npm-guard disable >/dev/null; yarn add demo; corepack yarn add demo' ANSWER=96
   is "$CODE|$(checked)|$OUT" $'0||<add><demo>\n<yarn><add><demo>'
+  person 'mcg npm-guard disable >/dev/null; yarn add demo; print -r -- "${+YARN_IGNORE_SCRIPTS}${+YARN_NPM_MINIMAL_AGE_GATE}${+COREPACK_ENV_FILE}${YARN_REGISTRY-unset}"' ANSWER=96
+  is "$OUT" $'<add><demo>\n000unset'
 }
 
 test_switch_during_install() {

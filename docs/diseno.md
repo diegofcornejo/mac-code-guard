@@ -205,7 +205,9 @@ todo está en una,** con las secciones a la izquierda. Se abre en «Estado», qu
 hacer algo, y qué está puesto.
 
 - **Un ✓ sale solo si se revisó hace poco.** Con cualquier duda dice «No se sabe»: un ✓ falso es peor que ninguno.
-- **Nada apaga una protección.** Un malware que controle la pantalla podría pulsar el mismo botón.
+- **Solo npm-guard se puede apagar desde la ventana,** en «Ajustes › General» y sin contraseña. Un malware que controle
+  la pantalla podría pulsar el mismo botón, por eso ninguna otra protección tiene interruptor: la vigilancia, la espera y las
+  listas siguen siempre encendidas. Apagar npm-guard no cambia los ajustes propios de los gestores ni detiene la vigilancia.
 - **La alerta tiene su propia ventana,** que sale sola encima de todo. Si saliera como una sección más, se podría pasar por alto.
 - **Ninguna pregunta detiene la app.** Una alerta que llega mientras un cuadro espera una respuesta se avisa igual.
 - **El registro es una tabla con el detalle abajo.** Se comparó con una línea de tiempo por día: la tabla muestra más en menos

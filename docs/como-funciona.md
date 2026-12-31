@@ -1250,6 +1250,7 @@ Lo que encuentra en tu Mac no se le manda a nadie.
 | Cuándo se buscaron listas nuevas y cuáles hay | `lists-check.json`, dentro de la carpeta anterior | Tú y tus programas |
 | Cómo está cada navegador, para «Recomendaciones». Guarda los nombres de tus perfiles, y no los de tus extensiones | `browsers.json`, dentro de la carpeta anterior | Tú y tus programas |
 | Si se vigila tu navegador | `browser-watch`, dentro de la carpeta anterior | Tú y tus programas |
+| Si npm-guard está encendido o apagado | `npm-guard-state`, dentro de la carpeta anterior | Tú y tus programas |
 | Los proyectos en que confías, y los nuevos en que `node_modules` estaba vacío | `projects.json`, dentro de la carpeta anterior | Tú y tus programas |
 | Lo que contestó el registro público de los paquetes que tú permitiste | `npm-answers.json`, ahí mismo | Tú y tus programas |
 | Las copias de tus archivos antes de cada cambio de la instalación | `respaldos`, dentro de esa misma carpeta | Tú y tus programas |
