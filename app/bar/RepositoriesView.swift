@@ -18,21 +18,29 @@ final class RepoActions: ObservableObject {
     didSet { UserDefaults.standard.set(install, forKey: Self.installKey) }
   }
 
+  /// Revisar el código de todos los paquetes; la primera vez, apagada.
+  @Published var packageCode: Bool {
+    didSet { UserDefaults.standard.set(packageCode, forKey: Self.packageCodeKey) }
+  }
+
   private static let installKey = "repoInstallDependencies"
+  private static let packageCodeKey = "repoReviewPackageCode"
   private let monitor: Monitor
 
   init(_ monitor: Monitor) {
     self.monitor = monitor
     let saved = UserDefaults.standard.object(forKey: Self.installKey) as? Bool
     install = saved ?? true
+    let savedCode = UserDefaults.standard.object(forKey: Self.packageCodeKey) as? Bool
+    packageCode = savedCode ?? false
   }
 
-  func analyze(install: Bool) {
+  func analyze(install: Bool, packageCode: Bool) {
     let wanted = address.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !isRunning, !wanted.isEmpty else { return }
     isRunning = true
     failure = nil
-    monitor.analyzeRepo(wanted, install: install) { [self] outcome in
+    monitor.analyzeRepo(wanted, install: install, packageCode: packageCode) { [self] outcome in
       isRunning = false
       if let report = parseRepoOutcome(outcome) {
         shown = report
@@ -41,7 +49,7 @@ final class RepoActions: ObservableObject {
       } else if outcome.code == 130 {
         failure = "Se canceló el análisis."
       } else {
-        failure = problem(.analyzeRepo(wanted, install), outcome) ?? "No se pudo analizar el repositorio."
+        failure = problem(.analyzeRepo(wanted, install, packageCode), outcome) ?? "No se pudo analizar el repositorio."
       }
       monitor.loadSandbox()
     }
@@ -50,8 +58,9 @@ final class RepoActions: ObservableObject {
   func analyzeAgain(_ report: RepoReport) {
     address = report.address
     install = report.phases["install"] == true
+    packageCode = report.packageCodeRequested
     shown = nil
-    analyze(install: install)
+    analyze(install: install, packageCode: packageCode)
   }
 
   func show(_ report: RepoReport?) {
@@ -143,12 +152,22 @@ struct RepositoriesView: View {
       }
       .disabled(!monitor.sandbox.installs || actions.isRunning)
       .accessibilityLabel("Instalar también las dependencias, dentro del sandbox")
+      Toggle(isOn: $actions.packageCode) {
+        RowText(
+          name: "Revisar el código de todos los paquetes",
+          detail: "Descarga y lee cada paquete, también los indirectos, para buscar dominios escritos en su código. "
+            + "Tarda varios minutos más y no ejecuta nada. OSV y las fechas se consultan siempre.")
+      }
+      .disabled(actions.isRunning)
+      .accessibilityLabel("Revisar el código de todos los paquetes")
       HStack(spacing: 12) {
         if actions.isRunning {
           ProgressView().controlSize(.small)
           Text(verbatim: "Analizando…").foregroundStyle(.secondary)
         } else {
-          Button("Analizar") { actions.analyze(install: actions.install && monitor.sandbox.installs) }
+          Button("Analizar") {
+            actions.analyze(install: actions.install && monitor.sandbox.installs, packageCode: actions.packageCode)
+          }
             .buttonStyle(.borderedProminent)
             .disabled(actions.address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }

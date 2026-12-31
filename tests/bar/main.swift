@@ -4598,6 +4598,10 @@ func testRepositories() {
   let badDomain = domainFinding.merging(["domain": "malo.example/x"]) { $1 }
   same(parseRepoReport(report.merging(["findings": [badDomain]]) { $1 })?.findings[0].urlvoidLink, nil)
   same(one.findings[0].urlvoidLink, nil)
+  let omittedFinding = finding.merging(["level": "info", "code": "package_code_omitted"]) { $1 }
+  let withOmitted = parseRepoReport(report.merging(["findings": [omittedFinding]]) { $1 })
+  same(withOmitted?.packageCodeRequested, false)
+  same(one.packageCodeRequested, true)
 
   // El historial: los últimos 50, del más nuevo al más viejo, y un archivo dañado es una lista vacía.
   var rows: [[String: Any]] = []
@@ -4620,11 +4624,18 @@ func testRepositories() {
   same(place.words(for: .setSandboxEngine("colima")), [
     python, "-I", "-B", place.code + "/repos/sandbox_info.py", "engine", "colima",
   ])
-  same(place.words(for: .analyzeRepo("github.com/a/b", true)), [
+  same(place.words(for: .analyzeRepo("github.com/a/b", true, false)), [
     python, "-I", "-B", place.code + "/repos/analyze.py", "github.com/a/b", "--install", "--json",
   ])
-  same(place.words(for: .analyzeRepo("github.com/a/b", false)), [
+  same(place.words(for: .analyzeRepo("github.com/a/b", false, false)), [
     python, "-I", "-B", place.code + "/repos/analyze.py", "github.com/a/b", "--json",
+  ])
+  same(place.words(for: .analyzeRepo("github.com/a/b", true, true)), [
+    python, "-I", "-B", place.code + "/repos/analyze.py", "github.com/a/b",
+    "--install", "--review-package-code", "--json",
+  ])
+  same(place.words(for: .analyzeRepo("github.com/a/b", false, true)), [
+    python, "-I", "-B", place.code + "/repos/analyze.py", "github.com/a/b", "--review-package-code", "--json",
   ])
   same(place.words(for: .cloneRepo(address: "https://github.com/a/b.git", branch: "main", commit: "abc", parent: "/tmp")), [
     python, "-I", "-B", place.code + "/repos/clone_repo.py", "https://github.com/a/b.git", "main", "abc", "/tmp",
@@ -4657,8 +4668,8 @@ func testRepositories() {
     python, "-I", "-B", place.code + "/repos/clone_guard.py", "agent-disable", "claude",
   ])
   same(problem(.prepareSandbox, Outcome(code: 1, output: "", error: "x")), "No se pudo preparar la imagen del sandbox. Comprueba que el motor funcione.")
-  same(problem(.analyzeRepo("github.com/a/b", false), Outcome(code: 3, output: "", error: "No hay un motor.")), "No hay un motor.")
-  same(problem(.analyzeRepo("github.com/a/b", false), Outcome(code: 2, output: "{}", error: "")), nil)
+  same(problem(.analyzeRepo("github.com/a/b", false, false), Outcome(code: 3, output: "", error: "No hay un motor.")), "No hay un motor.")
+  same(problem(.analyzeRepo("github.com/a/b", false, false), Outcome(code: 2, output: "{}", error: "")), nil)
   same(problem(.cloneRepo(address: "https://github.com/a/b", branch: "main", commit: "abc", parent: "/tmp"),
                Outcome(code: 1, output: "{\"ok\": false}", error: "")), "No se pudo clonar el repositorio.")
   same(problem(.removeReport("r1"), Outcome(code: 1, output: "", error: "")), "No se pudo quitar el análisis.")

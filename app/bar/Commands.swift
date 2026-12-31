@@ -79,7 +79,7 @@ enum Order: Equatable {
   case projects, forget(String)  // en los que confía la persona. Con la ruta, como está en la lista
   case updateWait(was: Int)  // lleva el número nuevo a los archivos de la persona. `was`: los días de antes
   case sandbox, prepareSandbox, installSandbox, setSandboxEngine(String)
-  case analyzeRepo(String, Bool)  // la dirección y si instala también las dependencias, dentro del sandbox
+  case analyzeRepo(String, Bool, Bool)  // dirección, si instala dependencias y si revisa el código de los paquetes
   case cloneRepo(address: String, branch: String, commit: String, parent: String)
   case removeReport(String)
   case updatePrepare(String)
@@ -159,8 +159,9 @@ extension Place {
     case .installSandbox: return [python, "-I", "-B", code + "/repos/apple_installer.py", "install"]
     case .setSandboxEngine(let engine):
       return [python, "-I", "-B", code + "/repos/sandbox_info.py", "engine", engine]
-    case .analyzeRepo(let address, let install):
-      return [python, "-I", "-B", code + "/repos/analyze.py", address] + (install ? ["--install"] : []) + ["--json"]
+    case .analyzeRepo(let address, let install, let packageCode):
+      return [python, "-I", "-B", code + "/repos/analyze.py", address]
+        + (install ? ["--install"] : []) + (packageCode ? ["--review-package-code"] : []) + ["--json"]
     case .cloneRepo(let address, let branch, let commit, let parent):
       return [python, "-I", "-B", code + "/repos/clone_repo.py", address, branch, commit, parent]
     case .removeReport(let id):

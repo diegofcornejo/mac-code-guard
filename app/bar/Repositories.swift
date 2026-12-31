@@ -213,6 +213,11 @@ struct RepoReport: Equatable, Identifiable {
     return String(commit.prefix(7))
   }
 
+  /// Si el análisis pidió revisar el código de los paquetes: no tuvo la comprobación omitida.
+  var packageCodeRequested: Bool {
+    !findings.contains { $0.code == "package_code_omitted" }
+  }
+
   /// Los pasos de arriba, en orden, con lo que dice cada uno.
   var steps: [(name: String, detail: String, done: Bool)] {
     var rows: [(String, String, Bool)] = []

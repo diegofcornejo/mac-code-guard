@@ -291,9 +291,11 @@ final class Monitor: ObservableObject {
   }
 
   /// Corre el análisis en su propia cola: no deja esperando al resto de la ventana. El informe queda en el archivo.
-  func analyzeRepo(_ address: String, install: Bool, then: @escaping (Outcome) -> Void) {
+  func analyzeRepo(_ address: String, install: Bool, packageCode: Bool,
+                   then: @escaping (Outcome) -> Void) {
     repository.async { [self] in
-      let outcome = run(place.words(for: .analyzeRepo(address, install)), environment: place.environment, limit: 3600)
+      let outcome = run(place.words(for: .analyzeRepo(address, install, packageCode)),
+                        environment: place.environment, limit: 3600)
       DispatchQueue.main.async { then(outcome) }
     }
   }
