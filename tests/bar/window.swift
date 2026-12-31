@@ -386,7 +386,10 @@ func testListBehindTheLog() {
   let stage = Stage(), alert: [String: Any] = ["key": Stage.key, "level": "alerta", "state": "open"]
   /// Lo que dicen la fila y su detalle, y si tiene el botón.
   func shows(_ row: String, _ parts: [String], hasButton: Bool, _ step: String, line: UInt = #line) {
-    func cell() -> String { spoken(stage.table?.view(atColumn: 2, row: 0, makeIfNecessary: true)) }
+    func cell() -> String {
+      guard let table = stage.table, table.numberOfRows > 0 else { return "" }  // con la Mac ocupada tarda en llenarse
+      return spoken(table.view(atColumn: 2, row: 0, makeIfNecessary: true))
+    }
     func said() -> String { spoken(stage.window.contentView) }
     func isRight() -> Bool {
       cell().hasPrefix(row) && parts.allSatisfy(said().contains) && (reviewButton(stage) != nil) == hasButton
