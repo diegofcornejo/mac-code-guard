@@ -1,5 +1,21 @@
 # Registro de cambios
 
+## 1.7.0 — 2026-12-30
+
+### Qué cambia para ti
+
+Ahora se pregunta si quieres revisar el código de todos los paquetes antes de analizar un repositorio. Por defecto no se revisa: el análisis consulta OSV, las fechas de publicación y el código del proyecto, y es mucho más rápido. Si dices que sí (o usas la opción --review-package-code), revisa también el código de cada paquete buscando dominios y el informe lo dice. Cuando no se revisa, aparece como comprobación omitida y no cambia la conclusión por sí solo.
+Corrige los análisis que pedían instalar las dependencias: un plazo agotado o un fallo puntual de red durante la revisión ya no cierra todo el tráfico del sandbox ni impide la instalación pedida. La revisión de paquetes tiene hasta 20 minutos, y el informe dice el motivo real cuando un paso no se puede abrir.
+
+### Detalles técnicos
+
+- `advisories.collect` y `advisories.assess` aceptan `code: bool = True`; con `False` no descargan ni revisan el código de los paquetes, no marcan dominios de paquetes como faltantes y no generan `package_unread`.
+- `analysis.Request` agrega `package_code=False`; `Session.collect(..., code=True)` lo pasa al invitado; con `False` se agrega una sola vez el hallazgo de información `package_code_omitted`. `analyze.py`, `mac-code-guard.zsh` y `clone-guard.zsh` aceptan el flag `--review-package-code` y preguntan en la Terminal después de instalar, con `[s/N]` por defecto. La ventana agrega la casilla y `Order.analyzeRepo` lleva el tercer valor.
+- `proxy.Gateway` cierra solo la fase activa al vencer su plazo o recibir un error esperable de red, sin revocar el gateway; conserva la revocación para cancelación, desbordes, fallas del contrato y limpieza. Expone `refusal` y queda con una sola definición con candado de cada método.
+- `analysis.py` fija plazos separados: descarga y lectura 5 minutos (`READ_SECONDS`), paquetes 20 minutos (`PACKAGES_SECONDS`, también la revisión de lo añadido) e instalación 10 minutos (`INSTALL_SECONDS`); traduce el rechazo de `Gateway.open` a motivos claros por paso.
+- `egress.py` distingue una resolución vacía o con error del sistema con `Unresolved`.
+- Documentos y pruebas actualizados.
+
 ## 1.6.1 — 2026-12-30
 
 ### Qué cambia para ti

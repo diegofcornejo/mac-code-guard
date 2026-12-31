@@ -992,6 +992,12 @@ Con `--install` también instala las dependencias de JavaScript dentro de esa m�
 dice «No lo clones (recomendación)», «Revisa antes» o «No se encontró nada sospechoso», con sus motivos. Nunca cambia el color del
 ícono: el repositorio no se descarga en tu Mac.
 
+Por defecto no se descarga ni se lee el código de los paquetes: se consultan OSV, las fechas de publicación de las
+dependencias directas y el código del proyecto. Si quieres revisar también el código de todos los paquetes buscando
+dominios, responde que sí a la pregunta en la Terminal, agrega `--review-package-code` o marca la casilla en la ventana
+«Repositorios». Tarda varios minutos más y no ejecuta nada. Cuando no se revisa, el informe lo muestra como comprobación
+omitida y no cambia la conclusión por sí solo.
+
 Hace falta un motor de máquinas virtuales: Apple container (es gratis; necesita un chip de Apple y macOS 26 o posterior) o,
 si ya lo tienes, Colima 0.10.3 o posterior. Con Colima, el guard usa un perfil propio con el runtime containerd, aparte
 del perfil y del runtime que ya uses (por ejemplo, `default` con docker): no toca tus máquinas, tu configuración de ssh ni
