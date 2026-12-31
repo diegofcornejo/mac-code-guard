@@ -12,7 +12,9 @@ export LC_ALL=C
 
 LIB=${${(%):-%x}:A:h}
 
-# Solo las pruebas definen MACGUARD_TEST_ROOT: la lanzadora limpia el entorno.
+# Solo las pruebas definen MACGUARD_TEST_ROOT: la lanzadora limpia el entorno. En la Terminal la pudo dejar otro programa, y
+# elegiría qué `sudo` recibe la contraseña: lo que está instalado de verdad no la usa.
+[[ $LIB != '/Library/Application Support/MacCodeGuard/lib' ]] || unset MACGUARD_TEST_ROOT
 SYS=${MACGUARD_TEST_ROOT:+$MACGUARD_TEST_ROOT/root}
 PATH=${MACGUARD_TEST_ROOT:+$MACGUARD_TEST_ROOT/bin:}/usr/bin:/bin:/usr/sbin:/sbin
 

@@ -46,3 +46,32 @@ test_python_that_cannot_be_run_is_not_used() {
   chmod 0 "$INSTALLED/etc/python"
   uses $APPLE
 }
+
+# Lo instalado corre con la contraseña de la persona, y otro programa suyo le puede dejar esa variable a la Terminal, con
+# `launchctl setenv`: elegiría qué corre como root, y qué `sudo` recibe la contraseña. Aquí la carpeta instalada es otra, y
+# solo se miran las rutas.
+test_the_installed_copy_ignores_the_test_root() {
+  make_home
+  local real='/Library/Application Support/MacCodeGuard' lib=${T:A}/instalada/lib file
+  mkdir -p "$lib"
+  sed "s|'$real/lib'|'$lib'|" "$REPO/src/lib/common.zsh" > "$lib/common.zsh"
+  roots() {
+    env -i HOME="$T/home" MACGUARD_TEST_ROOT="$T/falsa" /bin/zsh -f -c \
+      'source "$1"; print -r -- "$ROOT_DIR|$PATH|$(printenv MACGUARD_TEST_ROOT)"' - "$1"
+  }
+  same "$(roots "$lib/common.zsh")" "$real|/usr/bin:/bin:/usr/sbin:/sbin|"
+  same "$(roots "$REPO/src/lib/common.zsh")" "$T/falsa/root$real|$T/falsa/bin:/usr/bin:/bin:/usr/sbin:/sbin|$T/falsa"
+}
+
+# Una prueba que olvide simular uno de estos falla: no llega al de verdad.
+test_programs_that_change_the_session_are_simulated() {
+  make_home
+  same "$(env -i HOME="$T/home" MACGUARD_TEST_ROOT="$T" PYTHON="$PYTHON" /bin/zsh -f -c \
+    'source "$1"; for name in launchctl defaults sudo; do whence -w $name; $name; done 2>&1' - "$REPO/install/shared.zsh" |
+    sed "s|$T|T|g")" "launchctl: function
+launchctl: no such file or directory: T/bin/launchctl
+defaults: function
+defaults: no such file or directory: T/bin/defaults
+sudo: function
+sudo: no such file or directory: T/bin/sudo"
+}

@@ -41,10 +41,11 @@ LOAD_TRIES=5     # veces que se intenta cargar un agente: launchd puede tardar e
 # --- Lo que cambia la sesión de la persona ---
 
 # En una prueba solo hay programas simulados. Si falta uno, falla: nunca llega al de verdad.
-PROGRAMS=(/bin/launchctl /usr/bin/defaults)
+PROGRAMS=(/bin/launchctl /usr/bin/defaults /usr/bin/sudo)
 [[ -z $SYS ]] || PROGRAMS=("$MACGUARD_TEST_ROOT/bin/"${^PROGRAMS:t})
 launchctl() { "$PROGRAMS[1]" "$@"; }
 defaults() { "$PROGRAMS[2]" "$@"; }
+sudo() { "$PROGRAMS[3]" "$@"; }
 
 # pause SEGUNDOS: también con fracciones. zselect cuenta en centésimas enteras, y con «50.» no espera nada.
 pause() {
