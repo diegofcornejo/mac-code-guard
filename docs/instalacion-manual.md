@@ -276,25 +276,33 @@ contaste en el repositorio, y que [CHANGELOG.md](../CHANGELOG.md) diga que la ve
 **Si es porque salió una alerta, no desinstales.** El registro cuenta qué pasó, y se borraría. Primero haz lo que dice
 [Qué hacer ante una alerta](../README.md#qué-hacer-ante-una-alerta).
 
-1. Desde la carpeta del clon:
+1. Haz clic en el ícono y elige «Desinstalar…». Se abre «Ajustes» donde está el botón «Desinstalar…». Púlsalo y confirma: se
+   abre la Terminal.
+
+   Si prefieres empezar en la Terminal, corre esto. Hace lo mismo:
 
    ```zsh
-   zsh install/uninstall.zsh
+   zsh "/Library/Application Support/MacCodeGuard/install/uninstall.zsh"
    ```
 
-   Te pregunta si dejas las protecciones de npm, pnpm, bun y yarn. Lo recomendado es dejarlas: siguen sirviendo sin
-   mac-code-guard. Si ya no tienes el clon, corre `zsh "/Library/Application Support/MacCodeGuard/install/uninstall.zsh"`.
+   Si zsh no encuentra ese archivo, corre `zsh install/uninstall.zsh` desde la carpeta del clon.
 
-   Si algo no se pudo quitar, dice qué y cómo arreglarlo. Corre el comando otra vez antes de seguir.
+2. Contesta en la Terminal. Te pregunta si dejas las protecciones de npm, pnpm, bun y yarn. Lo recomendado es dejarlas:
+   siguen sirviendo sin mac-code-guard. Si algo no se pudo quitar, dice qué y cómo arreglarlo. Corre el comando del punto 1
+   otra vez antes de seguir.
 
-2. Pega el comando que muestra al final. Empieza con `sudo -k` y pide la contraseña. Si tu usuario no es administrador, haz
-   este paso con un agente y [su guía](instalacion-con-agente.md#desinstalar). Quita el bloqueo de `/etc/hosts`, los
-   agentes de arranque y la carpeta instalada, con tu lista de dominios y archivos. Si dice «no lo dejó mac-code-guard.», no
-   corras todavía el comando que trae: mira primero qué es. Si no lo sabes, trátalo como una alerta.
+3. Contesta `s` a «¿Hacerlo ahora?». macOS te pide la contraseña, o la huella si la tienes activada para `sudo`. Quita el
+   bloqueo de `/etc/hosts`, los agentes de arranque y la carpeta instalada, con tu lista de dominios y archivos. Termina con
+   «Listo: mac-code-guard ya no está en esta Mac.»
 
-3. Si le diste el permiso de Acceso total al disco, quítalo en Ajustes → Privacidad y seguridad → Acceso total al disco:
+   Si contestas que no, o si algo falla, muestra un comando que empieza con `sudo -k`: es este mismo paso, para cuando quieras.
+   Si tu usuario no es administrador, no te pregunta y muestra ese comando: haz este paso con un agente y
+   [su guía](instalacion-con-agente.md#desinstalar). Si dice «no lo dejó mac-code-guard.», no corras todavía el comando que
+   trae: mira primero qué es. Si no lo sabes, trátalo como una alerta.
+
+4. Si le diste el permiso de Acceso total al disco, quítalo en Ajustes → Privacidad y seguridad → Acceso total al disco:
    elige MacCodeGuard y toca «−».
 
-4. Cierra las Terminales abiertas. Si quieres, borra el clon y la carpeta
+5. Cierra las Terminales abiertas. Si quieres, borra el clon y la carpeta
    `~/Library/Application Support/MacCodeGuard/respaldos`. Ahí están las copias de tus archivos, y las de `~/.npmrc` y
    `~/.yarnrc.yml` pueden tener contraseñas de npm.

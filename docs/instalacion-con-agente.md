@@ -586,13 +586,16 @@ Corre el [paso 7](#paso-7-comprobar), que tiene que terminar con 0, y sigue con 
 
    Si el clon ya no está, usa `"/Library/Application Support/MacCodeGuard/install/uninstall.zsh"` con la misma opción.
 
+   Si te pregunta «¿Hacerlo ahora?», contesta `n`: ese es el punto 4, y lo decide la persona.
+
    | Código | Qué significa | Qué haces |
    |---|---|---|
    | 0 | Quitó lo que hay en la carpeta de la persona | Muéstrale todo lo que salió. Puede traer su lista de dominios y archivos, que se va con el punto 4. Sigue con ese punto. |
    | 1 | Algo no se pudo quitar, y el texto dice qué. Si dice «no se pudo deshacer todo lo que se cambió en tus archivos», los datos se conservaron a propósito: ahí dice cómo estaba cada archivo | Muéstralo. Casi siempre es un archivo en el que no se puede escribir. Cuando la persona lo arregle, corre lo mismo otra vez. Si sale 1 de nuevo, detente. No hagas el punto 4 hasta que salga 0. |
-   | 3 | Hay una alerta abierta, o no se pudo saber. No cambió nada | Corre el `--pending` de [Confirmar los avisos](#confirmar-los-avisos). Si no muestra ninguna alerta, y la persona dice que ella la marcó como revisada y sabe a qué se debe, sigue con lo que dice aquí. En los demás casos, ve a [Si hay una alerta](#si-hay-una-alerta). Si la persona decide desinstalar, primero guarda el registro con «Exportar…», en «Registro», en la ventana que abre el ícono: cuenta qué pasó, y desinstalar lo borra. Luego ella pega `zsh "CLON/install/uninstall.zsh"` en su Terminal, sin opciones, y contesta ella. Si termina bien, sigue con el punto 4. |
+   | 3 | Hay una alerta abierta, o no se pudo saber. No cambió nada | Corre el `--pending` de [Confirmar los avisos](#confirmar-los-avisos). Si no muestra ninguna alerta, y la persona dice que ella la marcó como revisada y sabe a qué se debe, sigue con lo que dice aquí. En los demás casos, ve a [Si hay una alerta](#si-hay-una-alerta). Si la persona decide desinstalar, primero guarda el registro con «Exportar…», en «Registro», en la ventana que abre el ícono: cuenta qué pasó, y desinstalar lo borra. Luego ella pega `zsh "CLON/install/uninstall.zsh"` en su Terminal, sin opciones, y contesta ella, también a «¿Hacerlo ahora?», que es el punto 4. Si termina con «Listo: mac-code-guard ya no está en esta Mac.», sigue con el punto 5. Si termina con una orden que empieza con `sudo -k`, sigue con el punto 4. |
 
-4. **El paso de administrador.** El comando anterior termina mostrando una orden que empieza con `sudo -k`. La persona la
+4. **El paso de administrador.** Si la persona ya lo hizo, porque desinstaló ella y salió «Listo: mac-code-guard ya no está en
+   esta Mac.», salta este punto. Si no, el comando anterior termina mostrando una orden que empieza con `sudo -k`. La persona la
    pega en su Terminal, tal como salió, y te copia el texto. Dile también: «Si sale otro comando, no lo pegues: cópiame primero
    todo el texto.» Si en vez de una orden dice «No queda nada más que quitar en esta Mac.», salta este punto. Si prefiere el
    cuadro de macOS, dile lo mismo que en el paso 3 de «Instalar» y corre esto, con la misma ruta que trae la orden:
