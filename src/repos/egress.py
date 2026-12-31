@@ -15,6 +15,10 @@ class NonPublic(ValueError):
     """Intento de llegar a una red no pública, distinto de un fallo de resolución."""
 
 
+class Unresolved(ValueError):
+    """La resolución no devolvió direcciones o falló el sistema: es un error esperable de red."""
+
+
 # Bloques especiales de IANA, incluidos los de transición y documentación.
 # Se excluyen también las excepciones públicas dentro de un bloque especial.
 SPECIAL4 = (
@@ -79,12 +83,16 @@ def public_ip(host: str, resolve: Resolver) -> str:
     if name.endswith((".localhost", ".local", ".localdomain", ".internal", ".lan", ".home", ".arpa", ".onion")):
         raise NonPublic
     first = ""
-    for index, answer in enumerate(resolve(name)):
-        if index >= 64:
-            raise ValueError
-        ip = _public(answer)
-        if not first:
-            first = ip
+    try:
+        answers = resolve(name)
+        for index, answer in enumerate(answers):
+            if index >= 64:
+                raise ValueError
+            ip = _public(answer)
+            if not first:
+                first = ip
+    except OSError:
+        raise Unresolved from None
     if not first:
-        raise ValueError
+        raise Unresolved
     return first

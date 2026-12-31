@@ -239,3 +239,45 @@ class Proxy(unittest.TestCase):
         self.assertLessEqual(len(self.gateway.events), 5000)
         self.assertTrue(self.gateway.incomplete)
         self.assertTrue(self.net.stopped)
+
+    def test_dns_failure_is_not_fatal(self):
+        def broken(name):
+            raise OSError("secret")
+        self.net.resolve = broken
+        self.assertIsNone(self.request())
+        self.assertEqual(self.gateway.events[-1], ("fetch", "repo.example", "error", 0, 0))
+        self.assertFalse(self.gateway.incomplete)
+        self.assertFalse(self.net.stopped)
+        self.net.resolve = lambda name: [PUBLIC]
+        self.assertIsNotNone(self.request())
+
+    def test_empty_resolution_is_not_fatal(self):
+        self.net.resolve = lambda name: []
+        self.assertIsNone(self.request())
+        self.assertEqual(self.gateway.events[-1], ("fetch", "repo.example", "error", 0, 0))
+        self.assertFalse(self.gateway.incomplete)
+        self.assertFalse(self.net.stopped)
+        self.net.resolve = lambda name: [PUBLIC]
+        self.assertIsNotNone(self.request())
+
+    def test_connect_failure_is_not_fatal(self):
+        def refused(ip, port):
+            raise OSError("secret")
+        self.net.connect = refused
+        self.assertIsNone(self.request())
+        self.assertEqual(self.gateway.events[-1], ("fetch", "repo.example", "error", 0, 0))
+        self.assertFalse(self.gateway.incomplete)
+        self.assertFalse(self.net.stopped)
+        self.net.resolve = lambda name: [PUBLIC]
+        self.net.connect = lambda ip, port: (lambda: None)
+        self.assertIsNotNone(self.request())
+
+    def test_closed_phase_settles_pending(self):
+        def closing(name):
+            self.gateway.close()
+            return [PUBLIC]
+        self.net.resolve = closing
+        self.assertIsNone(self.request())
+        self.assertEqual(self.gateway.events[-1], ("fetch", "repo.example", "closed", 0, 0))
+        self.assertFalse(self.net.connections)
+        self.assertFalse(self.net.stopped)
