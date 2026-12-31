@@ -145,10 +145,35 @@ def prepare():
     return current
 
 
+def chosen_name():
+    """El nombre del motor que se usaría, sin preparar la imagen. Vacío si no hay ninguno."""
+    if os.environ.get("MACGUARD_TEST_ROOT"):
+        return ""
+    for name in _order():
+        if name == "appleContainer":
+            version = apple_container.CLI(apple_container.IMAGE).version()
+            comparable = apple_container._comparable(version)
+            if comparable is not None and comparable >= apple_container._comparable(apple_container.MIN_VERSION):
+                return "Apple container"
+        elif name == "colima":
+            if not _find(["colima"]):
+                continue
+            version = colima.CLI(apple_container.IMAGE).version()
+            comparable = colima._comparable(version)
+            if comparable is not None and comparable >= colima._comparable(colima.MIN_VERSION):
+                return "Colima"
+    return ""
+
+
 def main(argv):
     mode = argv[0] if len(argv) == 1 else ""
     if mode == "state":
         sys.stdout.write(json.dumps(state()) + "\n")
+        return 0
+    if mode == "name":
+        name = chosen_name()
+        if name:
+            sys.stdout.write(name + "\n")
         return 0
     if mode == "prepare":
         result = prepare()
@@ -160,7 +185,7 @@ def main(argv):
             return 2
         sys.stdout.write(json.dumps(state()) + "\n")
         return 0
-    sys.stderr.write("Uso: sandbox_info.py state|prepare|engine ID\n")
+    sys.stderr.write("Uso: sandbox_info.py state|name|prepare|engine ID\n")
     return 2
 
 

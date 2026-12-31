@@ -23,7 +23,7 @@ from guest import watch
 from guest.install import roots as install_roots
 from guest.packages import Inventory
 from image import Image
-from protocol import Batch, Report, Run
+from protocol import Batch, CoverageDetail, Report, Run
 from reader import Raw
 
 READ_SECONDS = 300.0    # descarga y lectura, 5 minutos
@@ -49,6 +49,12 @@ class Progress(Protocol):
     """Dice en qué paso va el análisis. Nunca recibe datos del repositorio."""
 
     def phase(self, name: str) -> None:
+        ...
+
+    def failed(self, name: str, text: str) -> None:
+        ...
+
+    def omitted(self, name: str, text: str) -> None:
         ...
 
 
@@ -131,6 +137,11 @@ def analyze(request: Request, services: Services) -> Report:
     found, missing, unchecked, candidates = [], [], [], []
     installed, branch, commit = False, "", ""
     coverage = (0, 0)
+    matches = []
+    dates_checked = dates_total = code_checked = code_total = 0
+    code_omitted = False
+    install_status, install_reason = "omitted", ""
+    traffic_incomplete = False
     machine = None
     gateway = None
     holder = None
@@ -254,6 +265,10 @@ def analyze(request: Request, services: Services) -> Report:
             assessment = advisories.assess(inventory, adv_batch, clock.today(), request.package_code)
             missing.extend(assessment.missing)
             coverage = assessment.coverage
+            matches.extend(assessment.advisories)
+            dates_checked, dates_total = assessment.dates
+            code_checked, code_total = assessment.code_scanned
+            code_omitted = assessment.code_omitted
             if not assessment.missing:
                 phases["packages"] = True
             package_notes, package_unchecked = domain_checks.check(
@@ -275,11 +290,13 @@ def analyze(request: Request, services: Services) -> Report:
         # La instalación no puede alterar lo ya encontrado: se agrega aparte.
         if request.install:
             if capabilities.install is not True:
+                install_status = "unavailable"
                 found.append(findings.Finding(
                     "info", "install_unavailable", "No se instalaron las dependencias",
                     "Este motor solo lee el repositorio: no puede instalar las dependencias dentro de un "
                     "sandbox, así que no se sabe qué harían al instalarse.", "", ""))
             elif not read_complete or not packages_ok:
+                install_status = "not_authorized"
                 found.append(findings.Finding(
                     "info", "install_not_authorized", "No se instalaron las dependencias",
                     "No se autorizó la instalación: faltó recibir la lectura completa o terminar de revisar "
@@ -292,9 +309,12 @@ def analyze(request: Request, services: Services) -> Report:
                     _report(services.progress, "instalación")
                     batch = None
                     install_found, install_missing = len(found), len(missing)
-                    problem = _open(gateway, "install", "install")
+                    problem, refusal = _open_detail(gateway, "install", "install")
                     if problem:
+                        install_status = "error"
+                        install_reason = _install_reason(refusal)
                         missing.append(problem)
+                        _tell(services.progress, "failed", "instalación", problem)
                     else:
                         try:
                             batch = session.observe(plan, run)
@@ -303,6 +323,9 @@ def analyze(request: Request, services: Services) -> Report:
                     if batch is not None:
                         phases["install"] = batch.complete
                         installed = batch.complete
+                        install_status = "complete" if batch.complete else "incomplete"
+                        if not batch.complete:
+                            install_reason = "incomplete"
                         connections = [event.name for event in gateway.events
                                        if event.phase == "install" and event.result != "pending"]
                         connection_seen = tuple(domain_checks.Seen(name, "", 0, True, False)
@@ -336,6 +359,7 @@ def analyze(request: Request, services: Services) -> Report:
                                     gateway.close()
                                 changed = advisories.assess(delta, changed_batch, clock.today(),
                                                             request.package_code)
+                                matches.extend(changed.advisories)
                                 changed_notes, changed_unchecked = domain_checks.check(
                                     changed.domains, today, session.get, session.folder(),
                                     candidates=changed.candidates, budget=budget)
@@ -350,20 +374,24 @@ def analyze(request: Request, services: Services) -> Report:
                         and len(missing) == install_missing
                         and not any(one.level in ("alerta", "aviso") for one in found[install_found:]))
                 else:
+                    install_status = "not_applicable"
                     found.append(findings.Finding(
                         "info", "install_not_applicable", "No hay dependencias que instalar",
                         "El proyecto no es de JavaScript: no hay nada que instalar.", "", ""))
+        else:
+            _tell(services.progress, "omitted", "instalación", "El usuario eligió no instalar dependencias")
 
-        _report(services.progress, "limpieza")
     except _Abort:
         pass
     except Exception:
         missing.append("El análisis no terminó.")
     finally:
+        _report(services.progress, "limpieza")
         if gateway is not None:
             with contextlib.suppress(Exception):
                 gateway.revoke()
-            if getattr(gateway, "incomplete", False):
+            traffic_incomplete = bool(getattr(gateway, "incomplete", False))
+            if traffic_incomplete:
                 missing.append("No se registró completo el tráfico del sandbox.")
         if holder is not None:
             with contextlib.suppress(Exception):
@@ -376,8 +404,11 @@ def analyze(request: Request, services: Services) -> Report:
     except Exception:
         missing.append("El análisis no terminó.")
     shown = address.https if not address.is_ssh else address.ssh
+    detail = CoverageDetail(dates_checked, dates_total, code_checked, code_total, code_omitted,
+                            install_status, install_reason, traffic_incomplete)
     return Report(shown, branch, commit, phases, tuple(found), tuple(dict.fromkeys(missing)),
-                  tuple(dict.fromkeys(unchecked)), installed, coverage, tuple(dict.fromkeys(candidates)))
+                  tuple(dict.fromkeys(unchecked)), installed, coverage, tuple(dict.fromkeys(candidates)),
+                  tuple(matches), detail)
 
 
 _OPEN_FAILED = {
@@ -398,16 +429,31 @@ def _open_failure(what: str, reason: str) -> str:
     return f"{_OPEN_FAILED[what]}: {_OPEN_WHY.get(reason, 'el análisis no terminó')}."
 
 
-def _open(gateway, phase: str, what: str) -> str:
+def _open_detail(gateway, phase: str, what: str) -> Tuple[str, str]:
     try:
         if gateway.open(phase) is True:
-            return ""
+            return "", ""
         reason = gateway.refusal
     except Exception:
         reason = ""
-    return _open_failure(what, reason)
+    return _open_failure(what, reason), reason
+
+
+def _open(gateway, phase: str, what: str) -> str:
+    return _open_detail(gateway, phase, what)[0]
+
+
+def _install_reason(refusal: str) -> str:
+    return {"deadline": "timeout", "budget": "budget", "cancelled": "cancelled"}.get(refusal, "network_unavailable")
 
 
 def _report(progress: Progress, name: str) -> None:
     with contextlib.suppress(Exception):
         progress.phase(name)
+
+
+def _tell(progress: Progress, kind: str, name: str, text: str) -> None:
+    method = getattr(progress, kind, None)
+    if callable(method):
+        with contextlib.suppress(Exception):
+            method(name, text)

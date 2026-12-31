@@ -189,6 +189,68 @@ struct RepoFinding: Equatable {
   }
 }
 
+/// Una vulnerabilidad del informe estructurado.
+struct RepoAdvisory: Equatable {
+  var id: String
+  var severity: String
+  var versions: [String]
+  var date: String
+  var title: String
+  var url: String
+}
+
+struct RepoVulnPackage: Equatable {
+  var ecosystem: String
+  var name: String
+  var versions: [String]
+  var severityCounts: [String: Int]
+  var advisories: [RepoAdvisory]
+}
+
+struct RepoVulnerabilities: Equatable {
+  var uniqueIds: Int
+  var packageNames: Int
+  var packageVersions: Int
+  var versionMatches: Int
+  var severityCounts: [String: Int]
+  var packages: [RepoVulnPackage]
+
+  var severityLine: String {
+    let labels = [("critical", "Crítica"), ("high", "Alta"), ("medium", "Media"), ("low", "Baja"),
+                  ("unknown", "Sin clasificar")]
+    return labels.compactMap { name, label in
+      let number = severityCounts[name] ?? 0
+      return number > 0 ? "\(label) \(number)" : nil
+    }.joined(separator: "  ")
+  }
+
+  var topAdvisories: [(package: String, advisory: RepoAdvisory)] {
+    var rows: [(String, RepoAdvisory)] = []
+    for package in packages {
+      for advisory in package.advisories {
+        let versions = advisory.versions.joined(separator: ",")
+        rows.append((versions.isEmpty ? package.name : "\(package.name)@\(versions)", advisory))
+      }
+    }
+    let critical = rows.filter { $0.1.severity == "critical" }
+    return Array((critical.isEmpty ? rows : critical).prefix(3))
+  }
+}
+
+struct RepoReviewGroup: Equatable {
+  var rule: String
+  var count: Int
+  var heading: String
+  var evidence: [String]
+  var notes: [String]
+}
+
+struct RepoCoverageRow: Equatable {
+  var tag: String
+  var name: String
+  var detail: String
+}
+
 /// Lo que queda de un análisis, como se guarda en «Repositorios»: sin el código, solo hallazgos y fragmentos (7.1).
 struct RepoReport: Equatable, Identifiable {
   var id: String
@@ -207,6 +269,12 @@ struct RepoReport: Equatable, Identifiable {
   var text: String
   var checked: Date?
   var packageCodeRequested: Bool
+  var summary: String = ""
+  var analysisPartial: Bool = false
+  var vulnerabilities: RepoVulnerabilities? = nil
+  var reviewWarnings: Int = 0
+  var reviewGroups: [RepoReviewGroup] = []
+  var coverageRows: [RepoCoverageRow] = []
 
   var shortCommit: String {
     let hex = commit.prefix(40)
@@ -235,12 +303,162 @@ struct RepoReport: Equatable, Identifiable {
   }
 }
 
+private func repoInt(_ value: Any?) -> Int {
+  max(0, (value as? Int) ?? 0)
+}
+
+private func repoStrings(_ value: Any?, limit: Int = 500, count: Int = 100) -> [String] {
+  (value as? [Any] ?? []).prefix(count).map { cleanRepoText($0, limit: limit) }.filter { !$0.isEmpty }
+}
+
+func parseRepoVulnerabilities(_ value: Any?) -> RepoVulnerabilities? {
+  guard let raw = value as? [String: Any] else { return nil }
+  let rawCounts = raw["severity_counts"] as? [String: Any] ?? [:]
+  var counts: [String: Int] = [:]
+  for name in ["critical", "high", "medium", "low", "unknown"] {
+    counts[name] = repoInt(rawCounts[name])
+  }
+  var packages: [RepoVulnPackage] = []
+  for row in (raw["packages"] as? [[String: Any]] ?? []).prefix(500) {
+    let name = cleanRepoText(row["name"], limit: 214)
+    guard !name.isEmpty else { continue }
+    let rowCounts = row["severity_counts"] as? [String: Any] ?? [:]
+    var pkgCounts: [String: Int] = [:]
+    for label in ["critical", "high", "medium", "low", "unknown"] {
+      pkgCounts[label] = repoInt(rowCounts[label])
+    }
+    var advisories: [RepoAdvisory] = []
+    for item in (row["advisories"] as? [[String: Any]] ?? []).prefix(500) {
+      let severity = cleanRepoText(item["severity"], limit: 20)
+      advisories.append(RepoAdvisory(
+        id: cleanRepoText(item["id"], limit: 200), severity: severity,
+        versions: repoStrings(item["versions"], limit: 80, count: 100),
+        date: cleanRepoText(item["date"], limit: 20), title: cleanRepoText(item["title"], limit: maxText),
+        url: cleanRepoText(item["url"], limit: 300)))
+    }
+    packages.append(RepoVulnPackage(
+      ecosystem: cleanRepoText(row["ecosystem"], limit: 80), name: name,
+      versions: repoStrings(row["versions"], limit: 80, count: 100),
+      severityCounts: pkgCounts, advisories: advisories))
+  }
+  return RepoVulnerabilities(
+    uniqueIds: repoInt(raw["unique_ids"]), packageNames: repoInt(raw["package_names"]),
+    packageVersions: repoInt(raw["package_versions"]), versionMatches: repoInt(raw["version_matches"]),
+    severityCounts: counts, packages: packages)
+}
+
+func parseRepoReview(_ value: Any?) -> (warnings: Int, groups: [RepoReviewGroup]) {
+  guard let raw = value as? [String: Any] else { return (0, []) }
+  var groups: [RepoReviewGroup] = []
+  for row in (raw["groups"] as? [[String: Any]] ?? []).prefix(100) {
+    let heading = cleanRepoText(row["heading"], limit: 500)
+    guard !heading.isEmpty else { continue }
+    groups.append(RepoReviewGroup(
+      rule: cleanRepoText(row["rule"], limit: 80), count: repoInt(row["count"]), heading: heading,
+      evidence: repoStrings(row["evidence"], limit: 500, count: 50),
+      notes: repoStrings(row["notes"], limit: 500, count: 20)))
+  }
+  return (repoInt(raw["warnings"]), groups)
+}
+
+func parseRepoCoverage(_ value: Any?) -> (rows: [RepoCoverageRow], checked: Int, total: Int) {
+  guard let raw = value as? [String: Any] else { return ([], 0, 0) }
+  var rows: [RepoCoverageRow] = []
+  let osv = raw["osv"] as? [String: Any] ?? [:]
+  let osvDone = repoInt(osv["completed"]), osvTotal = repoInt(osv["total"])
+  let osvStatus = cleanRepoText(osv["status"], limit: 30)
+  if osvStatus == "complete" {
+    rows.append(RepoCoverageRow(tag: "[OK]", name: "Consulta OSV",
+      detail: "\(osvDone)/\(osvTotal)   \(repoPercent(osvDone, osvTotal))   \(repoInt(osv["flagged_malicious"])) maliciosos según OSV"))
+  } else if osvStatus == "partial" {
+    rows.append(RepoCoverageRow(tag: "[PARCIAL]", name: "Consulta OSV",
+      detail: "\(osvDone)/\(osvTotal)   \(repoPercent(osvDone, osvTotal))   \(max(0, osvTotal - osvDone)) pendientes"))
+  } else if osvStatus == "not_applicable" {
+    rows.append(RepoCoverageRow(tag: "[NO APLICA]", name: "Consulta OSV", detail: "\(osvDone)/\(osvTotal)"))
+  } else {
+    rows.append(RepoCoverageRow(tag: "[SIN DATOS]", name: "Consulta OSV", detail: ""))
+  }
+  let pub = raw["publication"] as? [String: Any] ?? [:]
+  let pubDone = repoInt(pub["completed"]), pubTotal = repoInt(pub["total"])
+  let pubStatus = cleanRepoText(pub["status"], limit: 30)
+  if pubStatus == "complete" {
+    rows.append(RepoCoverageRow(tag: "[OK]", name: "Fechas de publicación",
+      detail: "\(pubDone)/\(pubTotal)  \(repoPercent(pubDone, pubTotal))"))
+  } else if pubStatus == "partial" {
+    rows.append(RepoCoverageRow(tag: "[PARCIAL]", name: "Fechas de publicación",
+      detail: "\(pubDone)/\(pubTotal)  \(repoPercent(pubDone, pubTotal))   \(max(0, pubTotal - pubDone)) pendientes"))
+  } else if pubStatus == "not_applicable" {
+    rows.append(RepoCoverageRow(tag: "[NO APLICA]", name: "Fechas de publicación", detail: "\(pubDone)/\(pubTotal)"))
+  } else if pubStatus == "omitted" {
+    rows.append(RepoCoverageRow(tag: "[OMITIDA]", name: "Fechas de publicación", detail: "No se pidió"))
+  } else {
+    rows.append(RepoCoverageRow(tag: "[SIN DATOS]", name: "Fechas de publicación", detail: ""))
+  }
+  let dom = raw["domain_scan"] as? [String: Any] ?? [:]
+  let domDone = repoInt(dom["completed"]), domTotal = repoInt(dom["total"])
+  let domStatus = cleanRepoText(dom["status"], limit: 30)
+  if domStatus == "complete" || domStatus == "partial" {
+    let extra = domStatus == "partial" ? "   \(max(0, domTotal - domDone)) incompletos" : ""
+    rows.append(RepoCoverageRow(tag: domStatus == "complete" ? "[OK]" : "[PARCIAL]", name: "Búsqueda de dominios",
+      detail: "\(domDone)/\(domTotal)  \(repoPercent(domDone, domTotal))\(extra)"))
+  } else if domStatus == "omitted" {
+    rows.append(RepoCoverageRow(tag: "[OMITIDA]", name: "Búsqueda de dominios", detail: "No se pidió"))
+  } else if domStatus == "not_applicable" {
+    rows.append(RepoCoverageRow(tag: "[NO APLICA]", name: "Búsqueda de dominios", detail: "\(domDone)/\(domTotal)"))
+  } else {
+    rows.append(RepoCoverageRow(tag: "[SIN DATOS]", name: "Búsqueda de dominios", detail: ""))
+  }
+  let install = raw["installation"] as? [String: Any] ?? [:]
+  let installStatus = cleanRepoText(install["status"], limit: 30)
+  let installReason = cleanRepoText(install["reason"], limit: 40)
+  switch installStatus {
+  case "complete":
+    rows.append(RepoCoverageRow(tag: "[OK]", name: "Instalación aislada", detail: "Completa"))
+  case "error":
+    let reason: String
+    switch installReason {
+    case "network_unavailable": reason = "Sin acceso a Internet"
+    case "timeout": reason = "Se agotó el tiempo"
+    case "budget": reason = "Límite de datos"
+    case "cancelled": reason = "Se canceló el análisis"
+    default: reason = "No se pudo instalar"
+    }
+    rows.append(RepoCoverageRow(tag: "[ERROR]", name: "Instalación aislada", detail: reason))
+  case "partial":
+    rows.append(RepoCoverageRow(tag: "[PARCIAL]", name: "Instalación aislada", detail: "La instalación no terminó"))
+  case "unavailable":
+    rows.append(RepoCoverageRow(tag: "[NO DISPONIBLE]", name: "Instalación aislada", detail: "Este motor solo lee el repositorio"))
+  case "not_authorized":
+    rows.append(RepoCoverageRow(tag: "[NO SE INSTALÓ]", name: "Instalación aislada", detail: "Faltó la lectura o los paquetes"))
+  case "not_applicable":
+    rows.append(RepoCoverageRow(tag: "[NO APLICA]", name: "Instalación aislada", detail: "No hay dependencias que instalar"))
+  default:
+    rows.append(RepoCoverageRow(tag: "[OMITIDA]", name: "Instalación aislada",
+      detail: "No se pidió instalar las dependencias"))
+  }
+  let traffic = raw["network_capture"] as? [String: Any] ?? [:]
+  let trafficStatus = cleanRepoText(traffic["status"], limit: 30)
+  if trafficStatus == "partial" {
+    rows.append(RepoCoverageRow(tag: "[PARCIAL]", name: "Captura de tráfico", detail: "Registro incompleto"))
+  } else if trafficStatus == "complete" {
+    rows.append(RepoCoverageRow(tag: "[OK]", name: "Captura de tráfico", detail: "Completa"))
+  }
+  return (rows, osvDone, osvTotal)
+}
+
+private func repoPercent(_ part: Int, _ total: Int) -> String {
+  guard total > 0 else { return "" }
+  let value = String(format: "%.1f", 100.0 * Double(part) / Double(total))
+  return value.replacingOccurrences(of: ".", with: ",") + " %"
+}
+
 func parseRepoReport(_ value: Any) -> RepoReport? {
   guard let row = value as? [String: Any], (row["v"] as? Int) == 1,
         let id = row["id"] as? String, !id.isEmpty,
         let conclusion = (row["conclusion"] as? String).flatMap(RepoConclusion.init(rawValue:)) else { return nil }
   let address = cleanRepoText(row["address"], limit: 500)
   guard !address.isEmpty else { return nil }
+  let structured = (row["schema_version"] as? Int) == 1
   var findings: [RepoFinding] = []
   for raw in (row["findings"] as? [[String: Any]] ?? []).prefix(400) {
     let level = RepoLevel(json: (raw["level"] as? String) ?? "")
@@ -260,8 +478,18 @@ func parseRepoReport(_ value: Any) -> RepoReport? {
     }
   }
   let coverage = row["coverage"] as? [Int] ?? []
-  let checkedCount = coverage.count == 2 ? max(0, coverage[0]) : 0
-  let totalCount = coverage.count == 2 ? max(0, coverage[1]) : 0
+  var checkedCount = coverage.count == 2 ? max(0, coverage[0]) : 0
+  var totalCount = coverage.count == 2 ? max(0, coverage[1]) : 0
+  var coverageRows: [RepoCoverageRow] = []
+  if structured {
+    let parsed = parseRepoCoverage(row["coverage"])
+    checkedCount = parsed.checked
+    totalCount = parsed.total
+    coverageRows = parsed.rows
+  }
+  let decision = row["decision"] as? [String: Any] ?? [:]
+  let review = structured ? parseRepoReview(row["review"]) : (0, [])
+  let vulnerabilities = structured ? parseRepoVulnerabilities(row["vulnerabilities"]) : nil
   let checked = parseTime(cleanRepoText(row["checked"], limit: 60))
   return RepoReport(
     id: oneLine(visible(id), 80), address: address, branch: cleanRepoText(row["branch"], limit: 300),
@@ -272,7 +500,11 @@ func parseRepoReport(_ value: Any) -> RepoReport? {
     checkedCount: checkedCount, totalCount: totalCount,
     candidates: (row["candidates"] as? [String] ?? []).prefix(100).map { cleanRepoText($0, limit: 300) }.filter { !$0.isEmpty },
     text: (row["text"] as? String).map { String(visible($0).prefix(200_000)) } ?? "", checked: checked,
-    packageCodeRequested: row["package_code"] as? Bool == true)
+    packageCodeRequested: row["package_code"] as? Bool == true,
+    summary: structured ? cleanRepoText(decision["summary"], limit: 4000) : "",
+    analysisPartial: structured && (decision["analysis"] as? String) == "partial",
+    vulnerabilities: vulnerabilities,
+    reviewWarnings: review.0, reviewGroups: review.1, coverageRows: coverageRows)
 }
 
 /// Los últimos 50 informes guardados en `repositories.json`. Un archivo dañado es una lista vacía.
@@ -285,6 +517,17 @@ func parseRepos(_ data: Data) -> [RepoReport] {
 
 /// El resumen de un informe para la lista de «Análisis anteriores».
 func repoSummary(_ report: RepoReport) -> String {
+  if report.vulnerabilities != nil || !report.reviewGroups.isEmpty || !report.coverageRows.isEmpty {
+    var parts: [String] = []
+    if let vuln = report.vulnerabilities, vuln.uniqueIds > 0 {
+      parts.append("\(vuln.uniqueIds) \(vuln.uniqueIds == 1 ? "aviso único" : "avisos únicos")")
+    }
+    if report.reviewWarnings > 0 {
+      parts.append("\(report.reviewWarnings) \(report.reviewWarnings == 1 ? "aviso" : "avisos") para revisar")
+    }
+    if !report.missing.isEmpty { parts.append("análisis incompleto") }
+    return parts.isEmpty ? "Sin hallazgos" : parts.joined(separator: " y ")
+  }
   let counts = report.findings.reduce(into: [RepoLevel: Int]()) { $0[$1.level, default: 0] += 1 }
   let parts = [RepoLevel.alerta, .aviso, .noRevisado, .info, .solo].compactMap { level -> String? in
     guard let number = counts[level], number > 0 else { return nil }

@@ -42,6 +42,8 @@ HELP='Uso: mac-code-guard [opción]
   --update-wait DÍAS       Pone en los archivos de npm, pnpm, bun y yarn la espera que elegiste en «Ajustes». DÍAS es
                            la de antes. Sale con 1 si te toca hacer algo, y dice qué.
   --analyze-repo URL [--install] [--review-package-code]
+                  [--summary|--quiet|--verbose|--full|--json]
+                  [--severity critical|high|medium|low] [--no-color] [--no-icons]
                            Analiza un repositorio antes de clonarlo, en una máquina desechable, y muestra el
                            informe. Con --install, además instala sus dependencias dentro de la máquina. Con
                            --review-package-code, revisa también el código de todos los paquetes buscando
@@ -321,6 +323,25 @@ analyze_repo() {
     print -ru2 -- 'El análisis de repositorios no está en esta instalación. Vuelve a instalar mac-code-guard.'
     return 3
   fi
+  local -a args=("$@")
+  if (( $# == 0 )) || [[ ${args[1]-} == -* ]]; then
+    wrong_usage
+    return 2
+  fi
+  local -i i=2
+  local flag
+  while (( i <= $# )); do
+    flag=${args[i]}
+    case $flag in
+      --install|--review-package-code|--summary|--quiet|--verbose|--full|--json|--no-color|--no-icons) ;;
+      --severity)
+        (( i += 1 ))
+        [[ ${args[i]-} == (critical|high|medium|low) ]] || { wrong_usage; return 2; }
+        ;;
+      *) wrong_usage; return 2 ;;
+    esac
+    (( i += 1 ))
+  done
   MACGUARD_SAVE_REPORT=1 "$PYTHON" -I -B "$program" "$@"
 }
 
@@ -475,17 +496,8 @@ case "$1 $#" in
   '--list 2')
     [[ $2 == --json ]] || { wrong_usage; exit }
     list --json ;;
-  '--analyze-repo 2') analyze_repo "$2" ;;
-  '--analyze-repo 3')
-    [[ $3 == (--install|--review-package-code) ]] || { wrong_usage; exit }
-    analyze_repo "$2" "$3" ;;
-  '--analyze-repo 4')
-    if [[ $3 == --install && $4 == --review-package-code ]] ||
-       [[ $3 == --review-package-code && $4 == --install ]]; then
-      analyze_repo "$2" "$3" "$4"
-    else
-      wrong_usage; exit
-    fi ;;
+  '--analyze-repo '*)
+    analyze_repo "${@[2,-1]}" ;;
   '--add-domain 2') change_list add domain "$2" ;;
   '--remove-domain 2') change_list remove domain "$2" ;;
   '--add-file 2') change_list add file "$2" ;;

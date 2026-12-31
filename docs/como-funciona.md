@@ -998,6 +998,13 @@ dominios, responde que sí a la pregunta en la Terminal, agrega `--review-packag
 «Repositorios». Tarda varios minutos más y no ejecuta nada. Cuando no se revisa, el informe lo muestra como comprobación
 omitida y no cambia la conclusión por sí solo.
 
+El informe de la Terminal va con la decisión primero, las vulnerabilidades agrupadas por paquete y gravedad, los
+indicadores por categoría y la cobertura en una sola tabla. Por defecto es el resumen (`--summary`); `--quiet` deja solo
+el veredicto y los contadores, `--verbose` agrega la tabla de paquetes, `--full` todos los avisos únicos y `--json` el
+documento estructurado. `--severity critical|high|medium|low` filtra el detalle sin cambiar los totales, y `--no-color`
+y `--no-icons` quitan color e iconos. El avance muestra las seis etapas en orden, y la ventana «Repositorios» presenta
+el resultado con la misma estructura.
+
 Hace falta un motor de máquinas virtuales: Apple container (es gratis; necesita un chip de Apple y macOS 26 o posterior) o,
 si ya lo tienes, Colima 0.10.3 o posterior. Con Colima, el guard usa un perfil propio con el runtime containerd, aparte
 del perfil y del runtime que ya uses (por ejemplo, `default` con docker): no toca tus máquinas, tu configuración de ssh ni

@@ -411,6 +411,28 @@ class OpenFailureText(unittest.TestCase):
                       report.missing)
 
 
+class CoverageDetailTest(unittest.TestCase):
+    def complete(self):
+        entry = JS.entries[0]
+        return advisories.Batch((advisories.Reply(entry, (), True),),
+                                (advisories.Publication(entry, date(2020, 1, 1)),),
+                                (Code(entry, (), True),), True)
+
+    def test_counts_and_install_status(self):
+        session = fake.FakeSession(inventory=JS, adv_batch=self.complete(), observe_batch=clean_install())
+        _, _, svc = fake.services(session=session)
+        installed = analyze(Request(ADDRESS, True, True), svc).coverage_detail
+        self.assertEqual((installed.dates_checked, installed.dates_total, installed.code_checked,
+                          installed.code_total, installed.code_omitted), (1, 1, 1, 1, False))
+        self.assertEqual((installed.install_status, installed.install_reason, installed.traffic_incomplete),
+                         ("complete", "", False))
+        session = fake.FakeSession(inventory=JS, adv_batch=self.complete())
+        _, _, svc = fake.services(session=session)
+        omitted = analyze(Request(ADDRESS, False, False), svc).coverage_detail
+        self.assertEqual((omitted.code_checked, omitted.code_omitted), (0, True))
+        self.assertEqual((omitted.install_status, omitted.install_reason), ("omitted", ""))
+
+
 class PackageCodeOption(unittest.TestCase):
     def complete(self):
         entry = JS.entries[0]

@@ -40,6 +40,8 @@ conocido, llamado «Contagious Interview».
 
 Con la pregunta antes de clonar activa, un `git clone` o un `gh repo clone` de un dueño desconocido te dice primero de quién es y te deja analizarlo en la máquina desechable. El análisis revisa el repositorio antes de que bajes nada y, al terminar, te pregunta si lo clonas igual.
 
+El avance muestra las seis etapas y el informe empieza por la decisión, seguida de las vulnerabilidades agrupadas, los indicadores y la cobertura. En la Terminal puedes elegir `--summary` (predeterminado), `--quiet`, `--verbose`, `--full` o `--json`, filtrar con `--severity` y quitar color o iconos con `--no-color` y `--no-icons`. La ventana «Repositorios» presenta la misma estructura.
+
 En «Estado» se ve si está activa, en la fila «Pregunta antes de clonar (clone-guard)». Se activa o se apaga en
 «Ajustes › Sandbox», o desde la Terminal:
 

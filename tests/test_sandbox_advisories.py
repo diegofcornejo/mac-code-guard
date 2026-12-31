@@ -492,6 +492,27 @@ class Counting(Fake):
         return super().archive(entry, run)
 
 
+class StructuredResults(unittest.TestCase):
+    def test_match_and_coverage_counts(self):
+        report = Advisory("GHSA-abcd-efgh-ijkl", TODAY, "Resumen", False, "high")
+        result = evaluate((ONE,), reports=(Reply(ONE, (report,), True),))
+        self.assertEqual(len(result.advisories), 1)
+        match = result.advisories[0]
+        self.assertEqual((match.ecosystem, match.package, match.version, match.identifier, match.severity,
+                          match.published, match.title, match.link, match.malware, match.source),
+                         ("npm", ONE.name, ONE.version, "GHSA-abcd-efgh-ijkl", "high", TODAY.isoformat(),
+                          "Resumen", "https://osv.dev/vulnerability/GHSA-abcd-efgh-ijkl", False, "OSV"))
+        self.assertEqual((result.dates, result.code_scanned, result.code_omitted), ((1, 1), (1, 1), False))
+
+    def test_code_omitted_reports_zero_and_flag(self):
+        tools = Counting()
+        inventory = Inventory((ONE,), ())
+        run = protocol.Run("simulado", time.monotonic() + 10, {}, lambda: False)
+        batch = collect(inventory, tools, run, False)
+        result = assess(inventory, batch, TODAY, False)
+        self.assertEqual((result.code_scanned, result.code_omitted), ((0, 1), True))
+
+
 class OptionalCode(unittest.TestCase):
     def evaluate(self, code):
         tools = Counting()

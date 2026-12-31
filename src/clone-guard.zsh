@@ -77,10 +77,19 @@ function _clone_guard_analyze {
   local py=$(_clone_guard_python) helper=$_clone_guard_helper
   local url=$1 directory=$2
   local pref declared
+  local engine
+  engine=$("$py" -I -B "${_clone_guard_folder}/repos/sandbox_info.py" name 2>/dev/null)
+  [[ -z $engine ]] || print -ru2 -- "Entorno aislado  $engine"
+  print -ru2 -- 'La instalación puede ejecutar código en una máquina desechable.'
+  print -ru2 -- 'Los servidores externos pueden ver tu IP.'
+  print -ru2 -- 'Las consultas a OSV incluyen nombres y versiones de paquetes.'
+  print -ru2 -- 'Los registros de dominios reciben el dominio principal.'
+  print -ru2 -- 'La herramienta no envía credenciales en esas consultas.'
+  print -ru2 -- ''
   pref=$("$py" -I -B "$helper" get-install 2>/dev/null)
-  local hint='(S/n)' default=s
-  if [[ $pref == n ]]; then hint='(s/N)'; default=n; fi
-  print -ru2 -n -- "¿Instalar también las dependencias, dentro del sandbox? $hint: "
+  local hint='[S/n] >' default=s
+  if [[ $pref == n ]]; then hint='[s/N] >'; default=n; fi
+  print -ru2 -n -- "¿Instalar las dependencias en el entorno aislado? $hint "
   local said said2 install=0 review=0
   said=$(_clone_guard_read) || return 1
   said=${said//[[:space:]]/}
@@ -94,7 +103,9 @@ function _clone_guard_analyze {
   else
     "$py" -I -B "$helper" set-install n >/dev/null 2>&1
   fi
-  print -ru2 -- 'Revisar el código de los paquetes descarga y lee cada paquete, también los indirectos, para buscar dominios escritos en su código. Tarda varios minutos más y no ejecuta nada. OSV y las fechas de publicación se consultan siempre.'
+  print -ru2 -- 'Revisar el código de los paquetes descarga y lee cada paquete, también los indirectos, para buscar dominios escritos en su código.'
+  print -ru2 -- 'Tarda varios minutos más y no ejecuta nada.'
+  print -ru2 -- 'OSV y las fechas de publicación se consultan siempre.'
   print -ru2 -- ''
   print -ru2 -n -- '¿Revisar el código de todos los paquetes? (s/N): '
   if said2=$(_clone_guard_read); then
@@ -108,7 +119,7 @@ function _clone_guard_analyze {
     print -ru2 -- "mac-code-guard: no está la orden para analizar. No se clonó nada."
     return 1
   fi
-  mac-code-guard "${args[@]}"
+  MACGUARD_QUIET_INSTALL_NOTICE=1 MACGUARD_QUIET_ENGINE=1 mac-code-guard "${args[@]}"
   local code=$?
   if (( code == 130 || code == 3 )); then
     print -ru2 -- "mac-code-guard: no se clonó nada."

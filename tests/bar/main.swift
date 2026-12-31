@@ -4617,6 +4617,51 @@ func testRepositories() {
   same(parseRepos(Data("{".utf8)), [])
   same(parseRepos(json(["v": 2, "reports": rows])), [])
 
+  // Un informe estructurado nuevo: vulnerabilidades, indicadores, cobertura y resumen.
+  let advisory: [String: Any] = [
+    "id": "GHSA-aaaa-bbbb-cccc", "severity": "critical", "source": "OSV", "versions": ["1.0.0"],
+    "date": "2026-01-01", "title": "Un aviso", "url": "https://osv.dev/vulnerability/GHSA-aaaa-bbbb-cccc",
+  ]
+  let structured: [String: Any] = [
+    "v": 1, "schema_version": 1, "id": "r2", "checked": "2026-12-30T10:00:00-03:00",
+    "address": "https://github.com/ejemplo/repo.git", "branch": "main", "commit": String(repeating: "b", count: 40),
+    "conclusion": "review", "text": "informe",
+    "repository": ["name": "ejemplo/repo", "branch": "main", "commit": String(repeating: "b", count: 40)],
+    "decision": ["recommendation": "review", "analysis": "partial", "clone": "pending", "summary": "Un resumen."],
+    "vulnerabilities": [
+      "unique_ids": 2, "package_names": 1, "package_versions": 1, "version_matches": 2,
+      "severity_counts": ["critical": 1, "high": 1, "medium": 0, "low": 0, "unknown": 0],
+      "packages": [[
+        "ecosystem": "npm", "name": "uno", "versions": ["1.0.0"],
+        "severity_counts": ["critical": 1, "high": 0, "medium": 0, "low": 0, "unknown": 0],
+        "advisories": [advisory],
+      ]],
+    ],
+    "review": ["warnings": 2, "groups": [[
+      "rule": "git_hooks", "count": 1, "heading": "Hooks de Git · 1 archivo",
+      "evidence": [".husky/pre-commit"], "notes": ["Revisa los hooks antes de activarlos."],
+    ]]],
+    "coverage": [
+      "osv": ["status": "complete", "completed": 2, "total": 2, "flagged_malicious": 0],
+      "publication": ["status": "partial", "completed": 1, "total": 2],
+      "domain_scan": ["status": "omitted", "completed": 0, "total": 0],
+      "installation": ["status": "omitted"],
+      "network_capture": ["status": "complete"],
+    ],
+    "filter": ["min_severity": NSNull(), "shown_unique_ids": 2],
+  ]
+  guard let parsed = parseRepoReport(structured) else { preconditionFailure("no se leyó el informe nuevo") }
+  same(parsed.summary, "Un resumen.")
+  same(parsed.analysisPartial, true)
+  same(parsed.vulnerabilities?.uniqueIds, 2)
+  same(parsed.vulnerabilities?.packages.count, 1)
+  same(parsed.vulnerabilities?.topAdvisories.first?.advisory.id, "GHSA-aaaa-bbbb-cccc")
+  same(parsed.reviewWarnings, 2)
+  same(parsed.reviewGroups.first?.heading, "Hooks de Git · 1 archivo")
+  same(parsed.coverageRows.count, 5)
+  same(parsed.coverageRows.first?.tag, "[OK]")
+  same(repoSummary(parsed), "2 avisos únicos y 2 avisos para revisar")
+
   // Los pedidos nuevos van por la ruta del Python instalado y con argumentos, nunca con una orden armada.
   let place = Place(testRoot: folder)
   let python = place.python

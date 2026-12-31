@@ -1,7 +1,7 @@
 """Resultados del canal de control. Nunca se mezclan con la salida o los errores del proyecto."""
 import os
 import re
-from typing import BinaryIO, Callable, Dict, Iterable, Iterator, List, Literal, NamedTuple, Sequence, Tuple, Union
+from typing import BinaryIO, Callable, Dict, Iterable, Iterator, List, Literal, NamedTuple, Optional, Sequence, Tuple, Union
 
 import findings
 from findings import Finding
@@ -55,6 +55,30 @@ class Batch(NamedTuple):
         return len(self.data)
 
 
+class Vulnerability(NamedTuple):
+    ecosystem: str
+    package: str
+    version: str
+    identifier: str
+    severity: str  # critical, high, medium, low o unknown
+    published: str  # fecha ISO o vacío
+    title: str
+    link: str
+    malware: bool = False
+    source: str = "OSV"
+
+
+class CoverageDetail(NamedTuple):
+    dates_checked: int = 0
+    dates_total: int = 0
+    code_checked: int = 0
+    code_total: int = 0
+    code_omitted: bool = False
+    install_status: str = "omitted"  # omitted, complete, unavailable, not_authorized, not_applicable, error, incomplete
+    install_reason: str = ""
+    traffic_incomplete: bool = False
+
+
 class Report(NamedTuple):
     """Solo la Mac lo arma. Las fases pedidas figuran desde el principio, inicialmente sin completar."""
     address: str
@@ -67,6 +91,8 @@ class Report(NamedTuple):
     installed: bool = False
     coverage: Tuple[int, int] = (0, 0)  # paquetes comprobados y total
     candidates: Sequence[str] = ()
+    vulnerabilities: Sequence[Vulnerability] = ()
+    coverage_detail: Optional[CoverageDetail] = None
 
 
 def _revision(commit: str) -> bool:

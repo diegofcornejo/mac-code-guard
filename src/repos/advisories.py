@@ -11,7 +11,7 @@ from findings import (
     Finding, MAX_DOMAINS, MAX_QUOTED, RUN_AWAY, package_label, package_labels, report_link, report_number, report_summary)
 from guest.packages import (
     Archive, Code, Entry, Inventory, Names, _check, inspect_code, installation_scripts, is_new_place)
-from protocol import INCOMPLETE, MAX_MESSAGES, Run
+from protocol import INCOMPLETE, MAX_MESSAGES, Run, Vulnerability
 from reader import Raw
 
 SEVERITY = {"critical": "crítica", "high": "alta", "medium": "media", "low": "baja", "unknown": "desconocida"}
@@ -71,6 +71,10 @@ class Assessment(NamedTuple):
     missing: Tuple[str, ...]
     domains: Tuple[Seen, ...]
     candidates: Tuple[Seen, ...]
+    advisories: Tuple[Vulnerability, ...] = ()
+    dates: Tuple[int, int] = (0, 0)
+    code_scanned: Tuple[int, int] = (0, 0)
+    code_omitted: bool = False
 
     @property
     def raws(self) -> Tuple[Raw, ...]:
@@ -183,7 +187,8 @@ def _day(value: object, today: date) -> Optional[date]:
 
 
 def _reports(rows, today):
-    checked, malicious, alerts = set(), set(), []
+    checked, malicious, alerts, matches = set(), set(), [], []
+    seen_matches = set()
     groups = {key: [] for key in SEVERITY}
     left = {True: MAX_MESSAGES, False: MAX_MESSAGES}  # aparte: los fallos comunes no dejan afuera uno de malware
     for row in rows:
@@ -216,13 +221,22 @@ def _reports(rows, today):
             place = f"{report_number(report.identifier)} · {day or 'Sin fecha'}"
             one = Finding(level, code, title, "", action, label, place, link=report_link(report.identifier))
             into.append((one, report.summary if type(report.summary) is str else ""))
+            key = (row.entry.ecosystem, row.entry.name, row.entry.version, report.identifier)
+            if not report.identifier or key not in seen_matches:
+                if report.identifier:
+                    seen_matches.add(key)
+                published = report.published.isoformat() if type(report.published) is date else ""
+                matches.append(Vulnerability(
+                    row.entry.ecosystem, row.entry.name, row.entry.version, report.identifier,
+                    severity or "unknown", published, report.summary if type(report.summary) is str else "",
+                    report_link(report.identifier), malware, "OSV"))
         if valid:
             checked.add(row.entry)
     ordered = alerts + [one for group in groups.values() for one in group]
     # Limpiar cuesta, y pueden ser miles: como en explain, solo el texto de los más graves
     found = [one._replace(fragment=report_summary(text)) if number < MAX_QUOTED else one
              for number, (one, text) in enumerate(ordered)]
-    return checked, len(malicious), found
+    return checked, len(malicious), found, matches
 
 
 def _is_known(name: str, known: FrozenSet[str]) -> Optional[bool]:
@@ -292,7 +306,7 @@ def assess(inventory: Inventory, replies: Batch, today: date, code: bool = True)
             found.append(Finding("no_revisado", check.code, check.title, "", check.action, names))
 
     twice: Set[Entry] = set()
-    checked, malicious, found = _reports(_rows(replies.replies, Reply, set(entries), twice, missing), today)
+    checked, malicious, found, matches = _reports(_rows(replies.replies, Reply, set(entries), twice, missing), today)
     checked -= twice
     title = f"Paquetes en OSV: {len(checked)} de {len(entries)} revisados; {malicious} maliciosos"
     found.insert(0, Finding("info", "osv_coverage", title, "", ""))
@@ -307,11 +321,14 @@ def assess(inventory: Inventory, replies: Batch, today: date, code: bool = True)
             found.append(Finding("aviso", "package_new", "Versión publicada hace menos de 7 días", "", WAIT,
                                  package_label(entry.name, entry.version), str(day)))
     undone(DATE, direct, dated - twice)
+    dated_count = len(dated - twice)
 
-    domains, candidates = (), ()
+    domains, candidates, code_count = (), (), 0
     if code:
         twice = set()
         inspected, domains, candidates = _domains(_rows(replies.code, Code, set(entries), twice, missing))
         undone(CODE, entries, inspected - twice)
+        code_count = len(inspected - twice)
     return Assessment(tuple(found), (len(checked), len(entries)), malicious, tuple(dict.fromkeys(missing)),
-                      tuple(domains), tuple(candidates))
+                      tuple(domains), tuple(candidates), tuple(matches), (dated_count, len(direct)),
+                      (code_count, len(entries)), not code)

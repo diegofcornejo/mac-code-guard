@@ -58,7 +58,7 @@ class CliMatrix(unittest.TestCase):
     def test_review_before_cloning(self):
         code, out, _ = run_main(["github.com/a/b"], services(session=fake.FakeSession(raws=(NOT_REVIEWED,))))
         self.assertEqual(code, 1)
-        self.assertIn("REVISA ANTES", out)
+        self.assertIn("REVISAR ANTES DE CLONAR", out)
 
     def test_do_not_clone(self):
         code, out, _ = run_main(["github.com/a/b"], services(session=fake.FakeSession(raws=(ALERT,))))
@@ -104,7 +104,7 @@ class CliMatrix(unittest.TestCase):
         with patch("analyze.analyze", return_value=report):
             code, out, _ = run_main(["github.com/a/b"], services())
         self.assertEqual(code, 1)
-        self.assertIn("REVISA ANTES", out)
+        self.assertIn("REVISAR ANTES DE CLONAR", out)
         self.assertIn("No se pudo identificar la versión del repositorio", out)
 
 
@@ -274,15 +274,17 @@ class JsonOutput(unittest.TestCase):
                     code, out, _ = run_main(["github.com/a/b", "--json"], services())
                     self.assertEqual(code, 0)
                     report = json.loads(out)
+                    self.assertEqual(report["schema_version"], 1)
                     self.assertEqual(report["v"], 1)
-                    self.assertEqual(report["conclusion"], "nothing")
-                    self.assertEqual(report["phases"], {"fetch": True, "read": True, "packages": True})
-                    self.assertTrue(report["text"].startswith("✓"))
-                    self.assertEqual([(one["level"], one["code"]) for one in report["findings"]],
-                                     [("info", "osv_coverage"), ("info", "package_code_omitted")])
-                    self.assertIn("Paquetes en OSV", report["findings"][0]["title"])
+                    self.assertEqual(report["decision"]["recommendation"], "nothing")
+                    self.assertEqual(report["repository"]["name"], "a/b")
+                    self.assertEqual(report["vulnerabilities"]["unique_ids"], 0)
+                    self.assertEqual(report["coverage"]["osv"]["status"], "not_applicable")
+                    self.assertEqual(report["coverage"]["osv"]["completed"], 0)
+                    self.assertEqual(report["coverage"]["domain_scan"]["status"], "omitted")
                     self.assertNotIn("\u001b", report["text"])
-                    self.assertEqual(report["coverage"], [0, 0])
+                    self.assertIn("NO SE ENCONTRÓ NADA SOSPECHOSO", report["text"])
+                    self.assertEqual(report["filter"], {"min_severity": None, "shown_unique_ids": 0})
                     self.assertEqual(report["missing"], [])
                     self.assertIs(report["package_code"], False)
                 path = os.path.join(folder, "Library/Application Support/MacCodeGuard/repositories.json")
@@ -328,6 +330,39 @@ class InstalledFiles(unittest.TestCase):
 
 
 class Options(unittest.TestCase):
+    def test_modes_and_other_flags(self):
+        parsed = analyze._parse(["github.com/a/b", "--verbose", "--severity", "high", "--no-color", "--no-icons"])
+        self.assertEqual((parsed.view, parsed.severity, parsed.no_color, parsed.no_icons),
+                         ("verbose", "high", True, True))
+        parsed = analyze._parse(["github.com/a/b", "--json", "--quiet"])
+        self.assertEqual((parsed.view, parsed.quiet), ("json", True))
+        self.assertEqual(analyze._parse(["github.com/a/b", "--summary"]).view, "summary")
+        for argv in (["github.com/a/b", "--json", "--verbose"],
+                     ["github.com/a/b", "--summary", "--verbose"],
+                     ["github.com/a/b", "--severity", "otra"],
+                     ["github.com/a/b", "--severity"],
+                     ["github.com/a/b", "--no-color", "--no-color"]):
+            self.assertIsNone(analyze._parse(argv), argv)
+
+    def test_severity_filters_details_but_keeps_totals(self):
+        from protocol import CoverageDetail, Report, Vulnerability
+        from findings import conclude
+        from protocol import effective_missing
+        report = Report(
+            "https://github.com/a/b.git", "main", "a" * 40, {"fetch": True, "read": True, "packages": True},
+            (), (), (), False, (2, 2), (),
+            (Vulnerability("npm", "uno", "1.0.0", "GHSA-aaaa-bbbb-cccc", "critical", "2026-01-01", "crítica",
+                           "https://osv.dev/vulnerability/GHSA-aaaa-bbbb-cccc"),
+             Vulnerability("npm", "dos", "1.0.0", "GHSA-dddd-eeee-ffff", "medium", "2026-01-02", "media",
+                           "https://osv.dev/vulnerability/GHSA-dddd-eeee-ffff")),
+            CoverageDetail(0, 0, 1, 1, False, "omitted", "", False))
+        with patch("analyze.analyze", return_value=report):
+            code, out, _ = run_main(["github.com/a/b", "--severity", "high"], services())
+        self.assertEqual(code, 0)
+        self.assertIn("GHSA-aaaa-bbbb-cccc", out)
+        self.assertNotIn("GHSA-dddd-eeee-ffff", out)
+        self.assertIn("Mostrando 1 de 2 avisos únicos", out)
+
     def test_flags_in_any_order(self):
         self.assertEqual(analyze._options(["github.com/a/b"]), ("github.com/a/b", False, False))
         self.assertEqual(analyze._options(["github.com/a/b", "--install"]), ("github.com/a/b", True, False))

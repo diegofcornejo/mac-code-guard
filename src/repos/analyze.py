@@ -20,11 +20,13 @@ import contextlib
 import json
 import os
 import re
+import shutil
 import socket
 import sys
 import tempfile
+import unicodedata
 from datetime import date, datetime
-from typing import Optional, Sequence, Tuple
+from typing import NamedTuple, Optional, Sequence, Tuple
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 SRC = os.path.dirname(HERE)
@@ -32,6 +34,7 @@ sys.path[:0] = [HERE, os.path.join(SRC, "lib"), os.path.join(SRC, "npm-guard")]
 
 import apple_container
 import colima
+import presentation
 import proxy
 import proxy_server
 from address import Address, Refused, SITES, understand
@@ -39,7 +42,7 @@ from analysis import Request, Services, analyze
 from engine import Unusable
 from findings import conclude
 from image import Image
-from protocol import effective_missing, report_text
+from protocol import effective_missing
 from session import RESERVE_DIR
 
 EXIT_NOTHING = 0
@@ -50,7 +53,8 @@ EXIT_CANCELLED = 130
 
 CONCLUSION_CODES = {"nothing": EXIT_NOTHING, "review": EXIT_REVIEW, "no": EXIT_DO_NOT_CLONE}
 
-USAGE = ("Uso: mac-code-guard --analyze-repo URL [--install] [--review-package-code]. URL es la página principal "
+USAGE = ("Uso: mac-code-guard --analyze-repo URL [--install] [--review-package-code] [--summary|--quiet|--verbose|"
+         "--full|--json] [--severity critical|high|medium|low] [--no-color] [--no-icons]. URL es la página principal "
          "de un repositorio.")
 NO_MOTOR = ("No hay un motor para analizar repositorios. Instala Apple container: es gratis, necesita un chip "
             "de Apple y macOS 26 o posterior, y macOS te pedirá la contraseña. También sirve Colima 0.10.3 o "
@@ -59,10 +63,27 @@ NO_MOTOR = ("No hay un motor para analizar repositorios. Instala Apple container
 NO_TERMINAL = ("No hay una Terminal donde responder, y sin consentir no se analiza un repositorio "
                "privado. Pídeselo a la persona, o hazlo tú en una Terminal.")
 REFUSED = "No se analizó el repositorio privado: no se dio el consentimiento."
-INSTALL_NOTICE = ("Si instalas las dependencias, su código se ejecuta dentro de una máquina desechable "
-                  "y sale a internet por tu conexión: el servidor ve tu dirección. Se envían a OSV "
-                  "los nombres y versiones de los paquetes y, a los registros de dominios, el dominio "
-                  "principal. No se envían credenciales.")
+INSTALL_NOTICE = "\n".join((
+    "Si instalas las dependencias, su código puede ejecutarse dentro de una máquina desechable.",
+    "Los servidores externos pueden ver tu IP.",
+    "Las consultas a OSV incluyen nombres y versiones de paquetes.",
+    "Los registros de dominios reciben el dominio principal.",
+    "La herramienta no envía credenciales en esas consultas.",
+))
+
+VIEWS = ("summary", "quiet", "verbose", "full", "json")
+SEVERITIES = ("critical", "high", "medium", "low")
+
+
+class Options(NamedTuple):
+    url: str
+    install: bool = False
+    package_code: bool = False
+    view: str = "summary"
+    quiet: bool = False
+    severity: Optional[str] = None
+    no_color: bool = False
+    no_icons: bool = False
 
 
 def main(argv: Sequence[str], services: Services) -> int:
@@ -86,13 +107,15 @@ def main(argv: Sequence[str], services: Services) -> int:
 def _main(argv: Sequence[str], services: Services) -> int:
     if not isinstance(services, Services):
         return _refuse("No se pudo armar lo necesario para analizar el repositorio.")
-    as_json = list(argv).count("--json") == 1
-    if as_json:
-        argv = [one for one in argv if one != "--json"]
-    url_text, install, package_code = _options(argv)
-    if url_text is None:
+    options = _parse(argv)
+    if options is None:
         _err(USAGE)
         return EXIT_ERROR
+    as_json = options.view == "json"
+    progress = services.progress
+    if hasattr(progress, "configure"):
+        progress.configure(options, _colors(options.no_color))
+    url_text, install, package_code = options.url, options.install, options.package_code
     try:
         address = understand(url_text)
     except Refused as error:
@@ -102,9 +125,9 @@ def _main(argv: Sequence[str], services: Services) -> int:
     if services.engine is None:
         return _refuse(NO_MOTOR)
     name = getattr(services.engine, "NAME", "")
-    if type(name) is str and name:
+    if type(name) is str and name and os.environ.get("MACGUARD_QUIET_ENGINE") != "1":
         _err(f"Usando {name}.")
-    if install:
+    if install and os.environ.get("MACGUARD_QUIET_INSTALL_NOTICE") != "1":
         _err(INSTALL_NOTICE)
     consent = services.consent
     if _definitely_private(address):
@@ -121,17 +144,19 @@ def _main(argv: Sequence[str], services: Services) -> int:
     if services.session.cancelled():
         return EXIT_CANCELLED
     conclusion = conclude(report.found, effective_missing(report))
-    text = report_text(report, False if as_json else _colors())
+    source = presentation.source_from_report(report, conclusion)
+    model = presentation.build(source, options.severity)
+    view = "summary" if options.view == "json" else options.view
+    text = presentation.render(model, view, _width(), False if as_json else _colors(options.no_color),
+                               not options.no_icons and options.view != "json")
     save = as_json or os.environ.get("MACGUARD_SAVE_REPORT") == "1"
     if save:
-        payload = _report_json(report, conclusion, text, package_code)
+        payload = _report_json(report, model, conclusion, text, package_code)
         _save_history(payload)
     if as_json:
         sys.stdout.write(json.dumps(payload, ensure_ascii=False) + "\n")
     else:
         sys.stdout.write(text + "\n")
-    # La salida sale de la MISMA conclusión que muestra el informe: el `missing` efectivo (commit,
-    # cobertura y fases) ya lo calcula `report_text`.
     return CONCLUSION_CODES[conclusion]
 
 
@@ -148,17 +173,11 @@ def _public_domain(one) -> str:
     return text if DOMAIN.fullmatch(text) else ""
 
 
-def _report_json(report, conclusion: str, text: str, package_code: bool = False) -> dict:
-    """El informe tal como lo lee la ventana: solo datos acotados, ya validados en la Mac."""
+def _report_json(report, model: dict, conclusion: str, text: str, package_code: bool = False) -> dict:
+    """El informe estructurado que leen la ventana y el historial."""
     now = datetime.now().astimezone()
-    findings = []
-    for one in report.found:
-        findings.append({
-            "level": one.level, "code": one.code, "title": one.title, "detail": one.detail,
-            "action": one.action, "what": one.what, "place": one.place, "also": one.also,
-            "fragment": one.fragment, "link": one.link, "domain": _public_domain(one),
-        })
-    return {
+    payload = dict(model)
+    payload.update({
         "v": 1,
         "id": now.strftime("%Y%m%dT%H%M%S") + "-" + os.urandom(4).hex(),
         "checked": now.isoformat(timespec="seconds"),
@@ -167,15 +186,13 @@ def _report_json(report, conclusion: str, text: str, package_code: bool = False)
         "commit": report.commit,
         "conclusion": conclusion,
         "phases": {name: bool(value) for name, value in report.phases.items()},
-        "findings": findings,
         "missing": list(report.missing),
         "unchecked": list(report.unchecked),
         "installed": bool(report.installed),
         "package_code": bool(package_code),
-        "coverage": [int(report.coverage[0]), int(report.coverage[1])],
-        "candidates": list(report.candidates),
         "text": text,
-    }
+    })
+    return payload
 
 
 HISTORY_NAME = "repositories.json"
@@ -208,22 +225,75 @@ def _save_history(payload: dict) -> None:
         pass
 
 
+def _parse(argv: Sequence[str]) -> Optional[Options]:
+    """Las opciones del análisis, o None si están mal escritas o hay modos incompatibles."""
+    url = ""
+    install = package_code = no_color = no_icons = False
+    severity = None
+    modes = []
+    quiet = False
+    index = 0
+    while index < len(argv):
+        arg = argv[index]
+        if arg == "--install":
+            if install:
+                return None
+            install = True
+        elif arg == "--review-package-code":
+            if package_code:
+                return None
+            package_code = True
+        elif arg == "--no-color":
+            if no_color:
+                return None
+            no_color = True
+        elif arg == "--no-icons":
+            if no_icons:
+                return None
+            no_icons = True
+        elif arg in ("--summary", "--quiet", "--verbose", "--full", "--json"):
+            mode = arg[2:]
+            if mode in modes:
+                return None
+            modes.append(mode)
+            if mode == "quiet":
+                quiet = True
+        elif arg == "--severity":
+            index += 1
+            if index >= len(argv) or argv[index] not in SEVERITIES or severity is not None:
+                return None
+            severity = argv[index]
+        elif arg.startswith("-") or arg == "":
+            return None
+        elif url:
+            return None
+        else:
+            url = arg
+        index += 1
+    if not url:
+        return None
+    if "json" in modes:
+        if any(mode not in ("json", "quiet") for mode in modes):
+            return None
+        view = "json"
+    elif quiet:
+        if any(mode != "quiet" for mode in modes):
+            return None
+        view = "quiet"
+    else:
+        detail = [mode for mode in modes if mode in ("summary", "verbose", "full")]
+        if len(detail) > 1:
+            return None
+        view = detail[0] if detail else "summary"
+    return Options(url, install, package_code, view, quiet, severity, no_color, no_icons)
+
+
 def _options(argv: Sequence[str]) -> Tuple[Optional[str], bool, bool]:
     """(URL, instalar, revisar código de paquetes) o (None, False, False) si está mal escrito."""
-    if not argv:
+    options = _parse(argv)
+    if options is None:
         return None, False, False
-    url = argv[0]
-    if url in ("--install", "--review-package-code"):
-        return None, False, False
-    install = package_code = False
-    for flag in argv[1:]:
-        if flag == "--install" and not install:
-            install = True
-        elif flag == "--review-package-code" and not package_code:
-            package_code = True
-        else:
-            return None, False, False
-    return url, install, package_code
+    return options.url, options.install, options.package_code
 
 
 def _definitely_private(address: Address) -> bool:
@@ -232,9 +302,14 @@ def _definitely_private(address: Address) -> bool:
     return address.is_ssh and address.host not in SITES
 
 
-def _colors() -> bool:
+def _colors(no_color: bool = False) -> bool:
     """Colores solo en una Terminal y sin NO_COLOR. Sin ellos, el informe dice lo mismo letra por letra."""
-    return "NO_COLOR" not in os.environ and sys.stdout.isatty()
+    return not no_color and "NO_COLOR" not in os.environ and sys.stdout.isatty()
+
+
+def _width() -> int:
+    columns = shutil.get_terminal_size((80, 24)).columns
+    return max(40, min(columns, 120))
 
 
 def _has_terminal() -> bool:
@@ -289,11 +364,86 @@ def _consent_ask(url: str) -> bool:
     return answer.strip().lower() in ("s", "sí", "si")
 
 
+PHASE_INFO = {
+    "comprobación": ("🔎", "Verificando requisitos del entorno aislado"),
+    "descarga": ("📥", "Descargando el código para analizarlo"),
+    "lectura": ("📄", "Leyendo archivos de configuración y scripts"),
+    "paquetes": ("📦", "Revisando dependencias y consultando OSV"),
+    "instalación": ("⚙️", "Preparando la instalación en el sandbox"),
+    "limpieza": ("🧹", "Liberando recursos temporales del análisis"),
+}
+
+
+def _fold(text: str) -> str:
+    if text.isascii():
+        return text
+    return "".join(one for one in unicodedata.normalize("NFKD", text) if not unicodedata.combining(one))
+
+
 class _Progress:
     """El avance, por la salida de errores para no mezclarse con el informe."""
 
+    def __init__(self):
+        self.view = "summary"
+        self.quiet = False
+        self.colors = False
+        self.icons = True
+
+    def configure(self, options: Options, colors: bool) -> None:
+        self.view = options.view
+        self.quiet = options.quiet or options.view == "quiet"
+        self.icons = not options.no_icons and options.view != "json"
+        self.colors = bool(colors and options.view != "json")
+
+    def _unicode(self) -> bool:
+        stream = sys.stderr
+        encoding = str(getattr(stream, "encoding", "") or "").lower()
+        tty = getattr(stream, "isatty", lambda: False)()
+        return "utf" in encoding and bool(tty)
+
+    def _write(self, line: str) -> None:
+        sys.stderr.write(line + "\n")
+        sys.stderr.flush()
+
     def phase(self, name: str) -> None:
-        _err(f"mac-code-guard: {name}…")
+        if self.quiet:
+            return
+        unicode = self._unicode()
+        icon, desc = PHASE_INFO.get(name, ("", name))
+        shown_name = name if unicode else _fold(name)
+        shown_desc = desc if unicode else _fold(desc)
+        ellipsis = "…" if unicode else "..."
+        if self.icons and unicode:
+            self._write(f"mac-code-guard: {shown_name}{ellipsis}  {icon} {shown_desc}")
+        else:
+            self._write(f"mac-code-guard: {shown_name}{ellipsis} {shown_desc}")
+
+    def omitted(self, name: str, text: str) -> None:
+        if self.quiet:
+            return
+        unicode = self._unicode()
+        icon, _ = PHASE_INFO.get(name, ("", name))
+        shown_name = name if unicode else _fold(name)
+        shown_text = text if unicode else _fold(text)
+        ellipsis = "…" if unicode else "..."
+        if self.icons and unicode:
+            self._write(f"mac-code-guard: {shown_name}{ellipsis}  {icon} [OMITIDA] {shown_text}")
+        else:
+            self._write(f"mac-code-guard: {shown_name}{ellipsis} [OMITIDA] {shown_text}")
+
+    def failed(self, name: str, text: str) -> None:
+        unicode = self._unicode()
+        shown = text if unicode else _fold(text)
+        if name == "instalación":
+            if "tráfico del sandbox" in text:
+                shown = "Sin acceso a Internet. No se instalaron las dependencias."
+            elif "agotó el tiempo" in text:
+                shown = "Se agotó el tiempo. No se instalaron las dependencias."
+            elif "límite de datos" in text:
+                shown = "Se agotó el límite de datos. No se instalaron las dependencias."
+            elif "se canceló el análisis" in text:
+                shown = "Se canceló el análisis. No se instalaron las dependencias."
+        self._write(f"  [ERROR] {shown}")
 
 
 class _Bridge:

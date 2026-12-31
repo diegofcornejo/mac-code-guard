@@ -195,6 +195,9 @@ struct RepositoriesView: View {
             .foregroundStyle(Tone.of(report.conclusion.level).text)
           Text(verbatim: report.address).font(.callout.monospaced()).textSelection(.enabled)
           Text(verbatim: meta(report)).font(.callout).foregroundStyle(.secondary)
+          if !report.summary.isEmpty {
+            Text(verbatim: report.summary).font(.callout).textSelection(.enabled)
+          }
         }
         Spacer(minLength: 0)
         Button("‹ Volver") { actions.show(nil) }.accessibilityLabel("Volver a Repositorios")
@@ -223,6 +226,8 @@ struct RepositoriesView: View {
         RowText(name: "No se pudo clonar", detail: problem)
       }
     }
+
+    structuredSections(report)
 
     if !report.missing.isEmpty {
       SwiftUI.Section("ANÁLISIS INCOMPLETO") {
@@ -253,7 +258,60 @@ struct RepositoriesView: View {
     var parts: [String] = []
     if !report.branch.isEmpty { parts.append("Rama: " + report.branch) }
     if !report.shortCommit.isEmpty { parts.append("versión " + report.shortCommit) }
+    if report.analysisPartial { parts.append("análisis parcial") }
     return parts.joined(separator: " · ")
+  }
+
+  @ViewBuilder private func structuredSections(_ report: RepoReport) -> some View {
+    if let vuln = report.vulnerabilities, vuln.uniqueIds > 0 || !vuln.packages.isEmpty {
+      SwiftUI.Section("VULNERABILIDADES · OSV") {
+        RowText(
+          name: "\(vuln.uniqueIds) avisos únicos en \(vuln.packageNames) paquetes",
+          detail: "\(vuln.versionMatches) coincidencias en \(vuln.packageVersions) versiones · \(vuln.severityLine)")
+        ForEach(Array(vuln.topAdvisories.enumerated()), id: \.offset) { _, row in
+          VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: "[\(row.advisory.severity.uppercased())] \(row.package)  \(row.advisory.id)")
+              .font(.callout.monospaced())
+            if !row.advisory.title.isEmpty {
+              Text(verbatim: "│ " + row.advisory.title).font(.callout).textSelection(.enabled)
+            }
+            if !row.advisory.url.isEmpty, let url = URL(string: row.advisory.url),
+               row.advisory.url.hasPrefix(osvAddressBase) {
+              Link("Ver el reporte en OSV", destination: url)
+            }
+          }
+        }
+      }
+    }
+    if !report.reviewGroups.isEmpty {
+      SwiftUI.Section("INDICADORES PARA REVISIÓN") {
+        RowText(name: "\(report.reviewWarnings) avisos en \(report.reviewGroups.count) categorías",
+                detail: "")
+        ForEach(Array(report.reviewGroups.enumerated()), id: \.offset) { _, group in
+          VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: "[AVISO] " + group.heading).font(.callout.bold())
+            ForEach(Array(group.evidence.enumerated()), id: \.offset) { _, line in
+              Text(verbatim: "│ " + line).font(.callout.monospaced()).textSelection(.enabled)
+            }
+            ForEach(Array(group.notes.enumerated()), id: \.offset) { _, line in
+              Text(verbatim: line).font(.caption).foregroundStyle(.secondary)
+            }
+          }
+        }
+      }
+    }
+    if !report.coverageRows.isEmpty {
+      SwiftUI.Section("COBERTURA") {
+        ForEach(Array(report.coverageRows.enumerated()), id: \.offset) { _, row in
+          HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(verbatim: row.tag).font(.callout.monospaced())
+            Text(verbatim: row.name).font(.callout)
+            Spacer(minLength: 4)
+            Text(verbatim: row.detail).font(.callout).foregroundStyle(.secondary)
+          }
+        }
+      }
+    }
   }
 
   private func rerun(_ report: RepoReport) {

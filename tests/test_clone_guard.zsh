@@ -130,6 +130,10 @@ test_clone_guard_asks_package_code() {
      _clone_guard_analyze "https://github.com/a/b" ""' _ "$REPO/src/clone-guard.zsh" <<< $'n\ns\ns\n' 2>&1) || {
       print -r -- "falló el análisis: $out"; return 1; }
   [[ $out == *"¿Revisar el código de todos los paquetes? (s/N):"* ]] || { print -r -- "no preguntó: $out"; return 1; }
+  [[ $out == *"Los servidores externos pueden ver tu IP."$'\n'*"Las consultas a OSV incluyen nombres y versiones de paquetes."$'\n'* ]] || {
+    print -r -- "el aviso no va una nota por línea: $out"; return 1; }
+  [[ $out == *"Tarda varios minutos más y no ejecuta nada."$'\n'*"OSV y las fechas de publicación se consultan siempre."* ]] || {
+    print -r -- "el aviso del código no va una nota por línea: $out"; return 1; }
   [[ $out == *"ANALIZADO:--analyze-repo https://github.com/a/b --review-package-code"* ]] || {
     print -r -- "no pasó la opción: $out"; return 1; }
   [[ $out != *"--install"* ]] || { print -r -- "instaló sin pedirlo: $out"; return 1; }
