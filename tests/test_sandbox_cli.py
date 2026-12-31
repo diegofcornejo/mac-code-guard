@@ -284,6 +284,7 @@ class JsonOutput(unittest.TestCase):
                     self.assertNotIn("\u001b", report["text"])
                     self.assertEqual(report["coverage"], [0, 0])
                     self.assertEqual(report["missing"], [])
+                    self.assertIs(report["package_code"], False)
                 path = os.path.join(folder, "Library/Application Support/MacCodeGuard/repositories.json")
                 with open(path, encoding="utf-8") as stream:
                     history = json.load(stream)

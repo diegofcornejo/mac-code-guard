@@ -1053,7 +1053,7 @@ Funcionan en una Terminal nueva, con zsh. `mac-code-guard --help` los muestra to
 | `mac-code-guard --finish-install` | Termina la instalación. Puede tardar dos minutos | 0 listo, 3 alerta, 4 faltan avisos, 5 no se pudo comprobar |
 | `mac-code-guard --test-alert` | Crea una alerta de prueba. Se quita sola en 5 minutos o menos | 0 |
 | `mac-code-guard --show-icon` | Vuelve a mostrar el ícono | 0 |
-| `mac-code-guard --analyze-repo URL [--install]` | [Analiza un repositorio](#analizar-un-repositorio-antes-de-clonarlo) antes de clonarlo | 0 nada, 1 revisa antes, 2 no lo clones, 3 no se pudo, 130 cancelado |
+| `mac-code-guard --analyze-repo URL [--install] [--review-package-code]` | [Analiza un repositorio](#analizar-un-repositorio-antes-de-clonarlo) antes de clonarlo | 0 nada, 1 revisa antes, 2 no lo clones, 3 no se pudo, 130 cancelado |
 | `mac-code-guard clone-guard enable\|disable\|status` | Enciende, apaga o muestra la pregunta antes de clonar un dueño desconocido | 0, o 3 si no se pudo guardar |
 | `mac-code-guard --fix` | Revisa, y pone en marcha el centro de notificaciones si está congelado | Como `--check` |
 | `mac-code-guard --request baseline` | Toma como conocido lo que hay hoy en la Mac. Solo se guarda si no hay alertas ni avisos sin aceptar | 0 |

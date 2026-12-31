@@ -1592,7 +1592,7 @@ class _Ahead:
 
     WORKERS = 4
 
-    def __init__(self, tools, entries, run):
+    def __init__(self, tools, entries, run, code=True):
         from concurrent.futures import ThreadPoolExecutor
         self._tools = tools
         self._run = run
@@ -1602,7 +1602,8 @@ class _Ahead:
         for entry in entries:
             if entry.direct and entry.origin == "registry":
                 self._dates[entry] = self._pool.submit(self._date, entry)
-            self._archives[entry] = self._pool.submit(self._archive, entry)
+            if code:
+                self._archives[entry] = self._pool.submit(self._archive, entry)
 
     def _date(self, entry):
         try:
@@ -1667,7 +1668,7 @@ class AppleGuest:
     def collect(self, inventory, run, code=True):
         import advisories
         entries = tuple(dict.fromkeys(inventory.entries))
-        ahead = _Ahead(self._tools, entries, run)
+        ahead = _Ahead(self._tools, entries, run, code)
         try:
             return advisories.collect(inventory, ahead, run, code)
         finally:

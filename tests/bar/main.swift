@@ -4569,6 +4569,7 @@ func testRepositories() {
     "branch": "main", "commit": String(repeating: "a", count: 40), "conclusion": "no",
     "phases": ["fetch": true, "read": true, "packages": false], "findings": [finding], "missing": ["Falta algo."],
     "unchecked": [], "installed": false, "coverage": [3, 4], "candidates": [], "text": "✗ NO LO CLONES\n",
+    "package_code": true,
   ]
   guard let one = parseRepoReport(report) else { preconditionFailure("no se leyó el informe") }
   same(one.id, "r1")
@@ -4599,9 +4600,10 @@ func testRepositories() {
   same(parseRepoReport(report.merging(["findings": [badDomain]]) { $1 })?.findings[0].urlvoidLink, nil)
   same(one.findings[0].urlvoidLink, nil)
   let omittedFinding = finding.merging(["level": "info", "code": "package_code_omitted"]) { $1 }
-  let withOmitted = parseRepoReport(report.merging(["findings": [omittedFinding]]) { $1 })
+  let withOmitted = parseRepoReport(report.merging(["findings": [omittedFinding], "package_code": false]) { $1 })
   same(withOmitted?.packageCodeRequested, false)
   same(one.packageCodeRequested, true)
+  same(parseRepoReport(report.filter { $0.key != "package_code" })?.packageCodeRequested, false)
 
   // El historial: los últimos 50, del más nuevo al más viejo, y un archivo dañado es una lista vacía.
   var rows: [[String: Any]] = []

@@ -206,16 +206,12 @@ struct RepoReport: Equatable, Identifiable {
   var candidates: [String]
   var text: String
   var checked: Date?
+  var packageCodeRequested: Bool
 
   var shortCommit: String {
     let hex = commit.prefix(40)
     guard commit.count >= 40, hex.allSatisfy({ $0.isHexDigit }) else { return "" }
     return String(commit.prefix(7))
-  }
-
-  /// Si el análisis pidió revisar el código de los paquetes: no tuvo la comprobación omitida.
-  var packageCodeRequested: Bool {
-    !findings.contains { $0.code == "package_code_omitted" }
   }
 
   /// Los pasos de arriba, en orden, con lo que dice cada uno.
@@ -275,7 +271,8 @@ func parseRepoReport(_ value: Any) -> RepoReport? {
     unchecked: (row["unchecked"] as? [String] ?? []).prefix(100).map { cleanRepoText($0, limit: 500) }.filter { !$0.isEmpty },
     checkedCount: checkedCount, totalCount: totalCount,
     candidates: (row["candidates"] as? [String] ?? []).prefix(100).map { cleanRepoText($0, limit: 300) }.filter { !$0.isEmpty },
-    text: (row["text"] as? String).map { String(visible($0).prefix(200_000)) } ?? "", checked: checked)
+    text: (row["text"] as? String).map { String(visible($0).prefix(200_000)) } ?? "", checked: checked,
+    packageCodeRequested: row["package_code"] as? Bool == true)
 }
 
 /// Los últimos 50 informes guardados en `repositories.json`. Un archivo dañado es una lista vacía.

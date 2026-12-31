@@ -124,7 +124,7 @@ def _main(argv: Sequence[str], services: Services) -> int:
     text = report_text(report, False if as_json else _colors())
     save = as_json or os.environ.get("MACGUARD_SAVE_REPORT") == "1"
     if save:
-        payload = _report_json(report, conclusion, text)
+        payload = _report_json(report, conclusion, text, package_code)
         _save_history(payload)
     if as_json:
         sys.stdout.write(json.dumps(payload, ensure_ascii=False) + "\n")
@@ -148,7 +148,7 @@ def _public_domain(one) -> str:
     return text if DOMAIN.fullmatch(text) else ""
 
 
-def _report_json(report, conclusion: str, text: str) -> dict:
+def _report_json(report, conclusion: str, text: str, package_code: bool = False) -> dict:
     """El informe tal como lo lee la ventana: solo datos acotados, ya validados en la Mac."""
     now = datetime.now().astimezone()
     findings = []
@@ -171,6 +171,7 @@ def _report_json(report, conclusion: str, text: str) -> dict:
         "missing": list(report.missing),
         "unchecked": list(report.unchecked),
         "installed": bool(report.installed),
+        "package_code": bool(package_code),
         "coverage": [int(report.coverage[0]), int(report.coverage[1])],
         "candidates": list(report.candidates),
         "text": text,
