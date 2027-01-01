@@ -1,5 +1,21 @@
 # Registro de cambios
 
+## 1.12.1 — 2027-01-01
+
+### Qué cambia para ti
+
+Después de reiniciar la Mac, Apple container queda apagado, y la ventana decía «Falta generar la imagen del sandbox» aunque la imagen estuviera ahí. Ahora dice que está apagado y se enciende solo cuando analizas un repositorio. También lo puedes encender tú, en «Ajustes › Sandbox».
+Además, el sandbox seguía usando el código con el que se armó su imagen la primera vez, aunque actualizaras. Ahora la imagen se arma otra vez cuando una versión nueva cambia lo que va dentro, y la anterior se borra. Por eso tu próximo análisis va a tardar unos minutos más, una sola vez. La imagen nueva ocupa unos 300 MB menos en el disco.
+Si no analizas repositorios, no cambia nada para ti.
+
+### Detalles técnicos
+
+- `apple_container.py` pregunta por el servicio con `container system status` antes de buscar la imagen, y `prepare` lo enciende si hace falta. Antes, cualquier error de `container image inspect` contaba como que la imagen no estaba, y se armaba otra vez. `sandbox_info.py state` dice `running` en cada motor, y mirar el estado no enciende nada.
+- La etiqueta de la imagen ya no es `1.1.0` fija: son 12 caracteres de una huella SHA-256 de la receta y de los archivos de `GUEST_FILES`, que son los únicos del guard que se copian a la imagen, junto con las listas de dominios. Las listas no cuentan para la huella. Una prueba compara `GUEST_FILES` con lo que importan los programas que corren dentro.
+- Cuando la imagen nueva queda lista se borran las anteriores del guard, en Apple container y en la copia privada de Colima. Si no se pudo armar, la anterior se queda.
+- El Python de la imagen se compila sin sus propias pruebas ni la librería estática: de 395 a 307 MB comprimida.
+- «Repositorios» y «Ajustes › Sandbox» comparten el mismo texto, y ya no muestran la etiqueta.
+
 ## 1.12.0 — 2026-12-31
 
 ### Qué cambia para ti
