@@ -1048,6 +1048,13 @@ datos, que son solo de ella.
 **Después de reiniciar la Mac, Apple container está apagado,** y la ventana lo dice. Se enciende solo cuando analizas un
 repositorio, o con «Encender» en «Ajustes › Sandbox». La imagen sigue ahí: no se arma otra vez por eso.
 
+**Recién instalado, a Apple container le falta su kernel de Linux,** y sin él no corre nada. mac-code-guard le pide que
+descargue el que Apple recomienda, una sola vez y antes de armar la imagen. Son cerca de 700 MB: con una conexión lenta puede
+tardar más de una hora. Apple container comprueba la descarga con una huella. Si ya lo tienes, no se descarga.
+
+**Al desinstalar mac-code-guard se borran sus imágenes,** y la copia que se usa con Colima. Apple container, Colima y lo demás
+que tengan se quedan, porque los puede usar otro programa.
+
 ### Preguntar antes de clonar
 
 En «Ajustes › Sandbox» puedes activar «Preguntar antes de cada git clone»; también se enciende o apaga desde la Terminal
@@ -1257,6 +1264,7 @@ agente.
 | Si hay listas de dominios nuevas | GitHub, con el `git fetch` de la búsqueda de versiones | Cada 6 horas |
 | El manifiesto y las listas de dominios nuevas que actualizas | GitHub (`api.github.com` y `raw.githubusercontent.com`) | Cuando pulsas «Actualizar» o «Actualizar ahora» en «Protecciones › Listas» |
 | El instalador de Apple container, cuando lo pides desde Ajustes | github.com | Al pulsar «Descargar…» |
+| El kernel de Linux de Apple container, si no lo tiene | github.com, del proyecto Kata Containers, que es el que Apple recomienda | La primera vez que se arma la imagen del sandbox |
 | La imagen de la máquina virtual de Colima, si no está en caché | Su origen público | La primera vez que Colima crea una máquina |
 | Qué piden los paquetes que tú permitiste, como `esbuild` | El registro de npm | Cuando instalas un proyecto, si no lo sabe ya |
 | Lo que publican los paquetes permitidos que tienen scripts, y lo que usan, para compararlos y correr esa copia | El registro público de npm | Con yarn 1, después de instalar en una Terminal con npm-guard |

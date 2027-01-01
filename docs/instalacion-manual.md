@@ -358,3 +358,6 @@ contaste en el repositorio, y que [CHANGELOG.md](../CHANGELOG.md) diga que la ve
    `~/Library/Application Support/MacCodeGuard/respaldos`. Ahí están las copias de tus archivos, y las de `~/.npmrc` y
    `~/.yarnrc.yml` pueden tener contraseñas de npm. Si dejaste las protecciones, al lado queda `protections.json`, que dice cómo
    estaban antes esos archivos: sirve para quitarlas después, si vuelves a instalar mac-code-guard.
+
+   Si analizaste repositorios, la imagen del sandbox ya se borró. Apple container y Colima se quedan, porque los puede usar
+   otro programa.

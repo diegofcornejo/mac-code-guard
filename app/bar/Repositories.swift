@@ -4,6 +4,7 @@
 import Foundation
 
 let maxRepos = 4 << 20  // los últimos 50 informes, sin código
+let sandboxLimit: Double = 10_800  // segundos: descargar el kernel de Apple container puede tardar
 
 /// Los motores del sandbox, en el orden en que se intentan (sección 5.2 del diseño). Apple container primero;
 /// luego Colima, y Podman muy pronto.

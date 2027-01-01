@@ -113,6 +113,25 @@ delete_data() {
   fi
 }
 
+# delete_sandbox: la imagen del sandbox en Apple container, y la copia privada que se usa con Colima. El motor no se quita: lo
+# puede usar otro programa. Si algo falla solo queda espacio ocupado, así que se dice y se sigue.
+delete_sandbox() {
+  local copy=$HOME/Library/Caches/mac-code-guard-sandbox said
+  local -a container=({/usr/local,/opt/homebrew}/bin/container(N*))
+  [[ -z $SYS ]] || container=("$MACGUARD_TEST_ROOT/bin/container"(N*))  # en una prueba, nunca el de verdad
+  if [[ -e $copy || -L $copy ]]; then
+    rm -rf -- "$copy" 2>/dev/null && good 'se borró la copia de la imagen del sandbox que se usaba con Colima.' ||
+      note "no se pudo borrar «$copy», que es la copia de la imagen del sandbox. Puedes borrar esa carpeta."
+  fi
+  (( $#container )) && [[ -f $CODE/repos/sandbox_remove.py ]] || return 0
+  if ! said=$(/usr/bin/env -i HOME="$HOME" "$PYTHON" -I -B "$CODE/repos/sandbox_remove.py" "$container[1]" 2>/dev/null); then
+    note 'no se pudo mirar si quedó la imagen del sandbox en Apple container. Solo ocupa espacio. Con «container system start» y «container image list» la ves, y con «container image delete» y su nombre la borras.'
+  elif [[ -n $said ]]; then
+    good "$said"
+    note 'Apple container sigue instalado, porque lo puede usar otro programa. Si armar la imagen le dejó una caché y no la necesitas, se borra con «container builder delete --force».'
+  fi
+}
+
 # complete CARPETA: tiene lo que uninstall-root.zsh necesita.
 complete() {
   local lib=$1/lib name
@@ -217,6 +236,7 @@ else
   delete_data
 fi
 rm -rf -- "$CACHE" 2>/dev/null || bad "no se pudo borrar «$CACHE»."
+delete_sandbox
 defaults delete $ID.bar > /dev/null 2>&1  # lo que recuerda el ícono. Si nunca se abrió, no hay nada
 
 if [[ -d $BACKUPS ]]; then

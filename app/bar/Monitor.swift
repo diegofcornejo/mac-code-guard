@@ -330,7 +330,7 @@ final class Monitor: ObservableObject {
                    then: @escaping (Outcome) -> Void) {
     repository.async { [self] in
       let outcome = run(place.words(for: .analyzeRepo(address, install, packageCode)),
-                        environment: place.environment, limit: 3600)
+                        environment: place.environment, limit: sandboxLimit)
       DispatchQueue.main.async { then(outcome) }
     }
   }
@@ -365,7 +365,7 @@ final class Monitor: ObservableObject {
     sandboxInstalling = true
     sandboxInstallProblem = nil
     repository.async { [self] in
-      let outcome = run(place.words(for: .installSandbox), environment: place.environment, limit: 3600)
+      let outcome = run(place.words(for: .installSandbox), environment: place.environment, limit: sandboxLimit)
       DispatchQueue.main.async { [self] in
         sandboxInstalling = false
         if outcome.code == 0, let state = parseSandboxState(Data(outcome.output.utf8)) {
@@ -419,7 +419,7 @@ final class Monitor: ObservableObject {
     sandboxPreparing = true
     sandboxProblem = nil
     repository.async { [self] in
-      let outcome = run(place.words(for: .prepareSandbox), environment: place.environment, limit: 1800)
+      let outcome = run(place.words(for: .prepareSandbox), environment: place.environment, limit: sandboxLimit)
       DispatchQueue.main.async { [self] in
         sandboxPreparing = false
         if outcome.code == 0, let state = parseSandboxState(Data(outcome.output.utf8)) {

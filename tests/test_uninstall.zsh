@@ -541,3 +541,53 @@ test_damaged_copy_is_uninstalled_from_the_clone() {
     not grep -q mac-code-guard "$HOSTS"
   done
 }
+
+# --- La imagen del sandbox ---
+
+# a_container: un programa `container` simulado, con esas imágenes. Anota lo que le piden en $T/container.
+a_container() {
+  print -rl -- "$@" > "$T/images"
+  : > "$T/container"
+  script container "T='$T'"'
+    echo "$*" >> "$T/container"
+    case "$1 $2" in
+      "system status") [ ! -e "$T/stopped" ] ;;
+      "system start") [ ! -e "$T/broken" ] && rm -f "$T/stopped" ;;
+      "system stop") touch "$T/stopped" ;;
+      "system df") echo "{\"images\": {\"sizeInBytes\": $(($(grep -c . "$T/images") * 1200000000))}}" ;;
+      "image list") cat "$T/images" ;;
+      "image delete") grep -vxF "$3" "$T/images" > "$T/left"; mv "$T/left" "$T/images" ;;
+      *) exit 1 ;;
+    esac'
+}
+
+test_the_sandbox_image_is_deleted() {
+  working
+  a_container alpine:3.22 mac-code-guard-sandbox:0123456789ab
+  mkdir -p "$T/home/Library/Caches/mac-code-guard-sandbox"
+  print x > "$T/home/Library/Caches/mac-code-guard-sandbox/mac-code-guard-sandbox_0123456789ab.tar"
+  person "$INSTALLED/install/uninstall.zsh" --keep-protections
+  exits 0
+  says 'Bien: se borró la imagen del sandbox' '1,2 GB' 'Apple container sigue instalado' 'container builder delete --force'
+  same "$(<"$T/images")" alpine:3.22
+  [[ ! -e $T/home/Library/Caches/mac-code-guard-sandbox ]]
+}
+
+test_without_a_sandbox_image_nothing_is_said() {
+  working
+  a_container alpine:3.22
+  person "$REPO/install/uninstall.zsh" --keep-protections
+  exits 0
+  lacks sandbox 'Apple container'
+  same "$(<"$T/images")" alpine:3.22
+}
+
+test_a_sandbox_image_that_stays_does_not_stop_the_uninstall() {
+  working
+  a_container mac-code-guard-sandbox:0123456789ab
+  touch "$T/stopped" "$T/broken"
+  person "$REPO/install/uninstall.zsh" --keep-protections
+  exits 0
+  says 'Nota: no se pudo mirar si quedó la imagen del sandbox' 'container image list' 'sudo -k' 'se borraron el registro'
+  lacks 'Mal:'
+}

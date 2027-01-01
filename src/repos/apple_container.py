@@ -37,6 +37,7 @@ from guest.isolation import Probes, Result, verify_isolation
 from image import Image
 from protocol import Run, receive
 
+KERNEL_LIMIT = 7200                # segundos para descargar el kernel: con 1 Mbit/s alcanza
 MIN_VERSION = "1.8.0"              # la mínima probada (2026-12-28)
 NAME_PREFIX = "mac-code-guard"     # el nombre del contenedor y de su red
 READ_MEMORY_GB = 2                 # §6.5: la lectura
@@ -220,6 +221,11 @@ class AppleContainer:
         reference = getattr(self._backend, "_reference", "")
         if image_ready(reference):
             return True
+        install_kernel = getattr(self._backend, "install_kernel", None)
+        if callable(install_kernel) and install_kernel(say) is not True:
+            if callable(say):
+                say("No se pudo descargar el kernel de Apple container. Mira que la Mac tenga internet y prueba otra vez.")
+            return False
         if callable(say):
             say("No se encontró la imagen del sandbox; se genera ahora. Puede tardar unos minutos.")
         context = stage_context()
@@ -682,8 +688,20 @@ class CLI:
             return True
         if callable(say):
             say("Apple container está apagado; se enciende ahora.")
-        self._cli("system", "start", timeout=120)
+        self._cli("system", "start", "--disable-kernel-install", timeout=120)
         return self.running()
+
+    def install_kernel(self, say=None) -> bool:
+        """Descarga el kernel de Linux que recomienda Apple container, si no lo tiene. Devuelve si quedó puesto.
+
+        Recién instalado no lo trae: `system start` pregunta si lo descarga, y aquí nadie contesta. Queda encendido, pero sale
+        con error y no puede armar ni correr nada. Con el kernel puesto sale con 0, y no descarga nada.
+        """
+        if self._cli("system", "start", timeout=120)[0] == 0:
+            return True
+        if callable(say):
+            say("A Apple container le falta su kernel de Linux; se descarga ahora, una sola vez. Son cerca de 700 MB.")
+        return self._cli("system", "start", "--enable-kernel-install", timeout=KERNEL_LIMIT)[0] == 0
 
     def image_ready(self, reference: str) -> bool:
         """Si la imagen de esa referencia ya está en el motor. Con el servicio apagado no se sabe: mira antes `running`."""
@@ -694,7 +712,6 @@ class CLI:
 
     def build_image(self, context: str) -> bool:
         """Construye la imagen del sandbox desde la receta del guard. Devuelve si quedó lista."""
-        self._cli("system", "start", timeout=120)
         file = os.path.join(context, CONTAINERFILE)
         if not os.path.isfile(file):
             return False
@@ -708,10 +725,42 @@ class CLI:
         """Borra las imágenes anteriores del guard, y solo esas. Si no se puede, quedan ocupando disco y nada más."""
         if OWN_IMAGE.fullmatch(self._reference) is None:
             return
-        code, out, _ = self._cli("image", "list", "-q", timeout=30)
-        for name in out.splitlines() if code == 0 else ():
-            if name != self._reference and OWN_IMAGE.fullmatch(name):
+        for name in self._own_images() or ():
+            if name != self._reference:
                 self._cli("image", "delete", name, timeout=120)
+
+    def _own_images(self):
+        """Las imágenes del guard que hay en el motor, o None si no se pudo saber."""
+        code, out, _ = self._cli("image", "list", "-q", timeout=30)
+        return [name for name in out.splitlines() if OWN_IMAGE.fullmatch(name)] if code == 0 else None
+
+    def _images_size(self) -> int:
+        """Lo que ocupan todas las imágenes en el disco, en bytes, o 0 si no se pudo saber."""
+        code, out, _ = self._cli("system", "df", "--format", "json", timeout=60)
+        try:
+            return int(json.loads(out)["images"]["sizeInBytes"]) if code == 0 else 0
+        except (ValueError, TypeError, KeyError):
+            return 0
+
+    def delete_images(self):
+        """Borra todas las imágenes del guard, para desinstalar. Devuelve (cuántas, bytes libres), o None si alguna queda.
+
+        Un servicio apagado se enciende para mirar, y se deja apagado otra vez.
+        """
+        was_running = self.running()
+        if not was_running and not self.start_service():
+            return None
+        try:
+            names = self._own_images()
+            if not names:
+                return None if names is None else (0, 0)
+            before = self._images_size()
+            for name in names:
+                self._cli("image", "delete", name, timeout=120)
+            return (len(names), max(0, before - self._images_size())) if self._own_images() == [] else None
+        finally:
+            if not was_running:
+                self._cli("system", "stop", timeout=60)
 
     def create(self, name, command, image, token):
         network = network_name(name)

@@ -427,7 +427,8 @@ struct RepositoriesView: View {
           ProgressView().controlSize(.small)
           RowText(name: "Descargando Apple container…",
                   detail: "Se comprueban la huella y la firma de Apple. Después se abre el instalador y, si es la "
-                    + "primera vez, se genera la imagen del sandbox; puede tardar unos minutos.")
+                    + "primera vez, se descargan su kernel de Linux, de cerca de 700 MB, y lo que lleva la imagen del "
+                    + "sandbox. Con una conexión lenta puede tardar más de una hora.")
         } else {
           RowText(
             name: "Falta el sandbox",

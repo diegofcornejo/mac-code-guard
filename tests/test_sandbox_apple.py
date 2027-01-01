@@ -6,6 +6,7 @@ probado el 2026-12-28, que el aislamiento se demuestra antes de exponer datos y 
 si cambia la configuración, y que la retirada borra los datos y no solo la máquina.
 """
 import ast
+import json
 import os
 import shutil
 import subprocess
@@ -607,20 +608,28 @@ class ImageReference(unittest.TestCase):
 
 
 class FakeContainer:
-    """El programa `container`: si su servicio está encendido, y qué imágenes tiene."""
+    """El programa `container`: si su servicio está encendido, si tiene su kernel y qué imágenes tiene."""
 
-    def __init__(self, images=(), running=True, starts=True, builds=True):
+    def __init__(self, images=(), running=True, starts=True, builds=True, kernel=True, downloads=True):
         self.images, self.is_running, self.starts, self.builds = list(images), running, starts, builds
-        self.calls = []
+        self.kernel, self.downloads = kernel, downloads
+        self.calls, self.limits = [], {}
 
     def __call__(self, words, timeout=120.0, input=None, env=None):
         order = tuple(words[1:])
         self.calls.append(order)
+        self.limits[order] = timeout
         if order[:2] == ("system", "status"):
             return (0 if self.is_running else 1), "", ""
         if order[:2] == ("system", "start"):
             self.is_running = self.is_running or self.starts
-            return (0 if self.is_running else 1), "", ""
+            if "--enable-kernel-install" in order:
+                self.kernel = self.kernel or self.downloads
+            # Sin kernel y sin opción, pregunta si lo instala. Nadie contesta: queda encendido y sale con 1.
+            return (0 if self.is_running and (self.kernel or "--disable-kernel-install" in order) else 1), "", ""
+        if order[:2] == ("system", "stop"):
+            self.is_running = False
+            return 0, "", ""
         if not self.is_running:
             return 1, "", "XPC connection error"
         if order[:2] == ("image", "inspect"):
@@ -630,10 +639,13 @@ class FakeContainer:
         if order[:2] == ("image", "delete"):
             self.images.remove(order[2])
             return 0, "", ""
+        if order[:2] == ("system", "df"):
+            return 0, json.dumps({"images": {"sizeInBytes": 1_000_000_000 * len(self.images)}}), ""
         if order[0] == "build":
-            if self.builds:
+            built = self.builds and self.kernel
+            if built:
                 self.images.append(order[order.index("-t") + 1])
-            return (0 if self.builds else 1), "", ""
+            return (0 if built else 1), "", ""
         raise AssertionError(order)
 
     def built(self):
@@ -663,7 +675,32 @@ class Service(unittest.TestCase):
     def test_a_running_service_is_not_started_again(self):
         fake = FakeContainer([self.NOW])
         self.assertEqual(self.prepare(fake), (True, []))
-        self.assertNotIn(("system", "start"), fake.calls)
+        self.assertFalse([one for one in fake.calls if one[:2] == ("system", "start")])
+
+    def test_without_its_kernel_it_is_downloaded_before_the_build(self):
+        for running in (False, True):
+            with self.subTest(running=running):
+                fake = FakeContainer(running=running, kernel=False)
+                ready, said = self.prepare(fake)
+                self.assertTrue(ready, said)
+                install = ("system", "start", "--enable-kernel-install")
+                self.assertLess(fake.calls.index(install), fake.calls.index(fake.built()[0]))
+                self.assertGreaterEqual(fake.limits[install], 3600)  # son cerca de 700 MB
+                self.assertEqual(len([one for one in said if "kernel" in one and "700 MB" in one]), 1)
+
+    def test_with_its_kernel_nothing_is_downloaded(self):
+        fake = FakeContainer(running=False)
+        ready, said = self.prepare(fake)
+        self.assertTrue(ready)
+        self.assertNotIn(("system", "start", "--enable-kernel-install"), fake.calls)
+        self.assertFalse([one for one in said if "kernel" in one])
+
+    def test_if_the_kernel_is_not_downloaded_it_says_so_and_does_not_build(self):
+        fake = FakeContainer(running=False, kernel=False, downloads=False)
+        ready, said = self.prepare(fake)
+        self.assertFalse(ready)
+        self.assertIn("No se pudo descargar el kernel", said[-1])
+        self.assertEqual(fake.built(), [])
 
     def test_if_it_does_not_start_it_says_so_and_does_not_build(self):
         fake = FakeContainer([self.NOW], running=False, starts=False)
@@ -690,6 +727,40 @@ class Service(unittest.TestCase):
         fake = FakeContainer(["mac-code-guard-sandbox:1.1.0"])
         self.assertTrue(self.prepare(fake, "mcg-sandbox:test")[0])
         self.assertEqual(fake.images, ["mac-code-guard-sandbox:1.1.0", "mcg-sandbox:test"])
+
+
+class Removal(unittest.TestCase):
+    """Lo que se borra al desinstalar: las imágenes del guard, y nada más."""
+
+    OURS = ["mac-code-guard-sandbox:1.1.0", "mac-code-guard-sandbox:" + "d" * 12]
+    OTHERS = ["alpine:3.22", "mac-code-guard-sandbox:prueba", "debian@sha256:" + "b" * 64]
+
+    def remove(self, fake):
+        with mock.patch.object(apple_container, "_run", side_effect=fake):
+            return apple_container.CLI("", container="/nonexistent/container").delete_images()
+
+    def test_it_deletes_only_the_images_of_the_guard_and_says_how_much(self):
+        fake = FakeContainer(self.OTHERS + self.OURS)
+        self.assertEqual(self.remove(fake), (2, 2_000_000_000))
+        self.assertEqual(fake.images, self.OTHERS)
+        self.assertTrue(fake.is_running)
+
+    def test_a_stopped_service_is_left_as_it_was(self):
+        fake = FakeContainer(self.OTHERS + self.OURS, running=False, kernel=False)
+        self.assertEqual(self.remove(fake)[0], 2)
+        self.assertEqual(fake.images, self.OTHERS)
+        self.assertFalse(fake.is_running)
+        self.assertNotIn(("system", "start", "--enable-kernel-install"), fake.calls)
+
+    def test_without_images_there_is_nothing_to_delete(self):
+        self.assertEqual(self.remove(FakeContainer(self.OTHERS)), (0, 0))
+
+    def test_it_fails_if_it_does_not_start_or_one_stays(self):
+        self.assertIsNone(self.remove(FakeContainer(self.OURS, running=False, starts=False)))
+        fake = FakeContainer(self.OURS)
+        stuck = lambda words, **kw: (1, "", "") if words[1:3] == ["image", "delete"] else fake(words, **kw)
+        with mock.patch.object(apple_container, "_run", side_effect=stuck):
+            self.assertIsNone(apple_container.CLI("", container="/nonexistent/container").delete_images())
 
 
 class SandboxInfoImage(unittest.TestCase):
