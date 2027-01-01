@@ -388,7 +388,7 @@ prepare_copy() {
     repos/sandbox/{Containerfile,image.lock} \
     repos/data/{known,pass_through,rdap,shared_hosting,suffixes}.txt \
     repos/data/lists.json \
-    install/uninstall{.command,{,-root}.zsh}; do
+    install/{update.command,uninstall{.command,{,-root}.zsh}}; do
     [[ -s $NEXT/$name ]] || fail "falta $name. Compila otra vez."
   done
   own_by_root "$NEXT"

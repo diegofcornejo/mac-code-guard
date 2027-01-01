@@ -34,6 +34,8 @@ struct Place: Equatable {
 
   /// Lo que abre la Terminal para desinstalar. Solo root lo puede cambiar.
   var uninstaller: String { code + "/install/uninstall.command" }
+  /// Y para instalar una versión nueva.
+  var updater: String { code + "/install/update.command" }
 
   /// Se mira cada vez: la app sigue abierta cuando una actualización de las Command Line Tools se lleva el de antes.
   var python: String { Place.python(in: code) }
@@ -78,7 +80,7 @@ enum Order: Equatable {
   case checkUpdate
   case review(key: String, digest: String, state: EventState)  // con lo que estaba en pantalla
   case clear, export(String)
-  case forgetShowIcon
+  case forgetShowIcon, forgetShowWindow
   case list, validate(ListChange)
   case projects, forget(String)  // en los que confía la persona. Con la ruta, como está en la lista
   case updateWait(was: Int)  // lleva el número nuevo a los archivos de la persona. `was`: los días de antes
@@ -109,7 +111,7 @@ enum Order: Equatable {
     case .review: return "No se marcó como revisada"
     case .clear: return "No se borró el registro"
     case .export: return "No se exportó el registro"
-    case .forgetShowIcon: return "No se pudo quitar el pedido"
+    case .forgetShowIcon, .forgetShowWindow: return "No se pudo quitar el pedido"
     case .list: return "No se pudo leer la lista"
     case .validate: return "No se cambió nada"
     case .projects: return "No se pudo leer la lista"
@@ -156,6 +158,7 @@ extension Place {
     case .clear: return events + ["clear"]
     case .export(let path): return events + ["export", path]
     case .forgetShowIcon: return library("store.py") + [data, "remove", "request-show-icon"]
+    case .forgetShowWindow: return library("store.py") + [data, "remove", "request-show-window"]
     case .validate(let change):
       // own_list.py necesita los indicadores, y solo zsh los sabe leer.
       return ["/bin/zsh", "-f", "-c", "source \"$1\" && exec \"${@:2}\"", "zsh", code + "/lib/indicators.zsh"]
@@ -252,6 +255,14 @@ private func spawn(_ words: [String], _ environment: [String: String], output: P
   return posix_spawn(&process, words[0], &files, &options, arguments + [nil], variables + [nil]) == 0 ? process : nil
 }
 
+/// Si la persona puede usar `sudo`, como lo mira install/shared.zsh. Si no se puede saber, no.
+func isAdministrator() -> Bool {
+  guard let person = getpwuid(getuid())?.pointee, let admin = getgrnam("admin")?.pointee.gr_gid else { return false }
+  var groups = Array(repeating: Int32(-1), count: 256), count = Int32(groups.count)
+  _ = getgrouplist(person.pw_name, Int32(bitPattern: person.pw_gid), &groups, &count)
+  return groups.contains(Int32(bitPattern: admin))
+}
+
 /// Espera a que termine, así que no se llama desde el hilo principal. `limit` son segundos: events.py espera su turno
 /// hasta 10. `ending` es la señal con la que se termina uno que se pasa; solo las pruebas la cambian.
 func run(_ words: [String], environment: [String: String], limit: Double = 30, ending: Int32 = SIGKILL) -> Outcome {
@@ -320,7 +331,7 @@ func problem(_ order: Order, _ outcome: Outcome) -> String? {
   case (.forget, 1): return "Ese proyecto ya no está en la lista, o la lista no se pudo cambiar. Mírala otra vez."
   case (.projects, _), (.forget, _): return reinstall  // falló npm-guard.py: lo que dice Python no es para la persona
   case (.export(let path), _) where said.contains(path): return "No se puede guardar ahí. Prueba en otra carpeta."
-  case (.review, _), (.clear, _), (.export, _), (.forgetShowIcon, _):
+  case (.review, _), (.clear, _), (.export, _), (.forgetShowIcon, _), (.forgetShowWindow, _):
     let reason = said.replacingOccurrences(of: #"^(events|store)\.py: "#, with: "", options: .regularExpression)
     guard !reason.isEmpty else { return reinstall }
     return "El motivo: «\(oneLine(reason, 600))». Si nombra un archivo, quítalo de «~/Library/Application Support/"

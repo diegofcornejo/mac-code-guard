@@ -1,4 +1,5 @@
-# Lo que comparten las partes que corren como la persona: check-prereqs.zsh, start.zsh, verify.zsh y uninstall.zsh.
+# Lo que comparten las partes que corren como la persona: install.zsh, check-prereqs.zsh, start.zsh, verify.zsh,
+# update.command y uninstall.zsh.
 # El paso de administrador no carga nada de aquí.
 
 setopt extended_glob
@@ -80,6 +81,96 @@ other_shell() {
   [[ $shell != zsh ]] || return 1
   REPLY="tu Terminal usa ${${shell//[^a-zA-Z0-9._-]/?}:-otro programa}: npm-guard y la orden mac-code-guard solo cargan en zsh. Lo demás sí funciona."
 }
+
+is_admin() { [[ " $(id -Gn 2>/dev/null) " == *' admin '* ]]; }
+
+is_yes() { [[ $1 == [sS](|[iI]|í|Í) ]]; }  # lo que contestó la persona
+
+# --- Instalar y actualizar ---
+
+# De dónde se publica, como lo muestra check-prereqs.zsh: sin usuario. Aquí, también sin «.git».
+ADDRESSES=({https://github.com/,github.com:,ssh://github.com/}diegofcornejo/mac-code-guard)
+
+done_with() { print -r -- "✓ $1"; }
+
+# no_alerts: no hay una alerta sin revisar. Si la hay, o si no se puede saber, lo dice y falla: no es momento de poner la
+# contraseña.
+no_alerts() {
+  local alerts
+  if ! alerts=$(state waiting); then
+    print -ru2 -- 'No se pudo leer si hay una alerta. Haz clic en el candado de la barra de menú y mira qué dice «Estado».'
+    return 1
+  fi
+  [[ -n $alerts ]] || return 0
+  print -ru2 -- "Hay una alerta sin resolver:"$'\n'"${(F)${(f)alerts}/#/  - }"
+  print -ru2 -- 'Atiéndela antes, en «Registro», en la ventana que abre el candado. Hasta entonces no pongas tu contraseña.'
+  return 1
+}
+
+# is_watching: la vigilancia contestó hace poco, así que esta Mac ya se está revisando. Una hora del futuro no demuestra nada.
+is_watching() {
+  local -a said=(${=$(state watch)})
+  (( ${said[1]:-0} > EPOCHSECONDS - ANSWER_AGE && ${said[1]:-0} <= EPOCHSECONDS ))
+}
+
+# Lo que se dice con una alerta, antes o después de instalar.
+ALERT_HELP="Hay una alerta: $ALERT_STEPS
+Los pasos completos están en «Qué hacer ante una alerta»: $ADDRESSES[1]#qué-hacer-ante-una-alerta"
+
+# no_malware PROGRAMA: lo busca con ese mac-code-guard.zsh, antes de la contraseña y cuando nadie está vigilando la Mac. Sale
+# con 3 si hay una alerta y con 1 si no se pudo revisar, y dice por qué.
+no_malware() {
+  local said
+  integer code=0
+  print -r -- 'Buscando rastros de malware conocido…'
+  said=$(/bin/zsh -f "$1" --check 2>&1 < /dev/null) || code=$?
+  if (( code == 1 )); then
+    print -r -- "$said"$'\n\n'"$ALERT_HELP"
+    return 3
+  elif [[ $code != (0|5) || ( $code == 5 && ${said##*$'\n'} != Resultado:* ) ]]; then
+    print -r -- "$said"
+    return 1
+  fi
+  done_with "No hay alertas. ${said##*$'\n'}"
+  [[ ${said##*$'\n'} != Resultado:* ]] ||
+    print -r -- '  Es normal: los avisos los verás al final, en la ventana, y desde la Terminal no se puede revisar todo.'
+}
+
+# as_admin: el paso de administrador, con lo que dejó build.zsh. Sale con el código de install-root.zsh, que ya dijo por qué si
+# no terminó. La contraseña la recibe sudo: nunca pasa por aquí.
+# Deja CHANGED en 1 si cambió algo, y STOPPED en 1 si la persona apretó Ctrl+C. Una cosa no quita la otra: si install-root.zsh ya
+# empezó a cambiar algo, no le hace caso y termina. Por eso lo que dice va a un archivo: dentro de $(…), Ctrl+C se llevaría su
+# código, y aquí se diría que no se instaló nada.
+CHANGED=0 STOPPED=0
+as_admin() {
+  setopt local_options local_traps
+  local stage=$CACHE/stage before=$(installed_folder) file said line writer reader
+  local program=$stage/install/install-root.zsh
+  integer code=0
+  file=$(mktemp "$CACHE/said.XXXXXX") && exec {writer}> "$file" {reader}< "$file" && /bin/rm -f -- "$file" || {
+    print -ru2 -- "No se pudo escribir en «$CACHE»."
+    return 1
+  }
+  print -r -- "
+Falta el paso de administrador. Pon tu contraseña, o tu huella si la activaste para sudo. Si pasan 5 minutos sin ponerla,
+aprieta Ctrl+C y empieza otra vez. Es esta orden:
+
+  sudo -k /bin/zsh -f ${(qq)program} ${(qq)stage}
+"
+  trap 'STOPPED=1' INT
+  sudo -k /bin/zsh -f "$program" "$stage" >&$writer || code=$?
+  exec {writer}>&-
+  said=$(<&$reader)
+  exec {reader}<&-
+  [[ $code != (0|3) && $(installed_folder) == "$before" ]] || CHANGED=1
+  # Solo lo que no dice siempre. Lo del permiso lo sabe mejor la vigilancia, cuando arranca.
+  for line in "${(@f)said}"; do
+    [[ -z $line || $line == (Quedó instalada|Los dominios de la lista,|La app lanzadora|LAUNCHER=)* ]] || print -r -- "$line"
+  done
+  return code
+}
+# install-root.zsh pone una carpeta nueva en el lugar de la que había.
+installed_folder() { /usr/bin/stat -f %i "$ROOT_DIR" 2>/dev/null; }
 
 # --- Los agentes ---
 

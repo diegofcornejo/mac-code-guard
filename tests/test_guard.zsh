@@ -865,6 +865,21 @@ test_finish_install_with_a_warning() {
   stop_watch
 }
 
+# Al actualizar ya hay línea base, y «Ver qué falta…» no sale en el menú.
+test_finish_install_with_a_warning_after_the_first_time() {
+  prepare
+  start_watch QUICK_EVERY=2 REST=1
+  guard --finish-install
+  exits 0
+  launch_item ~/Library/LaunchAgents/a.plist /usr/bin/true
+  guard --finish-install
+  exits 4
+  says --accept '«Abrir mac-code-guard…»' '«Registro»'
+  [[ $OUT != *'Ver qué falta'* ]]
+  one_line
+  stop_watch
+}
+
 test_finish_install_with_an_accepted_warning() {
   prepare
   proxy 10.0.0.1

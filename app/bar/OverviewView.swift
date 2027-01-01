@@ -70,7 +70,7 @@ struct OverviewView: View {
         RowText(
           name: "Hay una versión nueva (\(version))",
           detail: updates.isInstalling ? (updates.installNote ?? "Instalando…")
-            : (updates.installProblem ?? "Puedes instalarla desde aquí. macOS te pedirá la contraseña."))
+            : (updates.installProblem ?? updates.installNote ?? "Puedes instalarla desde aquí."))
         Button("Qué cambió") {
           if let event = whatChanged(monitor.build, monitor.update) { open(event) } else { show(Page.changelog.url) }
         }

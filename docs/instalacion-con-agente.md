@@ -4,6 +4,9 @@ Esta guía es para ti, el agente. Lee todo hasta [Pregunta esto antes de empezar
 pregunta. Después sigue una sola parte: [Instalar](#instalar), que son los pasos 0 a 7, [Actualizar](#actualizar) o
 [Desinstalar](#desinstalar).
 
+**No uses `install.zsh`.** Es para que una persona instale sola, en su Terminal: a ti no te deja, y no cambia nada. Esta guía
+hace lo mismo, con cada parte por separado. Lo mismo vale para `install/update.command`.
+
 **¿Hay una alerta, o el ícono está rojo?** Ve directo a [Si hay una alerta](#si-hay-una-alerta).
 
 ## Palabras de esta guía
@@ -122,7 +125,7 @@ Estas líneas necesitan algo más:
 | `Mal:` «no están las Command Line Tools de Apple, o están incompletas.» | Corre `xcode-select --install`, y pídele a la persona que pulse el botón de instalar y te avise cuando termine. Tarda varios minutos. |
 | `Mal:` «el clon está en …, y macOS no deja buscar versiones nuevas ahí.» | Pregúntale a la persona si puedes mover la carpeta, por ejemplo a su carpeta personal. Desde ahí, `CLON` es la ruta nueva. |
 | `Ojo:` «hay archivos cambiados en el clon» | No sigas todavía. [Muestra los cambios del clon](#palabras-de-esta-guía). Sigue solo si la persona dice que ella hizo cada uno y que lo quiere instalar así. Si no, **detente**: ella averigua de dónde salieron. Si no lo logra, ve a [Si hay una alerta](#si-hay-una-alerta). |
-| `Ojo:` «el clon no es la última versión publicada.» | Ofrécele correr `git -C "CLON" pull --ff-only`. Después lee esta guía otra vez, porque pudo cambiar, y repite este paso: si sale lo mismo, detente. Si no quiere, pregúntale si lo instalas así. Sigue solo si dice que sí. |
+| `Ojo:` «el clon no es la última versión publicada.» | Ofrécele correr `git -C "CLON" switch main` y `git -C "CLON" pull --ff-only`. Después lee esta guía otra vez, porque pudo cambiar, y repite este paso: si sale lo mismo, detente. Si no quiere, pregúntale si lo instalas así. Sigue solo si dice que sí. |
 | `Ojo:` «no se pudo saber si el clon es la versión publicada» | La línea dice por qué y qué hacer. Si es clonar otra vez, ofrécele hacerlo: desde ahí, `CLON` es la ruta nueva. Repite este paso. Si sale lo mismo, pregúntale si lo instalas así. Sigue solo si dice que sí. |
 | `Ojo:` «no se pudo preguntar cuál es la versión publicada» o «ahí no hay ninguna versión publicada» | No se sabe si este clon es la versión publicada. Pregúntale si lo instalas así. Sigue solo si dice que sí. |
 | `Ojo:` «el clon no dice de dónde viene» | **Detente:** no se sabe si es este repositorio. |
@@ -512,11 +515,13 @@ git -C "CLON" status --porcelain
 ```zsh
 git -C "CLON" rev-parse HEAD
 cat "CLON/VERSION"
+git -C "CLON" switch main
 git -C "CLON" pull --ff-only
 cat "CLON/VERSION"
 ```
 
-Anota los dos primeros: el commit es el `ANTES` del punto 3, y la versión es la que tenía el clon. Si el `pull` falla,
+Anota los dos primeros: el commit es el `ANTES` del punto 3, y la versión es la que tenía el clon. El `switch` hace falta si la
+persona actualizó antes con «Instalar…», que deja el clon en la etiqueta de esa versión. Si el `switch` o el `pull` falla,
 detente: no intentes `git merge` ni `git reset`. El último dice la versión nueva. Si es igual a la instalada, no hay nada que
 actualizar: corre el [paso 7](#paso-7-comprobar) y dile a la persona cómo está. Si es más vieja que la instalada, detente.
 

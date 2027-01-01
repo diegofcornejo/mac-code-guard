@@ -30,7 +30,7 @@ final class UninstallActions: ObservableObject {
       }
       open(monitor.place.uninstaller) { [self] opened in
         isBusy = false
-        if !opened { showCommand() }
+        if !opened { offerCommand("zsh \"\(monitor.place.code)/install/uninstall.zsh\"", ask: ask, copy: copy) }
       }
     }
   }
@@ -41,13 +41,11 @@ final class UninstallActions: ObservableObject {
         "Hay una alerta sin resolver, y desinstalar borra el registro de lo que pasó. Atiéndela antes.", []) { _ in }
     return false
   }
+}
 
-  private func showCommand() {
-    let command = "zsh \"\(monitor.place.code)/install/uninstall.zsh\""
-    ask("No se pudo abrir la Terminal", "Ábrela tú y pega esto:\n\n\(command)", ["Copiar", "Cerrar"]) { [self] in
-      if $0 { copy(command) }
-    }
-  }
+/// Cuando macOS no pudo abrir la Terminal: lo mismo, para pegarlo.
+func offerCommand(_ command: String, ask: WaitActions.Ask, copy: @escaping (String) -> Void) {
+  ask("No se pudo abrir la Terminal", "Ábrela tú y pega esto:\n\n\(command)", ["Copiar", "Cerrar"]) { if $0 { copy(command) } }
 }
 
 /// Con la Terminal de Apple, aunque la persona use otra. Abre un archivo y no la controla: no hace falta el permiso de

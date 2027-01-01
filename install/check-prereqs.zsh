@@ -51,7 +51,7 @@ check_tools() {
 }
 
 check_person() {
-  [[ " $(id -Gn 2>/dev/null) " == *' admin '* ]] ||
+  is_admin ||
     note 'tu usuario no es administrador de esta Mac. Uno de los pasos necesita a alguien que lo sea, con su contraseña.'
   ! other_shell || note "$REPLY"
 }
@@ -138,7 +138,7 @@ check_clone() {
   elif [[ -z $REPLY ]]; then
     warn 'ahí no hay ninguna versión publicada: no tiene la rama main.'
   elif [[ ${REPLY%%$'\t'*} != $head ]]; then
-    warn 'el clon no es la última versión publicada. Con «git pull --ff-only» se pone al día.'
+    warn 'el clon no es la última versión publicada. En esa carpeta, «git switch main» y «git pull --ff-only» lo ponen al día.'
   elif [[ -z $changes ]]; then
     good 'el clon es la última versión publicada.'
   fi

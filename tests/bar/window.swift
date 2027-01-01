@@ -980,6 +980,8 @@ final class WaitStage {
   private(set) var copied: [String] = []
   private(set) var opened: [String] = []  // lo que se abrió con la Terminal
   private(set) var uninstall: UninstallActions!
+  private(set) var updates: UpdateActions!
+  var isAdministrator = true
   private var follow: (Bool) -> Void = { _ in }
   private var finish: (Bool) -> Void = { _ in }
 
@@ -992,9 +994,13 @@ final class WaitStage {
     }
     uninstall = UninstallActions(
       monitor, copy: copy, open: { [unowned self] in (opened, finish) = (opened + [$0], $1) }, ask: ask)
+    updates = UpdateActions(
+      monitor, copy: copy, open: { [unowned self] in (opened, finish) = (opened + [$0], $1) },
+      isAdministrator: { [unowned self] in isAdministrator }, ask: ask)
     window.contentView = NSHostingView(rootView: SettingsView(
       monitor: monitor, choice: WindowChoice(), notifier: Notifier(), icon: IconSwitch(isOn: true),
-      wait: WaitActions(monitor, copy: copy, ask: ask), updates: UpdateActions(monitor), uninstall: uninstall, showIcon: { _ in }, open: { _ in }))
+      wait: WaitActions(monitor, copy: copy, ask: ask), updates: updates, uninstall: uninstall,
+      showIcon: { _ in }, open: { _ in }))
     monitor.start()
   }
 
@@ -1156,6 +1162,92 @@ func testUninstall() {
   mac.close()
   mac.open(toUninstall)
   check(wait(until: isSeen), "no se llega al botón con la ventana cerrada")
+  mac.close()
+}
+
+/// «Instalar…» abre la Terminal, donde sudo acepta la huella. Quien no es administrador sigue con el cuadro de macOS, que recibe
+/// la contraseña de otra persona.
+func testUpdate() {
+  turnOnReader()
+  let mac = Stage(), place = Place(testRoot: folder), version = "9999.0.0"
+  let stage = WaitStage(place) { _ in fatalError("No hay nada compilado: no se llega a pedir la contraseña") }
+  let found = try! JSONSerialization.data(withJSONObject: ["version": version, "summary": "x"])
+  try! found.write(to: URL(fileURLWithPath: place.data + "/update.json"))
+  stage.monitor.refresh()
+  let question = [
+    "Instalar mac-code-guard 9999.0.0",
+    "Se abrirá la Terminal: ahí se descarga la versión publicada, se compila y se instala. Te pedirá la contraseña, o la huella si la activaste para sudo.",
+    "Abrir la Terminal", "Cancelar",
+  ]
+  let refusal = ["No se puede actualizar", "Hay una alerta sin resolver. Atiéndela antes de instalar una versión nueva."]
+  func press(line: UInt = #line) {
+    check(
+      wait { button("Instalar…", in: stage.window)?.isAccessibilityEnabled?() == true },
+      "no se puede pulsar: \(stage.said)", line: line)
+    _ = button("Instalar…", in: stage.window)?.accessibilityPerformPress?()
+  }
+  func boxes(_ expected: [[String]], _ step: String, line: UInt = #line) {
+    check(stage.boxes == expected, "\(step): \(stage.boxes)", line: line)
+  }
+
+  // Una pregunta aunque se pulse dos veces, y cancelar no abre nada.
+  press()
+  stage.updates.install(version)
+  boxes([question], "dos clics")
+  stage.answer(false)
+  check(stage.opened.isEmpty, "canceló y abrió \(stage.opened)")
+
+  // Al aceptar se abre una sola vez, el archivo instalado, y la ventana dice dónde sigue.
+  press()
+  stage.answer(true)
+  stage.updates.install(version)
+  boxes([question, question], "mientras se abre")
+  check(stage.opened == [place.code + "/install/update.command"], "\(stage.opened)")
+  stage.terminalOpens(true)
+  let note = "Se abrió la Terminal: sigue ahí. Si la cerraste, puedes empezar otra vez."
+  check(wait { stage.said.contains(note) }, "no dice dónde sigue: \(stage.said)")
+
+  // Si no se pudo, queda el comando para copiarlo.
+  press()
+  stage.answer(true)
+  stage.terminalOpens(false)
+  let command = "zsh \"\(place.code)/install/update.command\""
+  check(
+    stage.boxes.last == ["No se pudo abrir la Terminal", "Ábrela tú y pega esto:\n\n\(command)", "Copiar", "Cerrar"],
+    "\(stage.boxes.last ?? [])")
+  stage.answer(true)
+  check(stage.copied == [command], "\(stage.copied)")
+  check(wait { !stage.said.contains(note) }, "dice que se abrió: \(stage.said)")
+
+  // Sin ser administrador: el cuadro de siempre, y no la Terminal. Aquí no hay un clon, así que no pasa de ahí.
+  stage.isAdministrator = false
+  press()
+  check(
+    stage.boxes.last == [
+      question[0],
+      "Se descargará la versión publicada, se compilará y se instalará en tu Mac. macOS pedirá la contraseña de un administrador.",
+      "Instalar", "Cancelar",
+    ], "\(stage.boxes.last ?? [])")
+  stage.answer(true)
+  check(wait { stage.said.contains("No se sabe dónde está el clon.") }, "no preparó: \(stage.said)")
+  check(stage.opened.count == 2, "abrió la Terminal: \(stage.opened)")
+  stage.isAdministrator = true
+
+  // La alerta aparece con la pregunta a la vista.
+  press()
+  mac.keepOpen(1, reviewed: false, ["level": "alerta"])
+  stage.monitor.refresh()
+  check(wait { stage.monitor.hasUnresolvedAlert }, "no se vio la alerta")
+  let before = stage.boxes
+  stage.answer(true)
+  boxes(before + [refusal], "con una alerta nueva")
+  press()
+  boxes(before + [refusal, refusal], "con la alerta de antes")
+  check(stage.opened.count == 2, "abrió la Terminal con una alerta: \(stage.opened)")
+
+  // En «Estado» está el mismo botón.
+  mac.open(.overview)
+  check(wait { spoken(mac.window.contentView).contains("Puedes instalarla desde aquí.") }, "no está en «Estado»")
   mac.close()
 }
 
@@ -1465,7 +1557,7 @@ let groups = [
   "whole": testLogComesBackWhole,
   "recommend": testRecommendations, "browsers": testBrowsers, "watchcard": testBrowserWatchCard,
   "watchrow": testBrowserWatchRow, "tight": testTightWindow,
-  "npmswitch": testNpmGuardSwitch, "uninstall": testUninstall, "finish": testFinishInstall,
+  "npmswitch": testNpmGuardSwitch, "uninstall": testUninstall, "update": testUpdate, "finish": testFinishInstall,
   "reads": testReadsOnlyInTheLog,
   "stops": testStopLeavesCleanEvent, "listswarning": testListsWarning,
 ]

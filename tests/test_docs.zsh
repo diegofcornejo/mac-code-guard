@@ -36,7 +36,7 @@ every_document() {
 every_program() {
   local -a FILES
   every_file || return
-  PROGRAMS=("$REPO/"${^${(M)FILES:#(src|app|install)/*}})
+  PROGRAMS=("$REPO/"${^${(M)FILES:#((src|app|install)/*|install.zsh)}})
 }
 
 # search PATRÓN RUTA…: las líneas con PATRÓN, que es de Python. No sale con error si no hay ninguna.

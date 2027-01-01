@@ -14,7 +14,8 @@ Cómo cambiar mac-code-guard, probarlo sin instalarlo y publicar una versión. L
 | `app/` | Las dos apps y su ícono, `AppIcon.icns`, con el dibujo de donde sale, `AppIcon.svg` |
 | `app/launcher/` | La app de la vigilancia, la única que puede tener Acceso total al disco, y solo lo necesita para «Vigilar tu navegador». `parent.plist` es la regla de que solo launchd la inicie |
 | `app/bar/` | La app del ícono, la ventana y las notificaciones. Lo que decide qué mostrar no usa la pantalla, y así se prueba: `Model.swift` (lo que se lee), `Overview.swift` (lo que dice «Estado»), `LogRows.swift` (las filas de «Registro»: una por hallazgo, con su historia), `Sections.swift` (las otras secciones y a dónde lleva cada clic), `Recommendations.swift` (qué se recomienda y cuándo se recuerda), `Browsers.swift` (cómo está cada navegador), `Notices.swift` (los avisos y el menú), `Commands.swift` (lo que se le pide a la vigilancia, y lo que corre como administrador), `WatchList.swift` (la lista de dominios y archivos, los proyectos en que confía la persona, y las filas y el buscador de «Listas») y `Monitor.swift` (que junta todo). `MainWindow.swift` es la ventana, `LogTable.swift` la tabla de «Registro», `Ask.swift` las preguntas, `Uninstall.swift` lo que hace «Desinstalar…» antes de abrir la Terminal, y cada sección tiene su archivo, que termina en `View.swift`: `ListsView.swift` es «Protecciones › Listas» |
-| `install/` | Los scripts de instalar, comprobar y desinstalar |
+| `install.zsh` | Lo que corre la persona para instalar: llama en orden a los de `install/` y decide cuándo detenerse |
+| `install/` | Los scripts de instalar, actualizar, comprobar y desinstalar |
 | `launchd/` | Los tres agentes de arranque |
 | `tools/` | Lo que usa quien publica una versión y el Action diario de las listas. No se instala. `lists-manifest.py` escribe el manifiesto de las cinco listas en `src/repos/data/lists.json`; `update-names.py` reescribe `names.py` con los nombres de `PACKAGES` |
 | `.github/workflows/` | El Action diario de las listas, `lists.yml`: actualiza las tres públicas, escribe el manifiesto y abre o actualiza el issue de los dominios de OSV |
@@ -95,7 +96,7 @@ macOS la cierra y deja un informe de error. La de prueba no lleva esa regla.
 Quedan en `~/Library/Caches/mac-code-guard-build/test`, con otro identificador, y no reemplazan a las instaladas. Cada vez se
 borra lo que había en esa carpeta: solo queda la última que compilaste.
 
-**No corras los demás scripts de `install/` para probar.** Cambian tu Mac de verdad.
+**No corras `install.zsh` ni los demás scripts de `install/` para probar.** Cambian tu Mac de verdad.
 
 ## De qué commit salió lo instalado
 

@@ -314,3 +314,23 @@ test_verify_wrong_use() {
   exits 1
   says 'no está instalado'
 }
+
+# install.zsh comprueba antes de que la persona termine: que falte ese paso no es un fallo, y lo demás sí.
+test_verify_before_the_person_finishes() {
+  working
+  rm "$DATA/baseline.txt"
+  person "$CLONE/install/verify.zsh" --not-finished
+  exits 0
+  says 'Nota: falta terminar la instalación.' 'Todo está instalado y funcionando.'
+  lacks Mal:
+  rm "$T/loaded/bar"
+  person "$CLONE/install/verify.zsh" --not-finished
+  exits 1
+  says 'Mal:' 'Algo no está bien'
+  local -a args
+  for args in --otra '--not-finished --bar-will-restart' '--not-finished x'; do
+    person "$CLONE/install/verify.zsh" ${=args}
+    exits 2
+    says 'Uso: zsh install/verify.zsh [--bar-will-restart | --not-finished].'
+  done
+}

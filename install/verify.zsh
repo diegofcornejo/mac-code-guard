@@ -217,12 +217,13 @@ other_zshrc() {
   REPLY="tu Terminal no lee ~/.zshrc, porque ZDOTDIR la lleva a «${(V)file}». Mira que ahí esté la línea que carga MacCodeGuard/shell.zsh: sin ella no hay npm-guard."
 }
 
-BAR_WILL_RESTART=0
-if [[ $# == 1 && $1 == --bar-will-restart ]]; then
-  BAR_WILL_RESTART=1
-elif (( $# )); then
-  quit 2 'Uso: zsh install/verify.zsh [--bar-will-restart].'
-fi
+BAR_WILL_RESTART=0 BEFORE_FINISHING=0
+case "$# ${1-}" in
+  '0 ') ;;
+  '1 --bar-will-restart') BAR_WILL_RESTART=1 ;;
+  '1 --not-finished') BEFORE_FINISHING=1 ;;
+  *) quit 2 'Uso: zsh install/verify.zsh [--bar-will-restart | --not-finished].' ;;
+esac
 [[ -d $CLONE/src && -d $CLONE/launchd ]] || quit 1 'Corre el verify.zsh del clon: el de la carpeta instalada no tiene con qué comparar.'
 [[ -d $ROOT_DIR ]] || quit 1 'mac-code-guard no está instalado en esta Mac.'
 [[ -x $PYTHON ]] || quit 1 'Faltan las Command Line Tools de Apple. Instálalas con «xcode-select --install».'
@@ -244,8 +245,8 @@ else
 fi
 finds hosts_unblocked check_hosts_block || good 'esta Mac bloquea los dominios de la lista.'
 if is_finished; then
-elif (( BAR_WILL_RESTART )); then
-  note "$NOT_FINISHED"  # actualizar no lo termina, y tampoco falló por eso
+elif (( BAR_WILL_RESTART || BEFORE_FINISHING )); then
+  note "$NOT_FINISHED"  # le toca a la persona: ni actualizar ni install.zsh fallaron por eso
 else
   bad "$NOT_FINISHED"
 fi

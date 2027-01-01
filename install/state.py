@@ -5,7 +5,8 @@ Uso: state.py DATA watch        «HORA PERMISO INCOMPLETA»: la última vez que 
      state.py DATA unread       los títulos de lo que sigue sin poder leer y nadie revisó, uno por línea
      state.py DATA unread_seen  los de lo que sigue sin poder leer y alguien ya revisó: `--pending` no los muestra
      state.py DATA alerts       los de las alertas abiertas, también las que alguien marcó como revisadas
-     state.py DATA waiting      los de las que nadie revisó. Son las que muestra `mac-code-guard --pending`
+     state.py DATA waiting      los de las que nadie revisó. Son las que muestra `mac-code-guard --pending`. Sale con 1 si el
+                                ícono está rojo y no se sabe por cuál
      state.py DATA reviewed     los de las que alguien ya revisó
      state.py DATA own LISTA    lo que la persona agregó a la lista de dominios y archivos
 Sale con 1 si algo no se pudo leer, y con 2 si el uso es incorrecto.
@@ -57,7 +58,10 @@ def answer(data: str, order: str, *rest: str) -> List[str]:
             ANSWERS.get(status.get("incomplete"), "unknown"),
         ))]
     if order in CHOICES:
-        return titles(data, CHOICES[order])
+        found = titles(data, CHOICES[order])
+        if order == "waiting" and not found and load(data, STATUS).get("state") == "alert":
+            raise ValueError(STATUS)
+        return found
     own = own_list.load(rest[0])
     return [*own.domains, *(f"~/{path}" for path in own.files)]
 

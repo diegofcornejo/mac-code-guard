@@ -222,6 +222,17 @@ watch_says() {
 }
 watch_now() { sh "$T/watch" 2>/dev/null || true; }  # sale con error si encuentra algo dañado
 
+# red_without_a_name: el ícono está rojo y la lista de lo que sigue abierto se perdió. Así queda cuando otro programa la borra.
+red_without_a_name() {
+  watch_now
+  "$PYTHON" -I -B -c '
+import json, sys
+with open(sys.argv[1]) as file: status = json.load(file)
+status.update(state="alert", message="Falta confirmar si una alerta sigue abierta", unreviewed=0)
+with open(sys.argv[1], "w") as file: json.dump(status, file)' "$DATA/status.json"
+  print '{}' > "$DATA/open.json"
+}
+
 # status_is_from SEGUNDOS: lo último que dijo la vigilancia es de hace tanto. Con un número negativo, del futuro.
 status_is_from() {
   "$PYTHON" -I -B -c '

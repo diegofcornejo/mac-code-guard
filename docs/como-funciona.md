@@ -987,8 +987,9 @@ la Terminal, con `mcg npm-guard proyectos`.
 
 Hay malware que roba contraseñas con cuadros falsos. Los de mac-code-guard salen **solo** en estos momentos:
 
-- Al instalar, actualizar o desinstalar, en el paso de administrador. Tú pegas el comando en la Terminal, o tu agente te
-  avisa antes de abrir el cuadro.
+- Al instalar o actualizar, en el paso de administrador. Es en la Terminal, y antes sale la orden completa, que empieza con
+  `sudo -k`. Si usas un agente, te avisa antes de abrir el cuadro. Si no eres administrador y pulsas «Instalar…», el
+  cuadro sale cuando la versión nueva ya se compiló.
 - En la Terminal, justo después de que respondes «s» al último paso de desinstalar.
 - Al darle el permiso en Ajustes.
 - Justo después de que pulsas un botón para agregar o quitar algo de tu lista. En la ventana, macOS puede recordarla unos
@@ -1110,10 +1111,20 @@ información con `git fetch`: no cambia ningún archivo del clon y nunca instala
 haya una etiqueta nueva. El `VERSION` de la etiqueta tiene que coincidir con su nombre.
 
 Si hay una versión nueva, «Estado» muestra «Hay una versión nueva (X.Y.Z)» con un botón «Instalar…», y «Ajustes › Versión»
-tiene el mismo botón. Al pulsarlo, la app valida el clon, trae la versión publicada, la compila y pide la contraseña en el
-cuadro de macOS; después pone las protecciones, enciende la vigilancia, comprueba la instalación y se reinicia con la versión
-nueva. Nunca instala sola: siempre hay que pulsar el botón y escribir la contraseña. Si se cancela la contraseña, no cambia
-nada.
+tiene el mismo botón. Al pulsarlo y confirmar, se abre la Terminal de Apple con `install/update.command`, que solo root puede
+cambiar. Valida el clon, trae la versión publicada, la compila y corre el paso de administrador con `sudo`: pones la contraseña,
+o la huella si la activaste para `sudo`. Después pone las protecciones, enciende la vigilancia, comprueba la instalación y la app
+se reinicia con la versión nueva. Espera a que aprietes Intro, para que alcances a leer cómo quedó.
+
+- **Nunca instala sola:** siempre hay que pulsar el botón y poner la contraseña o la huella. Sin eso, no cambia nada.
+- **Con una alerta sin resolver no empieza.** Se mira al pulsar, al abrir la Terminal y justo antes de la contraseña. Si la
+  vigilancia está detenida, primero busca malware conocido.
+- **Cuando empieza a instalar, cerrar la ventana no lo corta:** termina solo.
+- **Si no eres administrador,** no se abre la Terminal: lo hace la app, y macOS pide la contraseña de alguien que lo sea.
+- **Si dice «Quedó a medias»,** la versión nueva ya está puesta y falta terminar. Corre el comando que muestra.
+- **Para usar la huella con `sudo`,** hay que activarla una vez. Apple lo deja preparado: copia
+  `/etc/pam.d/sudo_local.template` como `/etc/pam.d/sudo_local` y quítale el `#` a la línea de `pam_tid.so`. mac-code-guard no
+  cambia ese archivo.
 
 **El aviso de una versión nueva nunca te pide pegar un comando ni escribir una contraseña.** Lo que dice de los cambios lo
 escribe quien publica la versión, y sale con «>» en cada línea. Si ahí te piden algo así, no lo hagas: alguien pudo tomar la
@@ -1224,8 +1235,8 @@ pasan dos cosas hasta que lo instales otra vez:
 - `verify.zsh` termina con 1 y dice «el Python que anotó la instalación ya no se puede correr».
 - Tu lista no se puede cambiar. Dice «No se cambió nada: a mac-code-guard le falta una parte. Vuelve a instalarlo.»
 
-Se arregla repitiendo la instalación desde el clon, sin desinstalar: pasos 1 a 5 de la
-[instalación manual](instalacion-manual.md), o pídeselo a tu agente.
+Se arregla repitiendo la instalación desde el clon, sin desinstalar: corre `zsh install.zsh` en esa carpeta, o pídeselo a tu
+agente.
 
 ## Lo que pregunta por internet
 

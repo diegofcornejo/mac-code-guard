@@ -23,7 +23,7 @@ conocido, llamado «Contagious Interview».
 - Revisa las extensiones, los perfiles y los puentes de tus navegadores si enciendes «Vigilar tu navegador» en «Recomendaciones». Instalar no pide el permiso de Acceso total al disco: solo se necesita para eso.
 - Analiza la dirección de un repositorio antes de clonarlo, en una máquina desechable, y te dice si conviene.
 - Antes de un `git clone` de un dueño desconocido, te pregunta si lo analizas en la máquina desechable, lo clonas una vez, confías en ese dueño o cancelas.
-- Cuando hay una versión nueva, «Estado» y «Ajustes › Versión» muestran un botón «Instalar…» que actualiza la app y pide tu contraseña de macOS.
+- Cuando hay una versión nueva, «Estado» y «Ajustes › Versión» muestran un botón «Instalar…» que la instala en la Terminal, con tu contraseña o tu huella.
 
 **npm-guard viene encendido.** Puedes cambiarlo en «Ajustes › General» o con `mcg npm-guard disable`,
 `mcg npm-guard enable` y `mcg npm-guard status`. Al apagarlo, dejan de revisarse las instalaciones y Yarn 1
@@ -63,10 +63,21 @@ Todos los comandos están en [Cómo funciona](docs/como-funciona.md#los-comandos
 
 ## Instalar
 
-Necesitas macOS 14 o más nueva. No hace falta una cuenta de GitHub ni dar el permiso de Acceso total al disco. Si quieres
-que revise tus navegadores, enciende «Vigilar tu navegador» en «Recomendaciones», que muestra el paso a paso. Sigue la
-[instalación manual](docs/instalacion-manual.md) o, si usas un agente de programación, la
-[instalación con agente](docs/instalacion-con-agente.md).
+Necesitas macOS 14 o más nueva y ser administrador de la Mac. Abre la Terminal y pega esto:
+
+```zsh
+git clone https://github.com/diegofcornejo/mac-code-guard.git "$HOME/mac-code-guard" && zsh "$HOME/mac-code-guard/install.zsh"
+```
+
+Mira que la Mac esté lista, busca malware conocido antes de pedirte la contraseña, compila e instala. Si algo no está bien, se
+detiene y dice qué hacer. Al final se abre la ventana de mac-code-guard: ahí confirmas los avisos, si hay, y pulsas «Terminar la
+instalación».
+
+- **¿Prefieres ir paso por paso, o no eres administrador?** Sigue la [instalación manual](docs/instalacion-manual.md).
+- **¿Usas un agente de programación?** Dale la [instalación con agente](docs/instalacion-con-agente.md).
+
+No hace falta una cuenta de GitHub ni dar el permiso de Acceso total al disco. Si quieres que revise tus navegadores, enciende
+«Vigilar tu navegador» en «Recomendaciones», que muestra el paso a paso.
 
 ## Qué hacer ante una alerta
 
@@ -163,7 +174,7 @@ developers: someone poses as a recruiter and asks you to clone a repository or i
 - Checks your browser extensions, profiles, and bridges if you turn on "Watch your browser" in "Recommendations". Installing doesn't ask for Full Disk Access: it's only needed for that.
 - Analyzes a repository address before cloning it, in a disposable machine, and tells you whether to clone it.
 - Before a `git clone` from an unknown owner, asks whether to analyze it in the disposable machine, clone it once, trust that owner, or cancel.
-- When a new version is available, "Status" and "Settings › Version" show an "Install…" button that updates the app and asks for your macOS password.
+- When a new version is available, "Status" and "Settings › Version" show an "Install…" button that installs it in the Terminal, with your password or Touch ID.
 
 **npm-guard is on by default.** Use Settings › General or `mcg npm-guard disable`, `mcg npm-guard enable`
 and `mcg npm-guard status`. Turning it off stops automatic checks and lets Yarn 1 run any package's install
@@ -197,10 +208,22 @@ All commands are in [How it works](docs/como-funciona.md#los-comandos).
 
 ### Install
 
-You need macOS 14 or newer. No GitHub account is required, and you don't have to give it Full Disk Access. If you want it
-to check your browsers, turn on "Watch your browser" in "Recommendations", which shows the step by step. Follow the
-[manual installation](docs/instalacion-manual.md), or the
-[installation with an agent](docs/instalacion-con-agente.md) if you use a programming agent.
+You need macOS 14 or newer and an administrator account on the Mac. Open the Terminal and paste this:
+
+```zsh
+git clone https://github.com/diegofcornejo/mac-code-guard.git "$HOME/mac-code-guard" && zsh "$HOME/mac-code-guard/install.zsh"
+```
+
+It checks that the Mac is ready, looks for known malware before asking for your password, then builds and installs. If something
+is wrong, it stops and tells you what to do. At the end the mac-code-guard window opens: review the notices there, if any, and
+click "Terminar la instalación" (Finish the installation). The app and its messages are in Spanish.
+
+- **Would you rather go step by step, or aren't you an administrator?** Follow the
+  [manual installation](docs/instalacion-manual.md).
+- **Do you use a programming agent?** Give it the [installation with an agent](docs/instalacion-con-agente.md).
+
+No GitHub account is required, and you don't have to give it Full Disk Access. If you want it to check your browsers, turn on
+"Watch your browser" in "Recommendations", which shows the step by step.
 
 ### What to do when you get an alert
 

@@ -58,7 +58,8 @@ final class WaitActions: ObservableObject {
   }
 }
 
-/// Buscar una versión nueva ahora, y dejar la nota de cómo fue.
+/// Buscar una versión nueva ahora, y dejar la nota de cómo fue. E instalarla: en la Terminal, donde `sudo` acepta la huella, o con
+/// el cuadro de macOS si la persona no es administradora, porque ahí puede poner su contraseña alguien que lo sea.
 final class UpdateActions: ObservableObject {
   typealias Ask = (_ title: String, _ text: String, _ buttons: [String], _ then: @escaping (Bool) -> Void) -> Void
 
@@ -67,37 +68,77 @@ final class UpdateActions: ObservableObject {
   @Published private(set) var isInstalling = false
   @Published private(set) var installNote: String?
   @Published private(set) var installProblem: String?
+  private var isAsking = false  // con la pregunta a la vista, o mientras se abre la Terminal
   private let monitor: Monitor
+  private let copy: (String) -> Void
+  private let open: (String, @escaping (Bool) -> Void) -> Void
+  private let canUseSudo: () -> Bool
   private let ask: Ask
-  /// `ask` es la de la ventana, menos en las pruebas.
-  init(_ monitor: Monitor, ask: @escaping Ask = { _, _, _, then in then(false) }) {
-    (self.monitor, self.ask) = (monitor, ask)
+
+  /// Lo que no se pasa es lo de verdad, menos en las pruebas. `ask` es la de la ventana.
+  init(
+    _ monitor: Monitor, copy: @escaping (String) -> Void = copyToClipboard,
+    open: @escaping (String, @escaping (Bool) -> Void) -> Void = openInTerminal,
+    isAdministrator: @escaping () -> Bool = isAdministrator, ask: @escaping Ask
+  ) {
+    (self.monitor, self.copy, self.open, canUseSudo, self.ask) = (monitor, copy, open, isAdministrator, ask)
   }
 
   func search() {
     guard !isBusy else { return }
     isBusy = true
     note = nil
+    if !isInstalling { installNote = nil }  // se ve la nota de esta búsqueda
     monitor.ask(.checkUpdate) { [self] outcome in
       isBusy = false
       note = problem(.checkUpdate, outcome) ?? oneLine(outcome.output, 240)
     }
   }
 
-  /// Pregunta, prepara, pide la contraseña, termina de configurar y reinicia la app.
+  /// Pregunta, y abre la Terminal. Ahí sigue install/update.command.
   func install(_ version: String) {
-    guard !isInstalling else { return }
-    if monitor.hasUnresolvedAlert {
-      ask("No se puede actualizar", "Hay una alerta sin resolver. Atiéndela antes de instalar una versión nueva.", []) { _ in }
-      return
-    }
+    guard !isInstalling, !isAsking, canUpdate() else { return }
+    isAsking = true
+    let inTerminal = canUseSudo()
     ask("Instalar mac-code-guard \(version)",
-        "Se descargará la versión publicada, se compilará y se instalará en tu Mac. macOS te pedirá la contraseña.",
-        ["Instalar", "Cancelar"]) { [self] yes in
-      if yes { begin(version) }
+        inTerminal
+          ? "Se abrirá la Terminal: ahí se descarga la versión publicada, se compila y se instala. Te pedirá la contraseña, o la huella si la activaste para sudo."
+          : "Se descargará la versión publicada, se compilará y se instalará en tu Mac. macOS pedirá la contraseña de un administrador.",
+        [inTerminal ? "Abrir la Terminal" : "Instalar", "Cancelar"]) { [self] yes in
+      guard yes, canUpdate() else {  // pudo aparecer una alerta con la pregunta a la vista
+        isAsking = false
+        return
+      }
+      if inTerminal {
+        openUpdater()
+      } else {
+        isAsking = false
+        begin(version)
+      }
     }
   }
 
+  private func canUpdate() -> Bool {
+    guard monitor.hasUnresolvedAlert else { return true }
+    ask("No se puede actualizar", "Hay una alerta sin resolver. Atiéndela antes de instalar una versión nueva.", []) { _ in }
+    return false
+  }
+
+  private func openUpdater() {
+    (installNote, installProblem) = (nil, nil)
+    open(monitor.place.updater) { [self] opened in
+      isAsking = false
+      if opened {
+        installNote = "Se abrió la Terminal: sigue ahí. Si la cerraste, puedes empezar otra vez."
+      } else {
+        offerCommand("zsh \"\(monitor.place.code)/install/update.command\"", ask: ask, copy: copy)
+      }
+    }
+  }
+
+  // --- Con el cuadro de macOS ---
+
+  /// Prepara, pide la contraseña, termina de configurar y reinicia la app.
   private func begin(_ version: String) {
     isInstalling = true
     installProblem = nil
@@ -436,7 +477,7 @@ struct SettingsView: View {
       RowText(
         name: versionText(build, monitor.update, now: Date()),
         detail: updates.isInstalling ? (updates.installNote ?? "Instalando…")
-          : (updates.installProblem ?? updates.note ?? "Busca una versión nueva cada día. Nunca se instala sola."))
+          : (updates.installProblem ?? updates.installNote ?? updates.note ?? "Busca una versión nueva cada día. Nunca se instala sola."))
       if let version = monitor.newVersion {
         Button(updates.isInstalling ? "Instalando…" : "Instalar…") { updates.install(version) }
           .disabled(updates.isInstalling)

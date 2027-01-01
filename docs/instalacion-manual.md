@@ -1,14 +1,14 @@
 # Instalar, actualizar o desinstalar sin un agente
 
-Son siete pasos. Toma unos 10 minutos. Necesitas macOS 14 o más nueva y la contraseña de un administrador de la Mac. No hace
-falta una cuenta de GitHub. Está probado en macOS 27.3 con Apple silicon: en las demás desde la 14 debería funcionar, pero no
+Es un comando, y también está [paso a paso](#paso-a-paso). Necesitas macOS 14 o más nueva y la contraseña de un administrador de
+la Mac. No hace falta una cuenta de GitHub. Está probado en macOS 27.3 con Apple silicon: en las demás desde la 14 debería funcionar, pero no
 está probado.
 
 **Si un paso falla y no lo puedes arreglar,** no sigas. Puede ser una falla de mac-code-guard: cuéntala en
 [su repositorio](https://github.com/diegofcornejo/mac-code-guard), sin contraseñas ni llaves.
 [Lee esto antes de copiar lo que salió.](como-funciona.md#antes-de-mandarle-el-registro-a-alguien)
 
-- [Instalar](#instalar)
+- [Instalar](#instalar) con un comando, o [paso a paso](#paso-a-paso)
 - [Actualizar](#actualizar)
 - [Desinstalar](#desinstalar)
 
@@ -16,6 +16,43 @@ está probado.
 
 **¿Ya empezaste antes y salió una alerta?** No repitas los pasos. Primero haz lo que dice
 [Qué hacer ante una alerta](../README.md#qué-hacer-ante-una-alerta).
+
+Abre la Terminal y pega esto:
+
+```zsh
+git clone https://github.com/diegofcornejo/mac-code-guard.git "$HOME/mac-code-guard" && zsh "$HOME/mac-code-guard/install.zsh"
+```
+
+Hace los pasos de abajo, en el mismo orden, y dice una línea por cada uno:
+
+1. Mira que la Mac esté lista y que el clon venga de este repositorio. Si sale una línea «Ojo:», la muestra y te pregunta si
+   sigue. [Aquí dice qué significa cada una.](#1-comprueba-que-tu-mac-está-lista)
+2. Busca malware conocido. **Con una alerta se detiene, aunque la reconozcas,** y no llega a pedir la contraseña. Haz lo que dice
+   [Qué hacer ante una alerta](../README.md#qué-hacer-ante-una-alerta). Si es tuya sin ninguna duda, sigue el
+   [paso a paso](#paso-a-paso).
+3. Compila, muestra la orden de administrador y la corre. Ahí pones tu contraseña, o tu huella si la activaste para `sudo`. Si
+   pasan 5 minutos sin ponerla, aprieta Ctrl+C y corre el comando otra vez.
+4. Pone las protecciones de npm, pnpm, bun, yarn y la Terminal, enciende la vigilancia y comprueba todo. Si una protección no
+   quedó, sale al final, en «Queda pendiente:», con lo que hay que hacer.
+5. Abre la ventana de mac-code-guard. **Falta un paso, y es tuyo:** confirma los avisos, si hay, y pulsa «Terminar la
+   instalación», como dice el [paso 6](#6-haz-la-revisión-inicial).
+
+Después cierra las Terminales que ya estaban abiertas, porque siguen sin protección, y lee
+[Qué hacer ante una alerta](../README.md#qué-hacer-ante-una-alerta), antes de necesitarlo. Acepta también las notificaciones
+cuando mac-code-guard las pida.
+
+**¿Se detuvo?** Lo último que dice es si cambió algo. «No se instaló nada» quiere decir que todo sigue como estaba. «Quedó a
+medias» quiere decir que la parte de administrador ya está: arregla lo que dice y corre el comando que muestra, que es
+`install.zsh` otra vez. Se puede repetir las veces que haga falta. Si la carpeta `mac-code-guard` ya existe, `git clone` no
+sigue: si es de este repositorio, entra en ella y corre `git switch main`,
+`git pull --ff-only` y `zsh install.zsh`.
+
+**Si no eres administrador,** `install.zsh` no empieza. Sigue con un agente y [su guía](instalacion-con-agente.md).
+
+### Paso a paso
+
+Es lo mismo, con cada parte por separado: sirve para leer cada una antes de correrla, o si `install.zsh` se detuvo. Son siete
+pasos, y toma unos 10 minutos.
 
 Abre la Terminal. Si usa otro programa que no sea zsh, como fish o bash, escribe `zsh` y pulsa Enter. Clona el repositorio en
 una carpeta que **no** sea Escritorio, Documentos, Descargas ni iCloud Drive: macOS no deja que la búsqueda de versiones
@@ -194,7 +231,7 @@ usaste el botón:
     varias, mira cada una. Cuando no quede ninguna, conecta la Mac y corre el comando otra vez.
   - Si es una falsa alarma, cuéntala en el repositorio y espera la versión que la corrija. Si estás seguro, puedes conectar la
     Mac otra vez. El ícono sigue en rojo hasta esa versión, o hasta que marques la alerta como revisada. Cuando salga, corre
-    `git pull --ff-only` en la carpeta del clon, lee esta guía otra vez y empieza por el paso 1.
+    `git switch main` y `git pull --ff-only` en la carpeta del clon, lee esta guía otra vez y empieza por el paso 1.
   - Si ya sabes qué fue y está resuelto, el título empieza con «Ya no se ve» en el registro. Márcala como revisada y corre el
     comando otra vez.
 - **«No se pudo comprobar: …»** Haz clic en el ícono, elige «Abrir mac-code-guard…» y mira en «Registro» qué faltó y por qué:
@@ -236,9 +273,10 @@ La orden `mac-code-guard` y npm-guard, que revisa los paquetes, solo funcionan e
 
 ## Actualizar
 
-Si la app muestra «Instalar…» en «Estado» o en «Ajustes › Versión», puedes usarlo: descarga la versión publicada, pide la
-contraseña de macOS y termina la instalación sola. Estos pasos son la alternativa manual, también para cuando no aparece el
-botón.
+Pulsa «Instalar…» en «Estado» o en «Ajustes › Versión». Se abre la Terminal, que descarga la versión publicada, la compila, te
+pide la contraseña, o la huella si la activaste para `sudo`, y termina sola. Si no eres administrador, lo mismo pasa en la
+ventana, y macOS pide la contraseña de alguien que lo sea. Estos pasos son la alternativa manual, también para cuando no aparece
+el botón.
 
 **Si hay una alerta sin resolver, no actualices.** Primero haz lo que dice
 [Qué hacer ante una alerta](../README.md#qué-hacer-ante-una-alerta). Hay una sola excepción: que sea una falsa alarma que
@@ -259,14 +297,20 @@ contaste en el repositorio, y que [CHANGELOG.md](../CHANGELOG.md) diga que la ve
    Si las tres respuestas están bien, trae la versión nueva:
 
    ```zsh
+   git switch main
    git pull --ff-only
    ```
+
+   El primero hace falta si alguna vez actualizaste con «Instalar…», que deja el clon en la etiqueta de esa versión.
 
 2. Lee en [CHANGELOG.md](../CHANGELOG.md) qué cambia. Si quieres ver el código, compara desde tu versión: por ejemplo,
    `git diff v1.0.0 HEAD`. Las versiones no van firmadas, así que mira con cuidado lo que cambie en `install/`, `launchd/` y
    `app/launcher/`. Si la etiqueta de tu versión no existe, no puedes ver qué cambió: no actualices.
 
-3. Haz los pasos [1](#1-comprueba-que-tu-mac-está-lista) a [7](#7-comprueba) de «Instalar». En el 1 no hace falta la revisión
+3. Corre `zsh install.zsh` en esa carpeta. Si la vigilancia está andando no repite la búsqueda de malware, porque ya está
+   mirando. Termina sin que tengas que confirmar nada, si no hay avisos sin revisar. Después sigue con el punto 4.
+
+   O hazlo por partes, con los pasos [1](#1-comprueba-que-tu-mac-está-lista) a [7](#7-comprueba) de «Instalar». En el 1 no hace falta la revisión
    antes de la contraseña, porque la vigilancia ya está mirando. No te saltes el 5: hasta que corre, sigue funcionando la
    versión anterior. El permiso de Acceso total al disco solo lo tienes que dar otra vez si tienes encendido «Vigilar tu
    navegador» y cambió la app de la vigilancia.

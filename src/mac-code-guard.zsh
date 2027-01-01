@@ -208,6 +208,11 @@ stop_install() {
       print -r -- "Hay una alerta: no sigas instalando. Mírala con «mac-code-guard --pending» o, si ahí no sale, en el registro, y haz lo que dice. Marcarla como revisada solo alcanza si su «Qué hacer» empieza con «$IF_YOU_DID_IT» o «$IF_YOU_PUT_IT», o si dice «Ya no se ve», y solo la marca la persona, en el registro."
       return 3 ;;
     warning)
+      # «Ver qué falta…» solo sale la primera vez, sin la línea base.
+      [[ -z $(baseline_id) ]] || {
+        print -r -- 'Falta confirmar avisos: haz clic en el candado de la barra de menú, elige «Abrir mac-code-guard…» y, en «Registro», marca como revisados los que reconozcas. O míralos con «mac-code-guard --pending», acepta uno por uno con «mac-code-guard --accept KEY DIGEST» los que reconozcas y vuelve a correr esto.'
+        return 4
+      }
       print -r -- 'Falta confirmar avisos: haz clic en el candado de la barra de menú y elige «Ver qué falta…», que también deja terminar ahí. O míralos con «mac-code-guard --pending», acepta uno por uno con «mac-code-guard --accept KEY DIGEST» los que reconozcas y vuelve a correr esto.'
       return 4 ;;
     incomplete) print -r -- 'No se pudo comprobar: algo no se pudo revisar. El registro dice qué y por qué. Después, vuelve a correr esto.' ;;

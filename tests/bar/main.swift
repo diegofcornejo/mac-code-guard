@@ -930,6 +930,34 @@ func testCheckNow() {
   same(next(.asked(at(100), first: now), 107, 108), .idle)
 }
 
+/// Lo que otro programa le pide a la app con un archivo: mostrar el ícono, o abrir la ventana al terminar de instalar.
+func testRequests() {
+  let place = Place(testRoot: folder)
+  var found: [Requests] = []
+  mkdir(place.data, 0o700)
+  let monitor = Monitor(place: place)
+  monitor.onRead = { found.append($0) }
+  monitor.start()
+  func reads(_ expected: Requests, line: UInt = #line) {
+    let before = found.count
+    for _ in 1...2 { monitor.refresh() }  // la primera lectura pudo empezar antes de escribir el archivo
+    wait { found.count > before + 1 }
+    same(found.last, expected, line: line)
+  }
+  func file(_ name: String) -> URL { URL(fileURLWithPath: place.data + "/request-show-" + name) }
+  reads(Requests())
+  try! Data().write(to: file("window"))
+  reads(Requests(icon: false, window: true))
+  try! Data().write(to: file("icon"))
+  reads(Requests(icon: true, window: true))
+  for name in ["window", "icon"] { try! FileManager.default.removeItem(at: file(name)) }
+  reads(Requests())
+
+  // Si el pedido no se puede borrar, se atiende una sola vez: si no, la ventana se abriría cada pocos segundos.
+  var asked = Asked()
+  same([true, true, false, true].map { asked.isNew($0) }, [true, false, false, true])
+}
+
 /// Lo mismo con el Monitor y la orden de verdad: pulsar otra vez, como dice el consejo, no demuestra que la vigilancia
 /// funcione.
 func testCheckAgain() {
@@ -3449,6 +3477,9 @@ func testPlace() {
   same(real.data, home + "/Library/Application Support/MacCodeGuard")
   same(real.environment, ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": home, "LANG": "es_ES.UTF-8"])
 
+  let groups = run(["/usr/bin/id", "-Gn"], environment: [:]).output.split(whereSeparator: \.isWhitespace)
+  same(isAdministrator(), groups.contains("admin"), "lo mismo que ve update.command")
+
   let place = Place(testRoot: "/T")
   same([place.code, place.data, place.home], [
     "/T/root/Library/Application Support/MacCodeGuard", "/T/home/Library/Application Support/MacCodeGuard",
@@ -3648,6 +3679,9 @@ func testOrders() {
   try! Data().write(to: URL(fileURLWithPath: place.data + "/request-show-icon"))
   same(order(.forgetShowIcon).code, 0)
   same(contents("request-show-icon"), .missing)
+  try! Data().write(to: URL(fileURLWithPath: place.data + "/request-show-window"))
+  same(order(.forgetShowWindow).code, 0)
+  same(contents("request-show-window"), .missing)
 
   // Una versión nueva: se entiende lo que guarda updates.py, y su evento se encuentra en el registro.
   mkdir(folder + "/main", 0o700)
@@ -5689,7 +5723,7 @@ let groups = [
   "version": testNewVersion, "menu": testMenu, "place": testPlace, "environment": testEnvironment, "run": testRun,
   "orders": testOrders, "problems": testProblems, "script": testAdminScript, "watchlist": testWatchList,
   "listorders": testListOrders, "hiddenicon": testHiddenIcon, "advice": testAdvice, "choice": testChoice,
-  "times": testTimes, "blocked": testBlockedNotices, "hiddenalert": testHiddenAlert, "monitor": testMonitor,
+  "times": testTimes, "blocked": testBlockedNotices, "hiddenalert": testHiddenAlert, "monitor": testMonitor, "requests": testRequests,
   "ended": testEndedAlert, "protections": testProtections, "protectiontexts": testProtectionTexts,
   "combinations": testCombinations, "codes": testCodes, "overview": testOverview, "build": testBuild,
   "unchecked": testUnchecked, "checkagain": testCheckAgain, "tablenote": testTableNote, "drawings": testDrawings,

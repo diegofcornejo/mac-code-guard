@@ -7,6 +7,7 @@ Cualquier programa puede escribir ahí: lo que no se entiende cuenta como no sab
 
 Uso: updates.py DATA recent           sale con 0 si la última búsqueda salió bien hace menos de 20 horas, y si no con 1
      updates.py DATA clone            imprime la ruta del clon; sale con 1 si config.json no la tiene
+     updates.py DATA newest           imprime la versión que se encontró; sale con 1 si no es más nueva que la instalada
      updates.py DATA found CARPETA    guarda lo que hay en la última etiqueta: CARPETA tiene su VERSION y, si hay, su CHANGELOG.md
      updates.py DATA failed MOTIVO    guarda por qué no se pudo buscar: una de las claves de REASONS
 found y failed imprimen el resultado para la persona. Sale con 2 si el uso es incorrecto y con 3 si algo falla.
@@ -147,6 +148,13 @@ def is_recent(data: str) -> bool:
     return timedelta(0) <= local_time() - checked < SEARCH_AGE
 
 
+def newest(data: str) -> Optional[str]:
+    """La versión que ofrece la app. Ya es solo números y puntos, así que se puede poner en una orden."""
+    version = load_known(data)["version"]
+    found, current = numbers(version), numbers(read_version())
+    return version if found and current and found > current else None
+
+
 def clone_path(data: str) -> Optional[str]:
     path = load(data, "config.json").get("clone")
     return path if isinstance(path, str) and path.startswith("/") and "\0" not in path else None
@@ -201,6 +209,8 @@ def main(argv: List[str]) -> int:
             return 0 if is_recent(data) else 1
         if command == "clone" and not args:
             answer = clone_path(data)
+        elif command == "newest" and not args:
+            answer = newest(data)
         elif command == "found" and len(args) == 1:
             answer = save_found(data, args[0])
         elif command == "failed" and len(args) == 1 and args[0] in REASONS:

@@ -307,6 +307,7 @@ test_stage_that_is_not_what_was_built() {
     'rm src/lib/advice.py' advice.py \
     'rm install/uninstall-root.zsh' uninstall-root.zsh \
     'rm install/uninstall.command' uninstall.command \
+    'rm install/update.command' update.command \
     'chmod 0 src/shell.zsh' 'src/shell.zsh' \
     'print hola > VERSION' VERSION \
     'print hola > MacCodeGuardBar.srchash' srchash \

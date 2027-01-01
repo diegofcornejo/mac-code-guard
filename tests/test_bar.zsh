@@ -146,8 +146,10 @@ test_browsers_and_what_is_open() { in_swift browserowners sharednames lyingbrows
 test_browser_watch() { in_swift browserwatch; }
 test_npm_guard_switch() { in_window npmswitch; }
 test_uninstall_button() { in_window uninstall; }
+test_update_button() { in_window update; }
 test_finish_button() { in_window finish; }
 test_reading_never_stops() { in_swift monitor; }
+test_what_others_ask_for() { in_swift requests; }
 test_what_it_runs() { in_swift place environment run problems script watchlist projectrows build repositories updateinstall; }
 test_wait() { in_swift wait waitchange seenwait; }
 test_icon() { in_swift drawings; }
@@ -224,13 +226,17 @@ test_app_opens_only_known_addresses() {
   same "$(openers "$REPO/app" | LC_ALL=C sort)" './bar/RepositoriesView.swift:              Link("Ver el reporte en OSV", destination: url)
 ./bar/SettingsView.swift:func show(_ url: URL) { NSWorkspace.shared.open(url) }
 ./bar/Uninstall.swift:  NSWorkspace.shared.open([file], withApplicationAt: terminal, configuration: .init()) { _, error in'
-  # Con la Terminal, solo el desinstalador, que está en la carpeta de root.
+  # Con la Terminal, solo el desinstalador y el actualizador, que están en la carpeta de root.
   same "$(grep -hoE 'let terminal = URL\([^)]*\)' "$REPO"/app/bar/*.swift)" \
     'let terminal = URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app")'
   same "$(grep -hE 'openInTerminal' "$REPO"/app/*/*.swift | grep -v '///' | sed 's/^ *//' | LC_ALL=C sort)" \
     'func openInTerminal(_ path: String, then: @escaping (Bool) -> Void) {
+open: @escaping (String, @escaping (Bool) -> Void) -> Void = openInTerminal,
 open: @escaping (String, @escaping (Bool) -> Void) -> Void = openInTerminal, ask: @escaping WaitActions.Ask'
   same "$(grep -oE '[^.[:alnum:]_]open\([^)]*\)' "$REPO/app/bar/Uninstall.swift")" ' open(monitor.place.uninstaller)'
+  same "$(grep -oE '[^.[:alnum:]_]open\(monitor[^)]*\)' "$REPO/app/bar/"*.swift | sed 's/.*://' | LC_ALL=C sort)" \
+    $' open(monitor.place.uninstaller)\n open(monitor.place.updater)'
+  same "$(grep -hE 'var updater' "$REPO"/app/bar/*.swift)" '  var updater: String { code + "/install/update.command" }'
   same "$(grep -hE 'var uninstaller' "$REPO"/app/bar/*.swift)" '  var uninstaller: String { code + "/install/uninstall.command" }'
   same "$(grep -oE '[^.[:alnum:]]show\([^)]*\)' "$REPO/app/bar/SettingsView.swift" | LC_ALL=C sort)" \
     $' show(Page.changelog.url)\n show(_ url: URL)\n show(link)\n show(page.url)'

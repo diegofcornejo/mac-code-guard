@@ -32,7 +32,7 @@ final class BarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
   private var isHidden = UserDefaults.standard.bool(forKey: "hidden")
   private var drawn: Summary?
-  private var iconRequestSeen = false
+  private var iconAsked = Asked(), windowAsked = Asked()
   private var activity: NSObjectProtocol?
 
   func applicationDidFinishLaunching(_ notification: Notification) {
@@ -48,7 +48,7 @@ final class BarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     notifier.onClick = { [unowned self] in window.show(destination(ofEvent: $0)) }
     alertWindow.onOpenLog = { [unowned self] in window.show(destination(ofEvent: $0)) }
     monitor.onTick = { [unowned self] in draw() }
-    monitor.onRead = { [unowned self] in announce(asksForIcon: $0) }
+    monitor.onRead = { [unowned self] in announce($0) }
     notifier.start()
     monitor.start()
   }
@@ -85,13 +85,15 @@ final class BarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
   // --- Los avisos ---
 
-  private func announce(asksForIcon: Bool) {
-    // Si el pedido no se puede borrar, se atiende una sola vez.
-    if asksForIcon && !iconRequestSeen {
+  private func announce(_ requests: Requests) {
+    if iconAsked.isNew(requests.icon) {
       setHidden(false)
       monitor.perform(.forgetShowIcon)
     }
-    iconRequestSeen = asksForIcon
+    if windowAsked.isNew(requests.window) {
+      window.show(Destination(section: .overview))
+      monitor.perform(.forgetShowWindow)
+    }
 
     notifier.checkPermission()
     let news = announcer.news(

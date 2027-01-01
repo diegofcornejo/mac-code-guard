@@ -212,6 +212,23 @@ class FoundTest(UpdatesCase):
         self.assertGreaterEqual(len(self.logged()), 1)
 
 
+class NewestTest(UpdatesCase):
+    def test_says_the_version_that_can_be_installed(self):
+        for version, answer in (("1.0.1", "1.0.1\n"), ("1.10.0", "1.10.0\n"), ("1.0.0", None), ("0.9.9", None),
+                                ("x; reboot", None), (7, None), (None, None)):
+            with self.subTest(version=version):
+                self.write({"version": version})
+                self.assertEqual(self.run_updates("newest", code=0 if answer else 1), answer or "")
+
+    def test_says_nothing_if_it_is_not_known(self):
+        self.run_updates("newest", code=1)
+        self.write("{")
+        self.run_updates("newest", code=1)
+        self.write({"version": "1.0.1"})
+        self.installed = None
+        self.run_updates("newest", code=1)
+
+
 class SummaryTest(UpdatesCase):
     def summary(self, version, changelog=CHANGELOG):
         (self.data / "update.json").unlink() if self.data.exists() else None

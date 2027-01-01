@@ -34,7 +34,6 @@ ask() {
   IFS= read -r REPLY || { print; quit $2 'No cambió nada.' }
 }
 print_list() { print -rl -- "  - "${^${(f)1}}; }
-is_yes() { [[ $1 == [sS](|[iI]|í|Í) ]]; }
 
 # save_log: ofrece guardar el registro en un archivo nuevo.
 save_log() {
@@ -133,7 +132,7 @@ Falta el último paso, que pide la contraseña de un administrador de la Mac. Pe
 # can_finish CARPETA: el último paso se puede ofrecer aquí. Solo con la copia instalada, y completa: la del clon la pudo
 # cambiar otro programa, y correría como root sin que la persona viera la orden.
 can_finish() {
-  [[ -t 0 && $RESULT == 0 && $1 == "$ROOT_DIR" && " $(id -Gn 2>/dev/null) " == *' admin '* ]] && complete "$1"
+  [[ -t 0 && $RESULT == 0 && $1 == "$ROOT_DIR" ]] && is_admin && complete "$1"
 }
 
 # last_step: lo del administrador. La copia instalada es la que nadie más pudo cambiar; si está dañada, la de aquí.

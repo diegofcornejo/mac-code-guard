@@ -3,6 +3,23 @@
 import Combine
 import Foundation
 
+/// Lo que otro programa de mac-code-guard le pide a la app, con un archivo vacío en la carpeta de datos. Cualquier programa de la
+/// persona puede dejarlo: por eso solo sirve para mostrar algo.
+struct Requests: Equatable {
+  var icon = false    // mostrar el ícono: `mac-code-guard --show-icon`
+  var window = false  // abrir la ventana: install.zsh, al terminar
+}
+
+/// Un pedido que no se puede borrar se atiende una sola vez.
+struct Asked {
+  private var seen = false
+
+  mutating func isNew(_ asks: Bool) -> Bool {
+    defer { seen = asks }
+    return asks && !seen
+  }
+}
+
 /// Lo que se leyó de una vez.
 private struct Reading {
   var status: GuardStatus?
@@ -16,14 +33,14 @@ private struct Reading {
   var repos: [RepoReport] = []
   var unreadable: [String] = []
   var log: (events: [GuardEvent], rows: [LogRow], damaged: Bool)?  // solo si la ventana está abierta
-  var asksForIcon = false
+  var requests = Requests()
   var listsCheck = ListsCheck()
 }
 
 /// Los archivos. Se usa siempre desde la misma cola, que no es la principal.
 private final class Reader {
   private let status, open, update, browsers, log: String
-  private let request: String
+  private let showIcon, showWindow: String  // los pedidos
   private let place: Place
   private let statusFile: WatchedFile<GuardStatus?>
   private let openFile: WatchedFile<OpenList>
@@ -39,7 +56,7 @@ private final class Reader {
     self.place = place
     (status, open, update) = (place.data + "/status.json", place.data + "/open.json", place.data + "/update.json")
     (browsers, log) = (place.data + "/browsers.json", place.data + "/events.jsonl")
-    request = place.data + "/request-show-icon"
+    (showIcon, showWindow) = (place.data + "/request-show-icon", place.data + "/request-show-window")
     statusFile = WatchedFile(status, parse: parseStatus) { readContents($0, limit: maxSmall) }
     openFile = WatchedFile(open, parse: parseOpen) { readContents($0, limit: maxOpen) }
     updateFile = WatchedFile(update, parse: parseUpdate) { readContents($0, limit: maxSmall) }
@@ -59,7 +76,8 @@ private final class Reader {
     let before = stamp(status)
     var reading = Reading(
       status: statusFile.value(), open: openFile.value(), update: updateFile.value(), build: place.build,
-      wait: wait.update(place.wait, now: clock()), asksForIcon: !stamp(request).isEmpty)
+      wait: wait.update(place.wait, now: clock()),
+      requests: Requests(icon: !stamp(showIcon).isEmpty, window: !stamp(showWindow).isEmpty))
     func findHidden() -> HiddenAlert? { findHiddenAlert(reading.status, reading.open, log: logFile.value().events) }
     reading.hidden = findHidden()
     if reading.hidden != nil && !wasHidden {
@@ -157,7 +175,7 @@ final class Monitor: ObservableObject {
   /// En cada vuelta desde la primera lectura, aunque no haya cambiado nada: la hora también cambia el ícono.
   var onTick: () -> Void = {}
   /// Después de leer. Dice si alguien pidió que vuelva el ícono.
-  var onRead: (Bool) -> Void = { _ in }
+  var onRead: (Requests) -> Void = { _ in }
 
   private let clock: () -> Date
   private let search: (Place) -> Firewall
@@ -233,7 +251,7 @@ final class Monitor: ObservableObject {
       DispatchQueue.main.async { [self] in
         (isReading, last) = (false, found)
         show()
-        onRead(found.asksForIcon)
+        onRead(found.requests)
         if readAgain {
           readAgain = false
           refresh()
