@@ -18,6 +18,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # --- Python 3.15.3, desde el código fijado de python.org ---
+# Sin sus propias pruebas ni la librería para compilar programas en C: aquí nadie las usa, y eran unos 330 MB.
 ARG PYTHON_VERSION=3.15.3
 ARG PYTHON_SHA256=c2ff884704a084b8c9ef7b63f4ab2f1c533901fad36be52cfac6835be8e6baf6
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -27,7 +28,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && echo "${PYTHON_SHA256}  /tmp/python.tgz" | sha256sum -c - \
     && tar -xzf /tmp/python.tgz -C /tmp \
     && cd "/tmp/Python-${PYTHON_VERSION}" \
-    && ./configure --with-ensurepip=install \
+    && ./configure --with-ensurepip=install --disable-test-modules --without-static-libpython \
     && make -j"$(nproc)" && make install \
     && cd / && rm -rf /tmp/python.tgz "/tmp/Python-${PYTHON_VERSION}" \
     && apt-get purge -y build-essential libssl-dev libffi-dev zlib1g-dev libbz2-dev \
