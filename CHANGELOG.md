@@ -1,5 +1,18 @@
 # Registro de cambios
 
+## 1.12.2 — 2027-01-01
+
+### Qué cambia para ti
+
+Si acabas de instalar Apple container, el primer análisis podía fallar, porque le falta su kernel de Linux y nadie contestaba si se descargaba. Ahora mac-code-guard avisa y pide que se descargue, una sola vez. Son cerca de 700 MB, y con una conexión lenta puede tardar más de una hora. Si ya analizaste un repositorio, lo tienes y no se descarga nada.
+Además, al desinstalar mac-code-guard ahora se borra la imagen del sandbox, que ocupaba cerca de 1 GB. Apple container y Colima se quedan, porque los puede usar otro programa.
+
+### Detalles técnicos
+
+- `container system start` pregunta si instala el kernel cuando falta. Sin una entrada sale con 1 y deja el servicio encendido, así que parecía listo. Ahora `CLI.install_kernel` lo corre antes de armar la imagen y, si no sale con 0, repite con `--enable-kernel-install` y hasta 2 horas de límite. Con el kernel puesto no descarga nada.
+- La ventana espera hasta 3 horas al preparar, instalar o analizar, para que alcance esa descarga.
+- `uninstall.zsh` corre el nuevo `repos/sandbox_remove.py`, que borra solo las imágenes del guard en Apple container, y quita `~/Library/Caches/mac-code-guard-sandbox`, la copia que se usa con Colima. Un servicio apagado se enciende para mirar y se deja apagado. Si algo falla, lo dice con «Nota:» y sigue desinstalando.
+
 ## 1.12.1 — 2027-01-01
 
 ### Qué cambia para ti
