@@ -18,10 +18,11 @@ clone() {
   cp -R "$REPO/"{app,install,launchd,src,VERSION,.gitignore} "$1"
 }
 
-# repo CARPETA ARGUMENTO…: git sin la configuración de quien corre las pruebas.
+# repo CARPETA ARGUMENTO…: git sin la configuración de quien corre las pruebas, y sin su mantenimiento automático: después de
+# un commit reempaqueta por detrás, y un clon hecho en ese momento falla.
 repo() {
   /usr/bin/env -i PATH=/usr/bin:/bin HOME="$T/home" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
-    git -C "$1" -c user.name=x -c user.email=x@x "${@[2,-1]}"
+    git -C "$1" -c user.name=x -c user.email=x@x -c maintenance.auto=false -c gc.auto=0 "${@[2,-1]}"
 }
 
 # only_app CLON CARPETA MÓDULOS: ese clon compila solo app/CARPETA, y guarda en MÓDULOS los del SDK, que se arman en

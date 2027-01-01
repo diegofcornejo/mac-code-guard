@@ -451,7 +451,7 @@ test_search_does_not_start_maintenance() {
     search --force
   done
   (( $(packs) == 3 ))
-  repo "$CLONE" fetch -q origin  # el de la persona sí los junta
+  repo "$CLONE" -c maintenance.auto=true -c gc.auto=6700 fetch -q origin  # el de la persona sí los junta
   (( $(packs) < 3 ))
 }
 
