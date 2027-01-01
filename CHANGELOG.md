@@ -1,5 +1,22 @@
 # Registro de cambios
 
+## 1.12.0 — 2026-12-31
+
+### Qué cambia para ti
+
+Desde esta versión, «Instalar…» abre la Terminal y ahí se instala la versión nueva. Así puedes usar tu huella, si la tienes activada para la Terminal, en vez de escribir siempre la contraseña. Verás cada paso y cómo quedó. Esta vez todavía sale el cuadro de antes, que solo acepta la contraseña: el cambio se nota en la siguiente. Si no eres administrador de la Mac, todo sigue igual.
+Además, instalar mac-code-guard en otra Mac ahora es un solo comando, que está en la página del repositorio.
+Y si desinstalas dejando las protecciones de npm, pnpm, bun y yarn, y después vuelves a instalar, ya las puedes quitar al desinstalar otra vez. Antes se quedaban, aunque pidieras quitarlas.
+
+### Detalles técnicos
+
+- `install.zsh`, en la raíz, corre en orden los programas de `install/` y se detiene en cuanto uno falla. Antes de la contraseña comprueba que el clon venga de este repositorio y busca malware conocido: con una alerta no sigue, y tampoco si el ícono está rojo y no se sabe por qué. Una instalación nueva no confirma nada por la persona: abre la ventana, donde se termina. Si ya está instalado, actualiza desde el clon.
+- `install/update.command` usa `update_install.py prepare` y `finish`, como la ventana, con `sudo -k` en medio. Mira si hay una alerta antes de empezar y justo antes de la contraseña; si la vigilancia está detenida, primero busca malware conocido. Cuando ya empezó a instalar, ni Ctrl+C ni cerrar la ventana hacen que diga algo falso sobre cómo quedó. La app solo lo abre con la Terminal de Apple; si no se abre, muestra el comando. Quien no es administrador sigue con el cuadro de macOS, donde otra persona puede poner su contraseña.
+- La app abre su ventana cuando encuentra `request-show-window` en la carpeta de datos, y lo borra. Si no se puede borrar, lo atiende una sola vez.
+- `install/verify.zsh --not-finished` comprueba una instalación a la que solo le falta que la persona la termine. `updates.py newest` dice qué versión se puede instalar. `--finish-install` ya no manda a «Ver qué falta…» cuando hay línea base, porque esa línea del menú solo sale la primera vez.
+- `uninstall.zsh --keep-protections` conserva `protections.json`, que dice qué puso mac-code-guard y qué había antes. Si no está, al quitar las protecciones se dice cuáles se quedan, en vez de «no había nada que quitar».
+- Las guías y `check-prereqs.zsh` dicen `git switch main` antes de `git pull`: «Instalar…» deja el clon en la etiqueta de la versión.
+
 ## 1.11.0 — 2026-12-31
 
 ### Qué cambia para ti
