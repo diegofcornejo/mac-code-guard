@@ -452,6 +452,26 @@ test_data_that_is_a_link_is_not_followed() {
   same "$(snapshot "$T/ajena")" "$before"
 }
 
+# Quien las dejó y vuelve a instalar las puede quitar después: lo que se anotó al ponerlas se queda con ellas.
+test_protections_that_stayed_can_be_removed_later() {
+  working
+  person "$REPO/install/uninstall.zsh" --keep-protections
+  exits 0
+  says 'se borraron el registro y los demás datos'
+  same "$(print -rl -- "$DATA/"*(DN:t))" $'protections.json\nrespaldos'
+  person "$REPO/install/setup-user.zsh"  # vuelve a instalar
+  exits 0
+  says '~/.npmrc: ya tenía todo.'
+  person "$REPO/install/uninstall.zsh" --remove-protections
+  exits 0
+  lacks 'no había nada que quitar'
+  local name
+  for name in .npmrc Library/Preferences/pnpm/config.yaml .bunfig.toml .yarnrc.yml; do
+    [[ ! -e $T/home/$name ]] || not grep -iE 'release-?age|allow-?scripts|AgeGate|enableScripts' "$T/home/$name"
+  done
+  [[ ! -e $DATA/protections.json ]]
+}
+
 # Sin protections.json no se sabría qué había antes: los datos se quedan para intentarlo otra vez.
 test_data_stays_if_a_file_could_not_be_changed() {
   working

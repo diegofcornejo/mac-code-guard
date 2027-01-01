@@ -494,6 +494,18 @@ def remove_settings(part: str, document: Document, record: Record, report: Repor
         report.notes.append(f"cambiaste {listed(kept)} después de instalar, así que eso quedó como lo dejaste.")
 
 
+def say_what_stays(part: str, path: str, report: Report) -> None:
+    """Sin nada anotado no se sabe de quién son las protecciones que hay: no se tocan, y se dice."""
+    with contextlib.suppress(Problem):  # lo que no se entiende tampoco se iba a cambiar
+        found = parse(part, Document(read_file(path).content or b"")).found
+        names = [setting.name for setting in settings(part, DEFAULT) if setting.name in found]
+        if names:
+            many = "n" if names[1:] else ""
+            them = "las" if many else "la"
+            report.done.append(f"{listed(names)} se queda{many}, porque no consta que mac-code-guard {them} haya puesto. "
+                               f"Si ya no {them} quieres, quíta{them} a mano")
+
+
 def remove_zshrc(document: Document, record: Record, report: Report) -> None:
     gone = [index for index, body in enumerate(document.bodies()) if body.strip() == ZSHRC_LINE]
     document.delete(gone, record.newline)
@@ -515,6 +527,7 @@ def make_plan(order: Order, part: str, path: str, data: str, report: Report) -> 
     """Qué hay que escribir. No cambia nada. None si no hay nada que mirar."""
     old = load_records(data).get(part)
     if order.command == "remove" and old is None and part != "zshrc":
+        say_what_stays(part, path, report)
         return None
     file = read_file(path)
     if order.command == "remove" and file.content is None:

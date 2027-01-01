@@ -1222,6 +1222,35 @@ class YarnTest(ConfigCase):
                         "también, porque van juntas. Si ya no las quieres, quítalas a mano.\n"))
                     self.assertEqual(path.read_text(), with_both)
 
+    def test_says_what_stays_because_nobody_noted_it(self):
+        """Las puso una instalación anterior, que se fue y se llevó lo anotado. No se sabe de quién son: quedan, y se dice."""
+        for part, names in (("npm", "min-release-age, strict-allow-scripts, allow-git y allow-remote"),
+                            ("pnpm", "minimumReleaseAge"), ("bun", "minimumReleaseAge"),
+                            ("yarn", "npmMinimalAgeGate y enableScripts")):
+            with self.subTest(part=part):
+                self.new_home(part)
+                self.apply(part)
+                (self.data / "protections.json").unlink()
+                self.apply(part)
+                with self.nothing_changes():
+                    said = self.remove(part)
+                self.assertIn(f"~/{FILES[part]}: {names} ", said)
+                self.assertIn("no consta que mac-code-guard", said)
+                self.assertIn("a mano", said)
+                self.assertNotIn("no había nada que quitar", said)
+
+    def test_a_file_nobody_noted_never_stops_the_removal(self):
+        """Sin nada anotado no hay nada que deshacer: que no se entienda o no se pueda leer no es un problema."""
+        for part in ("npm", "pnpm", "bun", "yarn"):
+            for content in (b"\xff\xfe\x00", b"[[[\n: :\n"):
+                with self.subTest(part=part, content=content):
+                    self.new_home(f"{part}{len(content)}")
+                    self.write(part, content)
+                    self.assertEqual(self.remove(part), f"~/{FILES[part]}: no había nada que quitar.\n")
+            self.path(part).unlink()
+            self.path(part).mkdir()
+            self.assertEqual(self.remove(part), f"~/{FILES[part]}: no había nada que quitar.\n")
+
     def test_one_that_was_there_or_is_gone_does_not_keep_the_other(self):
         path = self.write("yarn", "npmMinimalAgeGate: 20160\n")  # solo la otra es nuestra
         self.apply("yarn")

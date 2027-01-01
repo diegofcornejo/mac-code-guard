@@ -95,15 +95,17 @@ show_own_list() {
   fi
 }
 
-# delete_data: los datos, menos las copias de los archivos de la persona.
+# delete_data: los datos, menos las copias de los archivos de la persona. Si las protecciones se quedan, también se queda lo
+# que dice cómo estaban antes: sin eso, quien vuelva a instalar ya no las podría quitar.
 delete_data() {
-  local -a rest
+  local -a rest stays=("$BACKUPS")
+  [[ $PROTECTIONS != keep ]] || stays+=("$DATA/protections.json")
   [[ -e $DATA || -L $DATA ]] || return 0
   [[ -d $DATA && -O $DATA && ! -L $DATA ]] || { bad "«$DATA» no es una carpeta tuya, así que no se borró."; return }
-  rest=("$DATA/"^respaldos(DN))
+  rest=("$DATA/"*(DN)) rest=(${rest:|stays})
   (( ! $#rest )) || rm -rf -- "${rest[@]}" 2>/dev/null
   rmdir -- "$BACKUPS" "$DATA" 2>/dev/null  # solo si están vacías
-  rest=("$DATA/"^respaldos(DN))
+  rest=("$DATA/"*(DN)) rest=(${rest:|stays})
   if (( $#rest )); then
     bad "no se pudo borrar todo lo que hay en «$DATA»."
   else

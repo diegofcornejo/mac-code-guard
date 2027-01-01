@@ -1280,6 +1280,7 @@ Lo que encuentra en tu Mac no se le manda a nadie.
 | Los proyectos en que confías, y los nuevos en que `node_modules` estaba vacío | `projects.json`, dentro de la carpeta anterior | Tú y tus programas |
 | Lo que contestó el registro público de los paquetes que tú permitiste | `npm-answers.json`, ahí mismo | Tú y tus programas |
 | Las copias de tus archivos antes de cada cambio de la instalación | `respaldos`, dentro de esa misma carpeta | Tú y tus programas |
+| Qué protecciones puso mac-code-guard y qué había antes. Se queda al desinstalar si las dejas puestas | `protections.json`, en la misma carpeta que `respaldos` | Tú y tus programas |
 | Lo compilado antes de instalar | `~/Library/Caches/mac-code-guard-build/` | Tú y tus programas |
 | La línea que carga npm-guard | `~/.zshrc` | Tú y tus programas |
 | Las protecciones de npm, pnpm, bun y yarn | `~/.npmrc`, `~/Library/Preferences/pnpm/config.yaml`, `~/.bunfig.toml` y `~/.yarnrc.yml` | Tú y tus programas |

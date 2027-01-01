@@ -627,7 +627,9 @@ Corre el [paso 7](#paso-7-comprobar), que tiene que terminar con 0, y sigue con 
 
 6. **Dile qué queda en su Mac:** las copias de sus archivos, en `~/Library/Application Support/MacCodeGuard/respaldos`, y el
    clon del repositorio. Puede borrar las dos cosas cuando ya no las necesite. Las copias de `~/.npmrc` y de `~/.yarnrc.yml`
-   pueden tener contraseñas de npm. Las Terminales que ya estaban abiertas siguen con lo anterior hasta que las cierre.
+   pueden tener contraseñas de npm. Si dejó las protecciones, al lado queda `protections.json`, que dice cómo estaban antes esos
+   archivos: sin él no se podrían quitar después. Las Terminales que ya estaban abiertas siguen con lo anterior hasta que las
+   cierre.
 
 ## Si hay una alerta
 
