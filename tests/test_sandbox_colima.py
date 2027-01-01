@@ -492,6 +492,47 @@ class RealBackend(unittest.TestCase):
                 self.cli.build_image(context)
         self.assertTrue(any("delete" in words and words[2].startswith("mcg-build-") for words in calls))
 
+    def build(self, reference, code=0):
+        """Arma la imagen con las órdenes interceptadas, en una caché con una copia anterior y dos archivos ajenos."""
+        context = tempfile.mkdtemp(prefix="mcg-build-")
+        self.addCleanup(shutil.rmtree, context, True)
+        recipe = Path(context) / colima.CONTAINERFILE
+        recipe.parent.mkdir(parents=True, exist_ok=True)
+        recipe.write_text("FROM debian\n", "utf-8")
+        folder = Path(self.root) / "cache"
+        folder.mkdir()
+        for name in ("mac-code-guard-sandbox_1.1.0.tar", "mac-code-guard-sandbox_prueba.tar", "otra.tar"):
+            (folder / name).write_bytes(b"vieja")
+        cache = str(folder / os.path.basename(colima.cache_path(reference)))
+        cli = CLI(reference, colima_path="/nonexistent/colima", cache=cache)
+
+        def save(words, path, timeout=0):
+            Path(path).write_bytes(b"nueva")
+            return code, "", ""
+
+        with mock.patch.object(colima, "_run", return_value=(0, "", "")), \
+             mock.patch.object(colima, "_run_file", return_value=(0, "", "")), \
+             mock.patch.object(colima, "_run_to_file", side_effect=save), \
+             mock.patch.object(colima, "_valid_image_tar", return_value=True):
+            built = cli.build_image(context)
+        return built, sorted(one.name for one in folder.iterdir())
+
+    def test_a_new_image_replaces_the_previous_copy_of_the_guard(self):
+        built, names = self.build("mac-code-guard-sandbox:" + "a" * 12)
+        self.assertTrue(built)
+        self.assertEqual(names, ["mac-code-guard-sandbox_" + "a" * 12 + ".tar", "mac-code-guard-sandbox_prueba.tar",
+                                 "otra.tar"])
+
+    def test_if_the_build_fails_the_previous_copy_stays(self):
+        built, names = self.build("mac-code-guard-sandbox:" + "a" * 12, code=1)
+        self.assertFalse(built)
+        self.assertIn("mac-code-guard-sandbox_1.1.0.tar", names)
+
+    def test_an_image_chosen_by_hand_does_not_delete_any_copy(self):
+        built, names = self.build("mcg-sandbox:test")
+        self.assertTrue(built)
+        self.assertIn("mac-code-guard-sandbox_1.1.0.tar", names)
+
     def test_version_comes_from_colima(self):
         with mock.patch.object(colima, "_run",
                                return_value=(0, "colima version 0.10.3\ngit commit: abc\n", "")):

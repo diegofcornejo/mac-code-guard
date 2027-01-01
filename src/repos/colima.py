@@ -27,7 +27,7 @@ from typing import NamedTuple, Protocol, Tuple
 
 from apple_container import (
     GuestTransport, HOME as GUEST_HOME, INIT, PROBE_NAMES, PROBE_SCRIPT, _Listener, _disk_gb,
-    _lan_address, _memory_mb, parse_probe, stage_context)
+    _lan_address, _memory_mb, parse_probe, stage_context, IMAGE_NAME, OWN_IMAGE, OWN_TAG)
 from checkout import Transport
 from engine import Capabilities, Machine, Ownership, Proof, Receipt, Unusable
 from guest.isolation import Probes, Result, verify_isolation
@@ -46,6 +46,7 @@ SPACE_MARKER = "guard-space"      # dentro del espacio exclusivo, demuestra que 
 BRIDGE = "nerdctl0"               # la interfaz del puente de nerdctl en la VM
 CONTAINERFILE = os.path.join("src", "repos", "sandbox", "Containerfile")
 CACHE_FOLDER = ("Library", "Caches", "mac-code-guard-sandbox")
+OWN_COPY = re.compile(re.escape(IMAGE_NAME) + "_" + OWN_TAG + r"\.tar")  # como las nombra cache_path
 
 # Las órdenes exactas del experimento, salvo la memoria que depende de la fase. El perfil se crea
 # sin activación de contexto, cambios de ssh, carpetas, agente ni reenvío de puertos.
@@ -218,7 +219,7 @@ class Colima:
         return AppleGuest(self._backend, machine, image)
 
     def prepare(self, say=None) -> bool:
-        """Deja lista la imagen del sandbox en la caché privada: si falta la de esta versión de la app, la arma en una VM temporal."""
+        """Deja lista la imagen del sandbox en la caché privada: si falta la de este código, la arma en una VM temporal."""
         image_ready = getattr(self._backend, "image_ready", None)
         build_image = getattr(self._backend, "build_image", None)
         if not callable(image_ready) or not callable(build_image):
@@ -623,6 +624,7 @@ class CLI:
             if code != 0 or not _valid_image_tar(tmp_tar):
                 return False
             os.replace(tmp_tar, self._cache)
+            self._delete_previous(folder)
             return True
         finally:
             self._delete(profile)
@@ -631,6 +633,17 @@ class CLI:
                 os.unlink(tmp_tar)
             except OSError:
                 pass
+
+    def _delete_previous(self, folder):
+        """Borra las copias anteriores de la imagen del guard, y solo esas."""
+        if OWN_IMAGE.fullmatch(self._reference) is None:
+            return
+        for name in os.listdir(folder):
+            if name != os.path.basename(self._cache) and OWN_COPY.fullmatch(name):
+                try:
+                    os.unlink(os.path.join(folder, name))
+                except OSError:
+                    pass
 
     # --- el contrato `Backend` ---
 

@@ -387,22 +387,15 @@ struct SettingsView: View {
     SwiftUI.Section("Imagen del sandbox") {
       if monitor.sandbox.imageReady {
         RowText(name: "Lista", detail: "La imagen del sandbox ya está preparada en el motor.")
-      } else if monitor.sandboxPreparing {
+      } else if let pending = monitor.sandbox.pending {
         HStack(spacing: 12) {
-          ProgressView().controlSize(.small)
-          RowText(
-            name: "Generando la imagen del sandbox…",
-            detail: "Se arma con la receta del guard y las listas de dominios que valen en esta Mac. Puede tardar unos "
-              + "minutos.")
-        }
-      } else {
-        HStack(spacing: 12) {
-          RowText(
-            name: "Falta preparar la imagen",
-            detail: "Se arma con la receta del guard y las listas de dominios que valen en esta Mac, y se queda en el "
-              + "motor. Puede tardar unos minutos. Su etiqueta es siempre mac-code-guard-sandbox:1.1.0; si cambias las "
-              + "listas, no se vuelve a armar.")
-          Button("Preparar") { monitor.prepareSandbox() }
+          if monitor.sandboxPreparing {
+            ProgressView().controlSize(.small)
+            RowText(name: pending.progress, detail: "Si falta la imagen del sandbox, puede tardar unos minutos.")
+          } else {
+            RowText(name: pending.name, detail: pending.detail)
+            Button(pending.button) { monitor.prepareSandbox() }
+          }
         }
       }
       if let sandboxProblem = monitor.sandboxProblem {

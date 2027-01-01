@@ -27,7 +27,13 @@ struct SandboxEngineStatus: Equatable {
   var installed: Bool
   var version: String
   var usable: Bool
+  var running: Bool
   var imageReady: Bool
+}
+
+/// Lo que falta para analizar: qué es, qué pasa, el botón que lo resuelve y lo que dice mientras tanto.
+struct SandboxPending {
+  var name, detail, button, progress: String
 }
 
 struct AgentStatus: Equatable {
@@ -60,7 +66,25 @@ struct SandboxState: Equatable {
 
   var status: SandboxEngineStatus? { engines.first { $0.engine == engine } }
 
-  var needsImage: Bool { engine != nil && !imageReady }
+  /// Apple container no se enciende al arrancar la Mac. Apagado, no contesta si la imagen está: no se dice que falta.
+  var isStopped: Bool { status.map { !$0.running } ?? false }
+
+  var needsImage: Bool { engine != nil && !isStopped && !imageReady }
+
+  var pending: SandboxPending? {
+    if isStopped, let name = engine?.name {
+      return SandboxPending(
+        name: "\(name) está apagado",
+        detail: "Pasa después de reiniciar la Mac. Se enciende solo cuando analizas un repositorio.",
+        button: "Encender", progress: "Encendiendo \(name)…")
+    }
+    guard needsImage else { return nil }
+    return SandboxPending(
+      name: "Falta generar la imagen del sandbox",
+      detail: "Se genera sola cuando analizas un repositorio, y puede tardar unos minutos. Pasa la primera vez, y cuando "
+        + "una versión nueva de mac-code-guard cambia lo que va dentro.",
+      button: "Preparar", progress: "Generando la imagen del sandbox…")
+  }
 
   static let none = SandboxState()
 }
@@ -76,7 +100,8 @@ func parseSandboxState(_ data: Data) -> SandboxState? {
     let version = oneLine(visible((row["version"] as? String) ?? ""), 40)
     engines.append(SandboxEngineStatus(
       engine: engine, installed: row["installed"] as? Bool == true, version: version,
-      usable: row["usable"] as? Bool == true, imageReady: row["imageReady"] as? Bool == true))
+      usable: row["usable"] as? Bool == true, running: row["running"] as? Bool != false,
+      imageReady: row["imageReady"] as? Bool == true))
   }
   let chosen = (root["chosen"] as? String).flatMap { SandboxEngine(rawValue: $0) }
   let clonePrompt = root["clonePrompt"] as? Bool == true

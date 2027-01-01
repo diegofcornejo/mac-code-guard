@@ -165,6 +165,13 @@ pueden ejecutar código del repositorio.
 Para ampliar la lista, comprueba en el código de la herramienta qué puede cargar, agrega pruebas de lo admitido y de lo
 que debe seguir dando aviso y repite la medida de publicación. Reconocer una orden no prueba que el paquete sea seguro.
 
+## Lo que va dentro de la imagen del sandbox
+
+`GUEST_FILES`, en `src/repos/apple_container.py`, dice qué archivos se copian a la imagen: `reader.py`, `guest/observer.py`,
+`guest/installed.py` y lo que importan. De ellos y de la receta sale la etiqueta. Si cambias uno, cada persona arma la imagen
+otra vez en su próximo análisis: dilo en «Qué cambia para ti». Si uno empieza a importar otro archivo, agrégalo a la lista. Una
+prueba la compara con lo que importan de verdad.
+
 ## Comprobar el sandbox antes de entregarlo
 
 El motor del sandbox (Apple container y Colima, en esta entrega) no se habilita sin demostrar su

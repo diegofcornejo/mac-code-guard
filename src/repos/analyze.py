@@ -532,7 +532,7 @@ def _select_engine(port: int, pins):
     sabe que hay algo que analizar."""
     if os.environ.get("MACGUARD_TEST_ROOT"):
         return None  # las pruebas de la Terminal no arrancan motores
-    reference = os.environ.get("MACGUARD_SANDBOX_IMAGE") or apple_container.IMAGE
+    reference = os.environ.get("MACGUARD_SANDBOX_IMAGE") or apple_container.image_reference()
     root = os.path.join(tempfile.gettempdir(), RESERVE_DIR)
     try:
         import sandbox_info

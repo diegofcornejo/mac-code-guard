@@ -98,8 +98,9 @@ RUN case "${TARGETARCH}" in \
 RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 nftables \
     && rm -rf /var/lib/apt/lists/*
 
-# --- El lector, sus dependencias internas, los indicadores y los datos del guard ---
-# La ruta de indicators.zsh la espera domain_checks.py en src/lib, junto al lector en src/repos.
+# --- El lector, el observador y lo que importan, con las listas de dominios ---
+# El contexto lo arma stage_context(), en apple_container.py, solo con lo que se usa aquí dentro. De esos archivos y de esta
+# receta sale la etiqueta de la imagen: si cambian, se arma otra vez.
 COPY src/repos/ /opt/mac-code-guard/src/repos/
 COPY src/lib/ /opt/mac-code-guard/src/lib/
 COPY src/npm-guard/specs.py /opt/mac-code-guard/src/npm-guard/specs.py

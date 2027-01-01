@@ -265,9 +265,13 @@ Mac, sin agente de ssh y sin reenviar puertos). El perfil y el runtime de la per
 Con Colima la red se cierra con un **cortafuegos dentro de la máquina virtual**, fuera del contenedor, que niega todo por
 defecto y solo deja pasar al proxy del guard (una sola salida a internet, por los puertos 80 y 443, con la dirección que
 el guard ya comprobó). El código del repositorio corre con un usuario sin privilegios, sin capacidades y sin poder
-elevarlos, así que no puede quitar ese cortafuegos. La imagen del sandbox se arma una vez desde la receta del guard; con
+elevarlos, así que no puede quitar ese cortafuegos. La imagen del sandbox se arma desde la receta del guard; con
 Colima se guarda una copia privada en la Mac y se carga en el containerd de cada perfil nuevo. La comprobación se repite
 entera en cada análisis: si la configuración del motor cambia, se vuelve a verificar antes de exponer ningún dato.
+
+La etiqueta de la imagen, como `mac-code-guard-sandbox:a3f81c9e27d4`, es una huella de la receta y del código que se usa dentro.
+Con una etiqueta fija, quien actualiza seguiría analizando con el código viejo. Con la versión del guard, la imagen se armaría
+otra vez en cada versión, aunque adentro no cambie nada. Las listas de dominios no cuentan, porque cambian a cada rato.
 
 ## Límites conocidos
 

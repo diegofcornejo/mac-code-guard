@@ -74,7 +74,7 @@ def signature_ok(path):
 
 def installed():
     import apple_container
-    cli = apple_container.CLI(apple_container.IMAGE)
+    cli = apple_container.CLI(apple_container.image_reference())
     version = cli.version()
     comparable = apple_container._comparable(version)
     return bool(comparable is not None and comparable >= apple_container._comparable(apple_container.MIN_VERSION))
@@ -128,7 +128,7 @@ def main(argv):
 
 def prepare_image(say):
     import apple_container
-    cli = apple_container.CLI(apple_container.IMAGE)
+    cli = apple_container.CLI(apple_container.image_reference())
     registry = os.path.join(os.environ.get("TMPDIR", "/tmp"), "mac-code-guard-sandbox", "machines")
     engine = apple_container.AppleContainer(cli, registry)
     try:

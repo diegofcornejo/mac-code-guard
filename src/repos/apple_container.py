@@ -11,6 +11,7 @@ interrumpe, el siguiente `create` reclama las suyas. `inspect` acredita el nombr
 etiqueta del contenedor, no solo el prefijo.
 """
 import base64
+import hashlib
 import json
 import os
 import re
@@ -43,8 +44,20 @@ INSTALL_MEMORY_GB = 4              # §6.5: la instalación, sin pasar de un cua
 DISK_GB = 10                        # el disco de la VM
 LABEL = "mac-code-guard"           # la etiqueta del contenedor, con el token del guard
 PROFILE = re.compile(re.escape(NAME_PREFIX) + r"-[0-9a-f]{32}")  # la forma exacta de un nombre del guard
-IMAGE = "mac-code-guard-sandbox:1.1.0"  # la imagen que arma la receta del guard
-CONTAINERFILE = os.path.join("src", "repos", "sandbox", "Containerfile")
+IMAGE_NAME = "mac-code-guard-sandbox"  # la imagen que arma la receta del guard. La etiqueta sale de image_reference()
+OWN_TAG = r"(?:[0-9a-f]{12}|1\.1\.0(?:-[0-9a-f]{16})?)"  # las que pone el guard, y las que ponía antes
+OWN_IMAGE = re.compile(re.escape(IMAGE_NAME) + ":" + OWN_TAG)
+RECIPE = "repos/sandbox/Containerfile"
+CONTAINERFILE = os.path.join("src", *RECIPE.split("/"))
+# Lo que se usa dentro de la imagen: los tres programas que corren ahí y lo que importan. De esto sale su etiqueta, así que
+# uno que sobre la armaría otra vez sin necesidad.
+GUEST_FILES = (
+    *(f"lib/{name}.py" for name in "advice config_readers lists_store own_list redact tasks".split()),
+    *(f"npm-guard/{name}.py" for name in "lockfiles specs yaml_text".split()),
+    *(f"repos/{name}.py" for name in (
+        "autorun commands dependencies domains flow folders given mentions net orders others pieces programs reader "
+        "runners settings shell signs texts values guest/installed guest/observer").split()),
+)
 FOLDER = "/tmp/analisis"           # dentro de la VM: el árbol descargado (el /tmp es tmpfs)
 HOME = "/home/observado"           # la carpeta del usuario del proyecto, con las trampas
 READER = "/opt/mac-code-guard/src/repos/reader.py"
@@ -194,12 +207,17 @@ class AppleContainer:
         return AppleGuest(self._backend, machine, image)
 
     def prepare(self, say=None) -> bool:
-        """Deja lista la imagen del sandbox: si falta la de esta versión de la app, la arma desde la receta del guard."""
+        """Enciende el servicio si está apagado, y deja lista la imagen: si falta la de este código, la arma desde la receta."""
+        start_service = getattr(self._backend, "start_service", None)
+        if callable(start_service) and start_service(say) is not True:
+            if callable(say):
+                say("No se pudo encender Apple container.")
+            return False
         image_ready = getattr(self._backend, "image_ready", None)
         build_image = getattr(self._backend, "build_image", None)
         if not callable(image_ready) or not callable(build_image):
             return False
-        reference = getattr(self._backend, "_reference", IMAGE)
+        reference = getattr(self._backend, "_reference", "")
         if image_ready(reference):
             return True
         if callable(say):
@@ -294,38 +312,45 @@ def _layout_root():
     return parent
 
 
+def _source(name):
+    """La ruta de un archivo del guard, como «repos/reader.py»: bajo src/ en el repositorio, en la raíz en lo instalado."""
+    root = _layout_root()
+    path = os.path.join(root, *name.split("/"))
+    return path if os.path.isfile(path) else os.path.join(root, "src", *name.split("/"))
+
+
+def image_reference() -> str:
+    """La imagen que corresponde a este código: su etiqueta es una huella de la receta y de lo que se usa dentro.
+
+    Las listas de dominios no cuentan: cambiarlas no arma la imagen otra vez. Vacía si a la instalación le falta un archivo.
+    """
+    digest = hashlib.sha256()
+    try:
+        for name in (RECIPE, *GUEST_FILES):
+            with open(_source(name), "rb") as stream:
+                raw = stream.read()
+            digest.update(b"%s\0%d\0" % (name.encode("ascii"), len(raw)) + raw)
+    except OSError:
+        return ""
+    return f"{IMAGE_NAME}:{digest.hexdigest()[:12]}"
+
+
 def stage_context():
     """Una carpeta temporal con la receta y lo que copia, para construir la imagen desde el guard.
 
-    En el repositorio ya está como src/; en lo instalado, repos/, lib/ y npm-guard/ están en la raíz.
-    Devuelve None si no encuentra la receta.
+    Lleva solo lo que se usa dentro de la imagen, siempre bajo src/. Devuelve None si falta algo.
     """
-    root = _layout_root()
     staging = tempfile.mkdtemp(prefix="mcg-image-")
     try:
-        for name in ("repos", "lib"):
-            source = os.path.join(root, name)
-            if not os.path.isdir(source):
-                source = os.path.join(root, "src", name)
-            if not os.path.isdir(source):
-                shutil.rmtree(staging, ignore_errors=True)
-                return None
-            shutil.copytree(source, os.path.join(staging, "src", name),
-                            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-        guard = os.path.join(staging, "src", "npm-guard")
-        os.makedirs(guard, exist_ok=True)
-        for name in ("specs.py", "lockfiles.py", "yaml_text.py"):
-            source = os.path.join(root, "npm-guard", name)
-            if not os.path.isfile(source):
-                source = os.path.join(root, "src", "npm-guard", name)
-            if not os.path.isfile(source):
-                shutil.rmtree(staging, ignore_errors=True)
-                return None
-            shutil.copyfile(source, os.path.join(guard, name))
-        # La imagen lee las listas vigentes en esta Mac, no la copia de fábrica que acaba de llegar de repos/data.
+        for name in (RECIPE, *GUEST_FILES):
+            target = os.path.join(staging, "src", *name.split("/"))
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            shutil.copyfile(_source(name), target)
+        # La imagen lee las listas vigentes en esta Mac, que pueden ser más nuevas que las de fábrica.
         data = os.path.join(staging, "src", "repos", "data")
+        os.makedirs(data)
         for name in lists_store.LISTS:
-            raw = lists_store.read(name, data, domains.OVERLAY)
+            raw = lists_store.read(name, domains.DATA, domains.OVERLAY)
             with open(os.path.join(data, name), "wb") as stream:
                 stream.write(raw)
         return staging
@@ -646,8 +671,24 @@ class CLI:
         free, total = _memory_mb()
         return Resources(free, _disk_gb(), total)
 
+    def running(self) -> bool:
+        """Si el servicio está encendido. macOS no lo enciende al arrancar, y sin él toda orden falla, también con la imagen."""
+        code, _, _ = self._cli("system", "status", timeout=30)
+        return code == 0
+
+    def start_service(self, say=None) -> bool:
+        """Enciende el servicio si está apagado. Devuelve si quedó encendido."""
+        if self.running():
+            return True
+        if callable(say):
+            say("Apple container está apagado; se enciende ahora.")
+        self._cli("system", "start", timeout=120)
+        return self.running()
+
     def image_ready(self, reference: str) -> bool:
-        """Si la imagen de esa referencia ya está en el motor."""
+        """Si la imagen de esa referencia ya está en el motor. Con el servicio apagado no se sabe: mira antes `running`."""
+        if not reference:
+            return False
         code, _, _ = self._cli("image", "inspect", reference, timeout=30)
         return code == 0
 
@@ -658,7 +699,19 @@ class CLI:
         if not os.path.isfile(file):
             return False
         code, _, _ = self._cli("build", "-f", file, "-t", self._reference, context, timeout=3600)
-        return code == 0 and self.image_ready(self._reference)
+        if code != 0 or not self.image_ready(self._reference):
+            return False
+        self._delete_previous()
+        return True
+
+    def _delete_previous(self):
+        """Borra las imágenes anteriores del guard, y solo esas. Si no se puede, quedan ocupando disco y nada más."""
+        if OWN_IMAGE.fullmatch(self._reference) is None:
+            return
+        code, out, _ = self._cli("image", "list", "-q", timeout=30)
+        for name in out.splitlines() if code == 0 else ():
+            if name != self._reference and OWN_IMAGE.fullmatch(name):
+                self._cli("image", "delete", name, timeout=120)
 
     def create(self, name, command, image, token):
         network = network_name(name)

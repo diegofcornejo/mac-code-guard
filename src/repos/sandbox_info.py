@@ -2,8 +2,8 @@
 
 Uso: sandbox_info.py state|prepare|engine ID
 - state: un JSON con los motores, en el orden del diseño, y el elegido.
-- prepare: arma la imagen del sandbox si falta y devuelve el estado nuevo. Lo que avanza va por la
-  salida de errores, para que la ventana lo pueda mostrar.
+- prepare: enciende Apple container si está apagado, arma la imagen del sandbox si falta y devuelve el
+  estado nuevo. Lo que avanza va por la salida de errores, para que la ventana lo pueda mostrar.
 - engine: elige appleContainer o colima para los próximos análisis y preparaciones.
 """
 import json
@@ -63,26 +63,33 @@ def _find(names):
 
 
 def _apple():
-    cli = apple_container.CLI(apple_container.IMAGE)
+    reference = apple_container.image_reference()
+    cli = apple_container.CLI(reference)
     version = cli.version()
     comparable = apple_container._comparable(version)
     usable = comparable is not None and comparable >= apple_container._comparable(apple_container.MIN_VERSION)
-    image_ready = bool(usable and cli.image_ready(apple_container.IMAGE))
-    return {"installed": bool(version), "version": version, "usable": bool(usable), "imageReady": image_ready}
+    running = bool(usable and cli.running())  # la versión contesta también con el servicio apagado
+    image_ready = bool(running and cli.image_ready(reference))
+    return {"installed": bool(version), "version": version, "usable": bool(usable), "running": running,
+            "imageReady": image_ready}
 
 
 def _colima():
     path = _find(["colima"])
-    cli = colima.CLI(apple_container.IMAGE)
+    reference = apple_container.image_reference()
+    cli = colima.CLI(reference)
     version = cli.version() if path else ""
     comparable = colima._comparable(version)
     usable = comparable is not None and comparable >= colima._comparable(colima.MIN_VERSION)
-    image_ready = bool(usable and cli.image_ready(apple_container.IMAGE))
-    return {"installed": bool(path), "version": version, "usable": bool(usable), "imageReady": image_ready}
+    image_ready = bool(usable and cli.image_ready(reference))
+    # Colima no tiene un servicio que encender: cada análisis arranca su propia máquina.
+    return {"installed": bool(path), "version": version, "usable": bool(usable), "running": bool(usable),
+            "imageReady": image_ready}
 
 
 def state():
-    engines = {name: {"id": name, "installed": False, "version": "", "usable": False, "imageReady": False}
+    engines = {name: {"id": name, "installed": False, "version": "", "usable": False, "running": False,
+                      "imageReady": False}
                for name in ORDER}
     if os.environ.get("MACGUARD_TEST_ROOT"):
         return {"v": 1, "engines": [engines[name] for name in ORDER], "chosen": "",
@@ -113,9 +120,9 @@ def _select():
     root = os.path.join(os.environ.get("TMPDIR", "/tmp"), RESERVE_DIR)
     def apple():
         return apple_container.AppleContainer(
-            apple_container.CLI(apple_container.IMAGE), os.path.join(root, "machines"))
+            apple_container.CLI(apple_container.image_reference()), os.path.join(root, "machines"))
     def colima_adapter():
-        return colima.Colima(colima.CLI(apple_container.IMAGE), os.path.join(root, "colima-machines"))
+        return colima.Colima(colima.CLI(apple_container.image_reference()), os.path.join(root, "colima-machines"))
     adapters = {"appleContainer": apple, "colima": colima_adapter}
     for name in _order():
         engine = adapters[name]()
@@ -151,14 +158,14 @@ def chosen_name():
         return ""
     for name in _order():
         if name == "appleContainer":
-            version = apple_container.CLI(apple_container.IMAGE).version()
+            version = apple_container.CLI(apple_container.image_reference()).version()
             comparable = apple_container._comparable(version)
             if comparable is not None and comparable >= apple_container._comparable(apple_container.MIN_VERSION):
                 return "Apple container"
         elif name == "colima":
             if not _find(["colima"]):
                 continue
-            version = colima.CLI(apple_container.IMAGE).version()
+            version = colima.CLI(apple_container.image_reference()).version()
             comparable = colima._comparable(version)
             if comparable is not None and comparable >= colima._comparable(colima.MIN_VERSION):
                 return "Colima"

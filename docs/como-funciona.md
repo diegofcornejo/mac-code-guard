@@ -466,8 +466,8 @@ el manifiesto de las cinco. Las otras dos, `known.txt` y `pass_through.txt`, se 
 abre o actualiza un issue con los dominios de OSV que nadie revisó, para que una persona los pase a la lista o a los que
 quedaron fuera. Lo que cambia en el repositorio llega a tu Mac cuando pulsas «Actualizar» o «Actualizar ahora».
 
-**El sandbox usa las listas que valen en esta Mac cuando se arma su imagen.** La imagen se hace una vez con la receta y las
-listas de ese momento; si después actualizas las listas, no se vuelve a armar.
+**El sandbox usa las listas que valen en esta Mac cuando se arma su imagen.** Si después actualizas las listas, la imagen no
+se vuelve a armar. Los dominios maliciosos conocidos se comparan en tu Mac, con las listas al día.
 
 ## Los scripts de instalación permitidos
 
@@ -1040,10 +1040,13 @@ del perfil y del runtime que ya uses (por ejemplo, `default` con docker): no toc
 tu contexto de Docker. Podman todavía no se conecta: muy pronto. Si no tienes
 ningún motor, la orden lo dice y explica cómo descargarlo; mientras tanto, el resto de mac-code-guard sigue igual. La
 imagen del sandbox se arma con su receta y las listas de dominios que valen en esta Mac cuando se arma (puede tardar unos
-minutos), y queda en el motor de tu Mac (con Colima, en una copia privada que se carga en cada perfil nuevo). Su etiqueta es
-siempre `mac-code-guard-sandbox:1.1.0`, y si actualizas las listas en «Protecciones › Listas», no se vuelve a armar. Cada
-análisis usa tu conexión, tu memoria y tu disco por un rato, y al terminar borra la máquina y sus datos, que son solo de
-ella.
+minutos), y queda en el motor de tu Mac (con Colima, en una copia privada que se carga en cada perfil nuevo). Se arma la
+primera vez, y otra vez solo si una versión nueva de mac-code-guard cambia la receta o el código que va dentro; entonces la
+anterior se borra. Cada análisis usa tu conexión, tu memoria y tu disco por un rato, y al terminar borra la máquina y sus
+datos, que son solo de ella.
+
+**Después de reiniciar la Mac, Apple container está apagado,** y la ventana lo dice. Se enciende solo cuando analizas un
+repositorio, o con «Encender» en «Ajustes › Sandbox». La imagen sigue ahí: no se arma otra vez por eso.
 
 ### Preguntar antes de clonar
 
@@ -1250,7 +1253,7 @@ agente.
 | Cada paquete que yarn 1 necesita, también las dependencias | El registro público de npm, a través del filtro | Mientras corre yarn 1 en una Terminal con npm-guard. Son los mismos que yarn pediría sin el filtro |
 | Los nombres y versiones de los paquetes de un repositorio que analizas, y el dominio principal | OSV y el registro de ese dominio | Cuando analizas un repositorio |
 | El repositorio que analizas, y las dependencias si pides instalarlas | Su servidor y el de cada paquete, por tu conexión; el servidor ve tu dirección | Cuando analizas un repositorio |
-| Lo que trae la receta del sandbox y su imagen base | Debian, python.org, nodejs.org, registry.npmjs.org, github.com y docker.io | Cuando falta la imagen del sandbox y se prepara: una vez, o si cambia la receta |
+| Lo que trae la receta del sandbox y su imagen base | Debian, python.org, nodejs.org, registry.npmjs.org, github.com y docker.io | Cuando se arma la imagen del sandbox: la primera vez, o si una versión nueva cambia lo que va dentro |
 | Si hay listas de dominios nuevas | GitHub, con el `git fetch` de la búsqueda de versiones | Cada 6 horas |
 | El manifiesto y las listas de dominios nuevas que actualizas | GitHub (`api.github.com` y `raw.githubusercontent.com`) | Cuando pulsas «Actualizar» o «Actualizar ahora» en «Protecciones › Listas» |
 | El instalador de Apple container, cuando lo pides desde Ajustes | github.com | Al pulsar «Descargar…» |

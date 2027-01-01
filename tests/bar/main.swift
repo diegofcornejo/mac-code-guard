@@ -4672,6 +4672,29 @@ func testRepositories() {
   let unusable = parseSandboxState(json(["v": 1, "engines": engines, "chosen": "colima", "imageReady": true]))
   same(unusable?.engine, nil)
   same(unusable?.imageReady, false)
+  // Qué falta para analizar: con el servicio apagado no se sabe si la imagen está, así que no se dice que falta.
+  func sandbox(running: Bool?, imageReady: Bool) -> SandboxState? {
+    var apple = engines[0]
+    apple["running"] = running
+    return parseSandboxState(json(["v": 1, "engines": [apple], "chosen": "appleContainer", "imageReady": imageReady]))
+  }
+  let stopped = sandbox(running: false, imageReady: false)
+  same(stopped?.isStopped, true)
+  same(stopped?.needsImage, false)
+  same(stopped?.pending?.name, "Apple container está apagado")
+  same(stopped?.pending?.detail.contains("Se enciende solo"), true)
+  same(stopped?.pending?.button, "Encender")
+  same(stopped?.pending?.progress, "Encendiendo Apple container…")
+  let missing = sandbox(running: true, imageReady: false)
+  same(missing?.isStopped, false)
+  same(missing?.needsImage, true)
+  same(missing?.pending?.name, "Falta generar la imagen del sandbox")
+  same(missing?.pending?.detail.contains("mac-code-guard-sandbox"), false)
+  same(missing?.pending?.button, "Preparar")
+  same(missing?.pending?.progress, "Generando la imagen del sandbox…")
+  same(sandbox(running: true, imageReady: true)?.pending == nil, true)
+  same(sandbox(running: nil, imageReady: false)?.isStopped, false)
+  same(SandboxState.none.pending == nil, true)
   same(parseSandboxState(Data("no es json".utf8)), nil)
   same(parseSandboxState(json(["v": 2, "engines": engines, "chosen": "appleContainer"])), nil)
 
