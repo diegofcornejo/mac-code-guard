@@ -1,5 +1,5 @@
 # Dominios de quien publicó malware en npm. Uno aquí hace que mac-code-guard diga «No lo clones (recomendación)».
-# Salen de los reportes de OSV (OpenSSF Malicious Packages, Apache 2.0) hasta el 2026-12-31, elegidos uno por uno. No están
+# Salen de los reportes de OSV (OpenSSF Malicious Packages, Apache 2.0) hasta el 2027-01-02, elegidos uno por uno. No están
 # los servicios que usa cualquiera, los de investigadores, los que alguien volvió a registrar ni los dudosos: esos están
 # en tools/osv-left-out.txt.
 # Los nuevos los muestra tools/update-domains.py --osv. No los visites.
@@ -12,6 +12,7 @@ apex-arena-router.com
 apexaccs.org
 apexfdn.xyz
 api-anthropic.help
+api-grenval.net
 appprotector.online
 aptupdate.org
 arenapex.cloud

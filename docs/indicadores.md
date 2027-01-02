@@ -133,7 +133,7 @@ Mac y se usa en lugar de la de fábrica; `etc/lists.json` dice cuándo se aplic�
 
 | Lista | Qué tiene | De dónde sale | Quién la mantiene | Licencia |
 |---|---|---|---|---|
-| `known.txt` | Dominios de quien publicó malware en npm | Los reportes de malware de npm de [OSV](https://osv.dev), hasta el 31 de diciembre de 2026, elegidos uno por uno: ante la duda, un dominio quedó fuera. Los reúne [Malicious Packages](https://github.com/ossf/malicious-packages), de OpenSSF | A mano | Apache 2.0 |
+| `known.txt` | Dominios de quien publicó malware en npm | Los reportes de malware de npm de [OSV](https://osv.dev), hasta el 2 de enero de 2027, elegidos uno por uno: ante la duda, un dominio quedó fuera. Los reúne [Malicious Packages](https://github.com/ossf/malicious-packages), de OpenSSF | A mano | Apache 2.0 |
 | `pass_through.txt` | Servicios legítimos que el malware usa para recibir lo que roba o guardar su código, como `webhook[.]site` | Escrita a mano | A mano | Es propia |
 | `suffixes.txt` | Terminaciones bajo las que cualquiera registra un dominio, como `.com` o `.co.uk` | La parte ICANN de la [Public Suffix List](https://publicsuffix.org) | El Action diario | MPL 2.0 |
 | `shared_hosting.txt` | Alojamientos que dan un nombre a cualquiera, como `vercel.app` | La parte privada de la misma lista | El Action diario | MPL 2.0 |
