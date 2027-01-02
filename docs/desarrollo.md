@@ -44,6 +44,16 @@ solo `tests/test_store.py`:
 zsh tests/run.zsh store
 ```
 
+**Si solo revisas dominios de OSV,** o sea, `known.txt`, `tools/osv-left-out.txt`, el manifiesto y la fecha en
+[Indicadores](indicadores.md), no hace falta la suite completa ni medir falsos positivos. Bastan estas, después del commit,
+porque una compara la fecha de cada lista con la de su último commit:
+
+```zsh
+zsh tests/run.zsh lists_manifest.py
+zsh tests/run.zsh repo_domains.py
+zsh tests/run.zsh docs
+```
+
 Las pruebas usan una carpeta personal inventada y programas simulados. No tocan tus archivos, no piden la contraseña y no
 usan internet.
 
