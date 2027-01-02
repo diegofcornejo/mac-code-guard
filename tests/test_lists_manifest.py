@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 
@@ -230,7 +231,69 @@ class WorkflowTest(unittest.TestCase):
     def test_it_has_what_it_needs_to_commit_and_to_open_an_issue(self):
         for part in ("setup-python", "contents: write", "issues: write", "secrets.GITHUB_TOKEN", "gh issue"):
             self.assertIn(part, self.text)
-        self.assertIn("Dominios de OSV sin revisar", self.text)
+
+
+class IssueTest(unittest.TestCase):
+    """El issue de los dominios de OSV. Corre el paso del Action como está escrito, con la búsqueda y gh simulados."""
+    FOUND = ("suffixes.txt: sin cambios\nOSV: 9 reportes, y 2 dominios sin revisar\n"
+             "  malo-uno[.]com, en 2 (MAL-2027-13)\n  malo-dos[.]co[.]uk, en 1 (MAL-2027-16)\n"
+             "1 reportes no se pudieron leer\n")
+    NOTHING = "suffixes.txt: sin cambios\nOSV: 9 reportes, y 0 dominios sin revisar\n"
+    TITLE = "Unreviewed OSV domains"
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        step = WORKFLOW.read_text("utf-8").split("      - name: Mostrar los dominios de OSV sin revisar\n")[1]
+        self.step = textwrap.dedent(step.split("        run: |\n")[1])
+        self.program("python3", f"""case "$*" in
+  *tools/update-domains.py*) cat "$HERE/found.txt" ;;
+  *) exec '{sys.executable}' "$@" ;;
+esac""")
+        self.program("gh", """if [ "$2" = list ]; then cat "$HERE/open.json"; exit; fi
+printf '%s\\n' "$@" > "$HERE/asked.txt"
+while [ $# -gt 0 ]; do [ "$1" != --body-file ] || cat "$2" > "$HERE/body.md"; shift; done""")
+
+    def program(self, name, text):
+        file = self.folder / "bin" / name
+        file.parent.mkdir(exist_ok=True)
+        file.write_text(f"#!/bin/bash\n{text}\n", "utf-8")
+        file.chmod(0o755)
+
+    def run_step(self, found, *issues):
+        """Lo que se le pidió a gh, y el texto del issue."""
+        (self.folder / "found.txt").write_text(found, "utf-8")
+        (self.folder / "open.json").write_text(json.dumps([{"number": n, "title": title} for n, title in issues]), "utf-8")
+        done = subprocess.run(
+            ["/bin/bash", "-e", "-c", self.step], cwd=self.folder, capture_output=True, text=True, timeout=60,
+            env={"PATH": f"{self.folder}/bin:/usr/bin:/bin", "HERE": str(self.folder), "RUNNER_TEMP": str(self.folder),
+                 "GITHUB_SERVER_URL": "https://github.com", "GITHUB_REPOSITORY": "x/y", "GITHUB_RUN_ID": "42"})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        asked, body = self.folder / "asked.txt", self.folder / "body.md"
+        return (asked.read_text("utf-8").splitlines() if asked.exists() else None,
+                body.read_text("utf-8") if body.exists() else None)
+
+    def test_it_is_written_in_english_with_every_domain(self):
+        asked, body = self.run_step(self.FOUND)
+        self.assertEqual(asked[:4], ["issue", "create", "--title", self.TITLE])
+        self.assertEqual(body, (
+            "These domains appear in OSV npm malware reports and have not been reviewed. Review each one and add it to the "
+            "repository's list of known domains or to `tools/osv-left-out.txt`. Do not visit them.\n\n"
+            "- malo-uno[.]com, in 2 reports (MAL-2027-13)\n- malo-dos[.]co[.]uk, in 1 report (MAL-2027-16)\n\n"
+            "[Full output of the search](https://github.com/x/y/actions/runs/42)\n"))
+
+    def test_the_open_one_is_updated_instead_of_opening_another(self):
+        asked, _ = self.run_step(self.FOUND, (3, "Otra cosa"), (7, self.TITLE))
+        self.assertEqual(asked[:5], ["issue", "edit", "7", "--title", self.TITLE])
+
+    def test_it_is_closed_in_english_when_there_is_nothing_left(self):
+        asked, body = self.run_step(self.NOTHING, (7, self.TITLE))
+        self.assertEqual((asked, body), (
+            ["issue", "close", "7", "--comment", "There are no unreviewed OSV domains left."], None))
+
+    def test_without_new_domains_or_an_open_one_nothing_is_asked(self):
+        self.assertEqual(self.run_step(self.NOTHING), (None, None))
 
 
 if __name__ == "__main__":

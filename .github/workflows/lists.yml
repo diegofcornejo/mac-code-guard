@@ -44,7 +44,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -eu
-          title="Dominios de OSV sin revisar"
+          title="Unreviewed OSV domains"
           out="$RUNNER_TEMP/osv.txt"
           body="$RUNNER_TEMP/issue.md"
           if ! python3 -I -B tools/update-domains.py --osv > "$out" 2>&1; then
@@ -57,20 +57,16 @@ jobs:
           if ! grep -q '^  ' "$out"; then
             echo "No hay dominios de OSV sin revisar."
             if [ -n "$number" ]; then
-              gh issue close "$number" --comment "Ya no hay dominios de OSV sin revisar."
+              gh issue close "$number" --comment "There are no unreviewed OSV domains left."
             fi
             exit 0
           fi
           {
-            echo "Estos dominios aparecen en reportes de malware de npm de OSV y no están revisados. Revisa cada uno y agrégalo a la lista de dominios conocidos del repositorio o a \`tools/osv-left-out.txt\`. No los visites."
+            echo "These domains appear in OSV npm malware reports and have not been reviewed. Review each one and add it to the repository's list of known domains or to \`tools/osv-left-out.txt\`. Do not visit them."
             echo
-            grep '^  ' "$out" | sed 's/^  /- /'
+            grep '^  ' "$out" | sed -E 's/^  /- /; s/, en 1 \(/, in 1 report (/; s/, en ([0-9]+) \(/, in \1 reports (/'
             echo
-            echo "Salida de \`python3 -I -B tools/update-domains.py --osv\`:"
-            echo
-            echo '```text'
-            cat "$out"
-            echo '```'
+            echo "[Full output of the search]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
           } > "$body"
           if [ -n "$number" ]; then
             gh issue edit "$number" --title "$title" --body-file "$body"
